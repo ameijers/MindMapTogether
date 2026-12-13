@@ -97,6 +97,7 @@ Microsoft Agent Framework, Foundry IQ, Content Understanding and Voice Live chan
 You act with my local credentials (Azure CLI, azd, GitHub CLI), so you can reach whatever I can reach.
 
 - Work only against the dev environment, never production. Check `az account show` before any Azure command that isn't read-only.
+- All Azure resources for this project go in their own resource group, used for nothing else. Never add to or change resources in other resource groups in the subscription.
 - Never create, change or delete Azure resources or role assignments without asking me.
 - Never put keys, connection strings or tokens in files, commits or logs. All Azure access is keyless through `DefaultAzureCredential` or managed identity.
 - Ask before `git push`. The GitHub repository is public, so everything pushed is visible to anyone.
