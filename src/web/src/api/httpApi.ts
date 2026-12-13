@@ -1,0 +1,65 @@
+import type { MapInfo } from '../map/types';
+import type { MapApi } from './backend';
+
+/** An answer of the API that is not a success. */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export type GetToken = () => Promise<string>;
+
+export function createHttpApi(getToken: GetToken, baseUrl = ''): MapApi {
+  async function request(path: string, method = 'GET', body?: unknown): Promise<Response> {
+    const response = await fetch(`${baseUrl}/api/maps${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${await getToken()}`,
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    if (!response.ok) {
+      throw new ApiError(response.status, await readProblem(response));
+    }
+    return response;
+  }
+
+  // The API and these types are kept in step by hand; see map/types.ts.
+  async function get<T>(path: string): Promise<T> {
+    return (await (await request(path)).json()) as T;
+  }
+
+  const map = (id: string) => `/${encodeURIComponent(id)}`;
+
+  return {
+    listMaps: () => get(''),
+    getMap: (id) => get(map(id)),
+    createMap: async (newMap) => (await (await request('', 'POST', newMap)).json()) as MapInfo,
+    deleteMap: async (id) => {
+      await request(map(id), 'DELETE');
+    },
+    getSnapshot: (id) => get(`${map(id)}/snapshot`),
+    getOperations: (id, since) => get(`${map(id)}/operations?since=${String(since)}`),
+    getMessages: (id, before) =>
+      get(`${map(id)}/messages${before ? `?before=${encodeURIComponent(before)}` : ''}`),
+  };
+}
+
+/** The API explains errors as "problem details"; something in between may answer with anything. */
+async function readProblem(response: Response): Promise<string> {
+  try {
+    const problem = (await response.json()) as { detail?: unknown; title?: unknown };
+    const text = problem.detail ?? problem.title;
+    if (typeof text === 'string') {
+      return text;
+    }
+  } catch {
+    // Not JSON.
+  }
+  return `${String(response.status)} ${response.statusText}`.trim();
+}

@@ -16,6 +16,7 @@ internal static class TestTokens
     public const string TenantId = "11111111-1111-1111-1111-111111111111";
     public const string OtherTenantId = "22222222-2222-2222-2222-222222222222";
     public const string ClientId = "33333333-3333-3333-3333-333333333333";
+    public const string WebClientId = "44444444-4444-4444-4444-444444444444";
 
     private static readonly RsaSecurityKey TrustedKey = new(RSA.Create(2048)) { KeyId = "trusted" };
     private static readonly RsaSecurityKey UnknownKey = new(RSA.Create(2048)) { KeyId = "trusted" };

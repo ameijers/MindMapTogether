@@ -1,0 +1,316 @@
+import {
+  activeLinks,
+  ancestorsOf,
+  branchOf,
+  childrenOf,
+  findLink,
+  findNode,
+  withItems,
+  type MapState,
+} from './state';
+import type { Actor, MapLink, MapNode, OperationPayload } from './types';
+
+/** Space between siblings. The same number as on the server (OperationRules.Nodes.cs). */
+const orderGap = 1024;
+
+/**
+ * Predicts what an operation of a person will do, so that it can be shown before the server answers.
+ * A copy of the most used rules of the server, which always has the last word. Returns the same state
+ * when the operation isn't possible, or when it is better to wait for the server (merge, undo, runs).
+ */
+export function predict(state: MapState, payload: OperationPayload, actor: Actor): MapState {
+  switch (payload.kind) {
+    case 'AddNode': {
+      const parent = findNode(state, payload.parentId);
+      const label = payload.label.trim();
+      if (parent?.status !== 'Accepted' || !label || state.nodes[payload.nodeId]) {
+        return state;
+      }
+      const room = makeRoom(state, parent.id, payload.beforeNodeId ?? null, null);
+      return withNodes(room.state, [
+        {
+          id: payload.nodeId,
+          mapId: state.mapId,
+          parentId: parent.id,
+          label,
+          body: textOrNull(payload.body),
+          type: payload.nodeType ?? 'Idea',
+          status: 'Accepted',
+          createdBy: actor,
+          sources: payload.sources ?? [],
+          priority: payload.priority ?? null,
+          manualPosition: null,
+          order: room.order,
+          tags: payload.tags ?? [],
+          runId: null,
+          isDeleted: false,
+        },
+      ]);
+    }
+
+    case 'UpdateNode':
+      return changeNode(state, payload.nodeId, (node) => ({
+        ...node,
+        label: payload.label?.trim() ?? node.label,
+        // Null means "leave as it is"; an empty text clears it.
+        body: payload.body == null ? node.body : textOrNull(payload.body),
+        type: payload.nodeType ?? node.type,
+        sources: payload.sources ?? node.sources,
+        tags: payload.tags ?? node.tags,
+      }));
+
+    case 'MoveNode': {
+      const node = findNode(state, payload.nodeId);
+      const parent = findNode(state, payload.newParentId);
+      if (!node || !parent || !canMove(state, node, parent)) {
+        return state;
+      }
+      const room = makeRoom(state, parent.id, payload.beforeNodeId ?? null, node.id);
+      return withNodes(room.state, [{ ...node, parentId: parent.id, order: room.order }]);
+    }
+
+    case 'SetNodePosition':
+      return changeNode(state, payload.nodeId, (node) => ({
+        ...node,
+        manualPosition: payload.position,
+      }));
+
+    case 'SetPriority':
+      return changeNode(state, payload.nodeId, (node) => ({ ...node, priority: payload.priority }));
+
+    case 'DeleteNode': {
+      const node = findNode(state, payload.nodeId);
+      if (!node || node.id === state.rootNodeId) {
+        return state;
+      }
+      const branch = branchOf(state, node);
+      return discardOrphans(
+        withLinks(
+          withNodes(
+            state,
+            branch.map((item) => ({ ...item, isDeleted: true })),
+          ),
+          linksOf(state, branch).map((link) => ({ ...link, isDeleted: true })),
+        ),
+      );
+    }
+
+    case 'AddEdge': {
+      const link: MapLink = {
+        id: payload.edgeId,
+        mapId: state.mapId,
+        fromId: payload.fromId,
+        toId: payload.toId,
+        relation: payload.relation,
+        status: 'Accepted',
+        createdBy: actor,
+        runId: null,
+        isDeleted: false,
+      };
+      return canLink(state, link.fromId, link.toId) &&
+        !hasLink(state, link.fromId, link.toId, link.relation)
+        ? withLinks(state, [link])
+        : state;
+    }
+
+    case 'DeleteEdge': {
+      const link = findLink(state, payload.edgeId);
+      return link ? discardOrphans(withLinks(state, [{ ...link, isDeleted: true }])) : state;
+    }
+
+    case 'AcceptSuggestion':
+      return accept(state, payload.suggestionId, actor);
+
+    case 'RejectSuggestion':
+      return reject(state, payload.suggestionId);
+
+    case 'SetPhase':
+      return { ...state, phase: payload.phase };
+
+    default:
+      return state;
+  }
+}
+
+export function canMove(state: MapState, node: MapNode, parent: MapNode): boolean {
+  return (
+    node.id !== state.rootNodeId &&
+    node.id !== parent.id &&
+    !ancestorsOf(state, parent).some((ancestor) => ancestor.id === node.id) &&
+    !(node.status === 'Accepted' && parent.status === 'Proposed')
+  );
+}
+
+export function canLink(state: MapState, fromId: string, toId: string): boolean {
+  return (
+    fromId !== toId &&
+    findNode(state, fromId)?.status === 'Accepted' &&
+    findNode(state, toId)?.status === 'Accepted'
+  );
+}
+
+export function hasLink(
+  state: MapState,
+  fromId: string,
+  toId: string,
+  relation: MapLink['relation'],
+): boolean {
+  return activeLinks(state).some(
+    (link) => link.fromId === fromId && link.toId === toId && link.relation === relation,
+  );
+}
+
+function accept(state: MapState, id: string, actor: Actor): MapState {
+  const node = findNode(state, id);
+  if (node) {
+    // The ghosts above it too: an accepted node cannot hang from a ghost.
+    return withNodes(
+      state,
+      [node, ...ancestorsOf(state, node)]
+        .filter((item) => item.status === 'Proposed')
+        .map((item) => ({ ...item, status: 'Accepted' as const })),
+    );
+  }
+
+  const link = findLink(state, id);
+  if (link) {
+    return canLink(state, link.fromId, link.toId)
+      ? withLinks(state, [{ ...link, status: 'Accepted' }])
+      : state;
+  }
+
+  const change = state.proposedChanges[id];
+  if (change?.status !== 'Proposed') {
+    return state;
+  }
+  const accepted = {
+    ...state,
+    proposedChanges: withItems(state.proposedChanges, [{ ...change, status: 'Accepted' as const }]),
+  };
+  const result = predict(accepted, change.payload, actor);
+  return result === accepted ? state : result;
+}
+
+function reject(state: MapState, id: string): MapState {
+  const node = findNode(state, id);
+  if (node?.status === 'Proposed') {
+    // Everything below a ghost is a ghost as well.
+    const branch = branchOf(state, node);
+    return discardOrphans(
+      withLinks(
+        withNodes(
+          state,
+          branch.map((item) => ({ ...item, status: 'Rejected' as const })),
+        ),
+        linksOf(state, branch).map((link) => ({ ...link, status: 'Rejected' as const })),
+      ),
+    );
+  }
+
+  const link = findLink(state, id);
+  if (link?.status === 'Proposed') {
+    return discardOrphans(withLinks(state, [{ ...link, status: 'Rejected' }]));
+  }
+
+  const change = state.proposedChanges[id];
+  return change?.status === 'Proposed'
+    ? {
+        ...state,
+        proposedChanges: withItems(state.proposedChanges, [{ ...change, status: 'Rejected' }]),
+      }
+    : state;
+}
+
+/** Rejects open proposals about items that are no longer on the map. */
+function discardOrphans(state: MapState): MapState {
+  const orphans = Object.values(state.proposedChanges).filter(
+    (change) =>
+      change.status === 'Proposed' &&
+      !(
+        nodeIdsOf(change.payload).every((id) => findNode(state, id)) &&
+        (change.payload.kind !== 'DeleteEdge' || findLink(state, change.payload.edgeId))
+      ),
+  );
+  return orphans.length === 0
+    ? state
+    : {
+        ...state,
+        proposedChanges: withItems(
+          state.proposedChanges,
+          orphans.map((change) => ({ ...change, status: 'Rejected' as const })),
+        ),
+      };
+}
+
+/** The existing nodes that an operation is about. */
+export function nodeIdsOf(payload: OperationPayload): readonly string[] {
+  switch (payload.kind) {
+    case 'UpdateNode':
+    case 'SetNodePosition':
+    case 'SetPriority':
+    case 'DeleteNode':
+      return [payload.nodeId];
+    case 'MoveNode':
+      return [payload.nodeId, payload.newParentId];
+    case 'MergeNodes':
+      return payload.nodeIds;
+    default:
+      return [];
+  }
+}
+
+function makeRoom(
+  state: MapState,
+  parentId: string,
+  beforeNodeId: string | null,
+  movingNodeId: string | null,
+): { state: MapState; order: number } {
+  const siblings = childrenOf(state, parentId).filter((node) => node.id !== movingNodeId);
+  const index = siblings.findIndex((node) => node.id === beforeNodeId);
+  const last = siblings.at(-1);
+  if (!last) {
+    return { state, order: 0 };
+  }
+
+  const next = siblings[index];
+  if (!next) {
+    return { state, order: last.order + orderGap };
+  }
+
+  const previous = siblings[index - 1];
+  if (!previous) {
+    return { state, order: next.order - orderGap };
+  }
+
+  if (next.order - previous.order > 1) {
+    return { state, order: previous.order + Math.floor((next.order - previous.order) / 2) };
+  }
+
+  const spread = siblings.map((node, i) => ({
+    ...node,
+    order: (i < index ? i : i + 1) * orderGap,
+  }));
+  return { state: withNodes(state, spread), order: index * orderGap };
+}
+
+function changeNode(state: MapState, id: string, change: (node: MapNode) => MapNode): MapState {
+  const node = findNode(state, id);
+  return node ? withNodes(state, [change(node)]) : state;
+}
+
+function withNodes(state: MapState, nodes: readonly MapNode[]): MapState {
+  return { ...state, nodes: withItems(state.nodes, nodes) };
+}
+
+function withLinks(state: MapState, links: readonly MapLink[]): MapState {
+  return { ...state, links: withItems(state.links, links) };
+}
+
+function linksOf(state: MapState, nodes: readonly MapNode[]): MapLink[] {
+  const ids = new Set(nodes.map((node) => node.id));
+  return activeLinks(state).filter((link) => ids.has(link.fromId) || ids.has(link.toId));
+}
+
+function textOrNull(text: string | null | undefined): string | null {
+  return text?.trim() ? text : null;
+}

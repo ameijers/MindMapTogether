@@ -1,0 +1,302 @@
+import type { Placed } from '../map/layout';
+import type { MapStore } from '../map/mapStore';
+import { canLink, canMove } from '../map/rules';
+import { ancestorsOf, childrenOf, findNode, type MapState } from '../map/state';
+import type { NodeType, OperationPayload, Position, Priority, Relation } from '../map/types';
+import { neighbour, type Direction } from './neighbour';
+import type { RightTab, UiState, UiStore } from './uiStore';
+
+export type Actions = ReturnType<typeof createActions>;
+
+/** What somebody can do on the map, with the mouse, the keyboard or a panel. */
+export function createActions(map: MapStore, ui: UiStore, canEdit: () => boolean) {
+  const view = (): MapState | null => map.getState().view;
+
+  function submit(payload: OperationPayload): void {
+    if (canEdit()) {
+      map.submit(payload);
+    }
+  }
+
+  function select(nodeId: string | null): void {
+    ui.setState(({ detailsNodeId }) => ({
+      selectedNodeId: nodeId,
+      selectedLinkId: null,
+      // Open details follow the selection.
+      detailsNodeId: detailsNodeId === null ? null : nodeId,
+    }));
+  }
+
+  function startDraft(parentId: string, beforeNodeId: string | null): void {
+    const state = view();
+    // A ghost cannot have accepted nodes below it.
+    if (!canEdit() || !state || findNode(state, parentId)?.status !== 'Accepted') {
+      return;
+    }
+    ui.setState(({ collapsed }) => ({
+      draft: { nodeId: crypto.randomUUID(), parentId, beforeNodeId },
+      editingNodeId: null,
+      collapsed: without(collapsed, parentId),
+    }));
+  }
+
+  function addChild(nodeId: string | null): void {
+    const parentId = nodeId ?? view()?.rootNodeId;
+    if (parentId !== undefined) {
+      startDraft(parentId, null);
+    }
+  }
+
+  function addSibling(nodeId: string): void {
+    const state = view();
+    const node = state && findNode(state, nodeId);
+    if (!state || !node) {
+      return;
+    }
+    if (node.parentId === null || ui.getState().focusId === node.id) {
+      addChild(nodeId);
+      return;
+    }
+    const siblings = childrenOf(state, node.parentId);
+    const next = siblings[siblings.findIndex((sibling) => sibling.id === node.id) + 1];
+    startDraft(node.parentId, next?.id ?? null);
+  }
+
+  function finishDraft(label: string): void {
+    const { draft } = ui.getState();
+    if (!draft) {
+      return;
+    }
+    ui.setState({ draft: null });
+    if (label.trim()) {
+      submit({ kind: 'AddNode', ...draft, label: label.trim() });
+      select(draft.nodeId);
+    } else {
+      select(draft.parentId);
+    }
+  }
+
+  function edit(nodeId: string): void {
+    if (canEdit()) {
+      ui.setState({ editingNodeId: nodeId, selectedNodeId: nodeId, selectedLinkId: null });
+    }
+  }
+
+  function finishEdit(nodeId: string, label: string): void {
+    ui.setState({ editingNodeId: null });
+    const state = view();
+    const node = state && findNode(state, nodeId);
+    const text = label.trim();
+    if (!node || !text) {
+      return;
+    }
+    if (text !== node.label) {
+      submit({ kind: 'UpdateNode', nodeId, label: text });
+    }
+    // Who rewrites a suggestion wants to keep it.
+    if (node.status === 'Proposed') {
+      accept(nodeId);
+    }
+  }
+
+  function accept(suggestionId: string): void {
+    submit({ kind: 'AcceptSuggestion', suggestionId });
+  }
+
+  function remove(): void {
+    const { selectedNodeId, selectedLinkId } = ui.getState();
+    const state = view();
+    if (selectedLinkId !== null) {
+      submit({ kind: 'DeleteEdge', edgeId: selectedLinkId });
+      ui.setState({ selectedLinkId: null });
+      return;
+    }
+
+    const node = state && selectedNodeId !== null ? findNode(state, selectedNodeId) : undefined;
+    if (!state || !node || node.id === state.rootNodeId || !canEdit()) {
+      return;
+    }
+    const siblings = node.parentId === null ? [] : childrenOf(state, node.parentId);
+    const index = siblings.findIndex((sibling) => sibling.id === node.id);
+    submit(
+      node.status === 'Proposed'
+        ? { kind: 'RejectSuggestion', suggestionId: node.id }
+        : { kind: 'DeleteNode', nodeId: node.id },
+    );
+    select((siblings[index + 1] ?? siblings[index - 1])?.id ?? node.parentId);
+  }
+
+  function toggleCollapsed(nodeId: string): void {
+    const state = view();
+    if (state && childrenOf(state, nodeId).length > 0 && nodeId !== state.rootNodeId) {
+      ui.setState(({ collapsed }) => ({
+        collapsed: collapsed.has(nodeId)
+          ? without(collapsed, nodeId)
+          : new Set(collapsed).add(nodeId),
+      }));
+    }
+  }
+
+  /** Makes sure that a node can be seen, and selects it. */
+  function reveal(nodeId: string): void {
+    const state = view();
+    const node = state && findNode(state, nodeId);
+    if (!state || !node) {
+      return;
+    }
+    const above = ancestorsOf(state, node).map((ancestor) => ancestor.id);
+    ui.setState(({ collapsed, focusId }) => ({
+      collapsed: new Set([...collapsed].filter((id) => !above.includes(id))),
+      focusId: focusId !== null && (above.includes(focusId) || focusId === nodeId) ? focusId : null,
+    }));
+    select(nodeId);
+  }
+
+  /** Dropped on another node: move it there. Dropped elsewhere: remember the place. */
+  function drop(nodeId: string, position: Position, targetId: string | null): void {
+    const state = view();
+    const node = state && findNode(state, nodeId);
+    if (!state || !node) {
+      return;
+    }
+    const target = targetId === null ? undefined : findNode(state, targetId);
+    if (target && canMove(state, node, target)) {
+      if (node.manualPosition) {
+        submit({ kind: 'SetNodePosition', nodeId, position: null });
+      }
+      if (target.id !== node.parentId) {
+        submit({ kind: 'MoveNode', nodeId, newParentId: target.id });
+      }
+    } else if (ui.getState().focusId === null) {
+      submit({
+        kind: 'SetNodePosition',
+        nodeId,
+        position: { x: Math.round(position.x), y: Math.round(position.y) },
+      });
+    }
+  }
+
+  function resetLayout(): void {
+    const state = view();
+    for (const node of Object.values(state?.nodes ?? {})) {
+      if (node.manualPosition && state && findNode(state, node.id)) {
+        submit({ kind: 'SetNodePosition', nodeId: node.id, position: null });
+      }
+    }
+  }
+
+  function fit(): void {
+    ui.setState(({ fitRequest }) => ({ fitRequest: fitRequest + 1 }));
+  }
+
+  function startLink(fromId: string, toId: string): void {
+    const state = view();
+    if (canEdit() && state && canLink(state, fromId, toId)) {
+      ui.setState({ newLink: { fromId, toId } });
+    }
+  }
+
+  function finishLink(relation: Relation | null): void {
+    const { newLink } = ui.getState();
+    ui.setState({ newLink: null });
+    if (newLink && relation) {
+      submit({ kind: 'AddEdge', edgeId: crypto.randomUUID(), ...newLink, relation });
+    }
+  }
+
+  function showTab(rightTab: RightTab): void {
+    ui.setState({ rightTab, isRightOpen: true, detailsNodeId: null });
+  }
+
+  return {
+    submit,
+    select,
+    selectLink: (linkId: string | null) => {
+      ui.setState({ selectedLinkId: linkId, selectedNodeId: null });
+    },
+    addChild,
+    addSibling,
+    finishDraft,
+    cancelDraft: () => {
+      const { draft } = ui.getState();
+      ui.setState({ draft: null });
+      select(draft?.parentId ?? null);
+    },
+    edit,
+    finishEdit,
+    cancelEdit: () => {
+      ui.setState({ editingNodeId: null });
+    },
+    accept,
+    reject: (suggestionId: string) => {
+      submit({ kind: 'RejectSuggestion', suggestionId });
+    },
+    setType: (nodeId: string, nodeType: NodeType) => {
+      submit({ kind: 'UpdateNode', nodeId, nodeType });
+    },
+    setPriority: (nodeId: string, priority: Priority | null) => {
+      submit({ kind: 'SetPriority', nodeId, priority });
+    },
+    remove,
+    toggleCollapsed,
+    reveal,
+    drop,
+    resetLayout: () => {
+      resetLayout();
+      fit();
+    },
+    fit,
+    startLink,
+    finishLink,
+    showTab,
+    showMessage: (messageId: string) => {
+      showTab('chat');
+      ui.setState({ messageToShow: messageId });
+    },
+    openDetails: (nodeId: string | null) => {
+      ui.setState((state) => ({
+        detailsNodeId: nodeId,
+        isRightOpen: nodeId === null ? state.isRightOpen : true,
+      }));
+    },
+    toggleFocus: () => {
+      ui.setState(({ focusId, selectedNodeId }) => ({
+        focusId: focusId === null && selectedNodeId !== view()?.rootNodeId ? selectedNodeId : null,
+      }));
+    },
+    navigate: (direction: Direction, layout: ReadonlyMap<string, Placed>) => {
+      const state = view();
+      const next = state && neighbour(layout, ui.getState().selectedNodeId, direction);
+      if (next) {
+        select(next);
+      }
+    },
+    highlight: (nodeIds: readonly string[]) => {
+      ui.setState({ highlighted: new Set(nodeIds) });
+    },
+    /** Puts a question about a node in the chat box. The person decides whether to send it. */
+    askAbout: (nodeId: string, agentName: string, text: string) => {
+      showTab('chat');
+      ui.setState({ composer: { text: `@${agentName} ${text}`, linkedNodeIds: [nodeId] } });
+    },
+    setUi: (change: Partial<UiState>) => {
+      ui.setState(change);
+    },
+    undo: () => {
+      if (canEdit()) {
+        map.undo();
+      }
+    },
+    redo: () => {
+      if (canEdit()) {
+        map.redo();
+      }
+    },
+  };
+}
+
+function without<T>(items: ReadonlySet<T>, item: T): ReadonlySet<T> {
+  const result = new Set(items);
+  result.delete(item);
+  return result;
+}

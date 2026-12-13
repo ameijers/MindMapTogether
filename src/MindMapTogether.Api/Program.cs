@@ -42,6 +42,7 @@ app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapDefaultEndpoints();
+app.MapConfigEndpoint();
 app.MapMapEndpoints();
 app.MapMapHub();
 

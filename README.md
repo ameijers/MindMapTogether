@@ -98,12 +98,17 @@ Language: **English** (UI and agents). Internationalisation is a later option; k
 ### 3.2 Canvas behaviour
 
 - Tree layout from a central topic, laid out automatically (left/right balanced or radial), with manual dragging allowed. Manual positions are kept; "auto-layout" resets them.
+- Dragging a node takes its branch along. Dropping it on another node makes it a child of that node.
+- A cross-link is made by dragging from the handle of a node to another node, and then choosing the relation.
 - Node visuals by **type**: idea (default), question (?), risk (warning), evidence (document/quote), decision (check), action (task).
 - Node visuals by **status**: accepted (solid), proposed (ghost: dashed border, transparent, coloured by agent, with Accept / Reject / Edit buttons), rejected (hidden, recoverable from history).
+- **Edit** on a ghost changes its text. Saving also accepts it.
 - Badges on a node: number of sources, open risks, comments.
-- Selecting a node opens a detail panel: full text, sources (with links to the document passage), history (who created/changed it), and "Ask an agent about this node".
-- Keyboard first: Enter = sibling, Tab = child, Delete, F2 = edit, Space = collapse/expand, arrows = navigate.
+- A detail panel shows the selected node: full text, sources (with links to the document passage), history (who created/changed it), and "Ask an agent about this". It opens with the info button on the selected node or Ctrl+Enter, not by selecting alone, because it covers the chat. While it is open, it follows the selection.
+- Keyboard first: Enter = sibling, Tab = child, Delete, F2 = edit, Space = collapse/expand, arrows = navigate, Ctrl+Z and Ctrl+Y = undo and redo your own changes, Escape = clear the selection. Tab while typing saves the node and starts a child, so a branch can be typed without the mouse.
 - Focus mode: show one branch only.
+- A Viewer can read and chat, and doesn't see the editing controls.
+- On narrow screens the side panels slide over the canvas.
 - When a chat message refers to nodes, hovering the message highlights the nodes; clicking a node badge scrolls to the related message.
 
 ### 3.3 Group chat
@@ -414,7 +419,8 @@ Chosen for the best mind-map canvas, a chat that feels native in the Microsoft w
 | Canvas | **React Flow** (`@xyflow/react`) | Custom node components, edges, zoom/pan, minimap, selection, good performance for hundreds of nodes; ideal for ghost nodes and badges |
 | Auto-layout | `d3-hierarchy` (tree/radial mind-map layout); `elkjs` as an option for cross-link-heavy layouts | Deterministic layouts for a central topic with balanced branches |
 | UI components | **Fluent UI React v9** (`@fluentui/react-components`) | Native Microsoft 365 look, accessible, light/dark/high-contrast themes, matches Teams |
-| Chat rendering | Fluent UI components + `react-markdown` | Streaming markdown messages, mentions, hand-raise cards |
+| Chat rendering | Fluent UI components + `react-markdown` | Streaming markdown messages, mentions, hand-raise cards. HTML and images are left out, so a message can't run code or load something from elsewhere |
+| Addresses | `react-router` | A map has its own address, `/maps/{id}`, to bookmark and share |
 | Client state | Zustand (map/room state) + TanStack Query (REST data) | Simple, fast, fits the operation stream |
 | Real time | `@microsoft/signalr` | Matches the backend |
 | Auth | MSAL React (`@azure/msal-react`) | Entra ID sign-in; Teams SSO later |
@@ -561,6 +567,8 @@ Every change to a map is an operation. Clients and agents send **intents**; the 
 5. On rejection, server sends `OperationRejected(clientOpId, reason)`; the client rolls back its optimistic change.
 6. A client that detects a gap in `seq` requests the operations since its version, or a full snapshot, over REST.
 
+How the web app keeps its state is in [ADR 0004](docs/adr/0004-web-app-state.md).
+
 ### SignalR hub (`/hubs/map`)
 
 Client → server: `JoinMap`, `LeaveMap`, `SubmitOperation`, `SendChatMessage`, `Typing`, `UpdatePresence` (cursor/selection), `StartRun`, `StopRun`.
@@ -575,7 +583,7 @@ Server → client: `OperationApplied`, `OperationRejected`, `ChatMessagePosted`,
 
 ### REST API (examples)
 
-`GET/POST /api/maps`, `GET/PATCH/DELETE /api/maps/{id}`, `GET /api/maps/{id}/snapshot`, `GET /api/maps/{id}/operations?since=`, `GET /api/maps/{id}/messages?before=&count=`, `POST /api/maps/{id}/documents`, `DELETE /api/maps/{id}/documents/{docId}`, `GET /api/maps/{id}/runs`, `POST /api/maps/{id}/runs/estimate`, `GET /api/maps/{id}/usage`, `GET /api/maps/{id}/export/{format}`, `GET /api/me/usage`.
+`GET /api/config`, `GET/POST /api/maps`, `GET/PATCH/DELETE /api/maps/{id}`, `GET /api/maps/{id}/snapshot`, `GET /api/maps/{id}/operations?since=`, `GET /api/maps/{id}/messages?before=&count=`, `POST /api/maps/{id}/documents`, `DELETE /api/maps/{id}/documents/{docId}`, `GET /api/maps/{id}/runs`, `POST /api/maps/{id}/runs/estimate`, `GET /api/maps/{id}/usage`, `GET /api/maps/{id}/export/{format}`, `GET /api/me/usage`.
 
 Errors are [problem details](https://www.rfc-editor.org/rfc/rfc9457). Operations come in pages of 200, with `hasMore`.
 
@@ -586,7 +594,8 @@ Errors are [problem details](https://www.rfc-editor.org/rfc/rfc9457). Operations
 ### Now: single tenant
 
 - Two single-tenant Entra ID app registrations: one for the API, with the scope `access_as_user`, and one for the web app. [docs/setup-entra.md](docs/setup-entra.md) has the steps.
-- Every endpoint and the hub require a valid token; only the health checks don't.
+- Every endpoint and the hub require a valid token, except the health checks and `GET /api/config`. The latter gives the web app what it needs before anybody can sign in: the tenant ID, the client ID of the web app and the scope. These aren't secrets. One build of the web app works in every environment, and no IDs are in the repository.
+- The web app keeps tokens per browser tab (session storage) and renews them in the background.
 - Users sign in with their organisational account. Map access is controlled by map membership:
 
   | Role | Read and chat | Edit the map | Settings and delete |
@@ -716,7 +725,7 @@ Agent system prompts live as versioned files (e.g. `src/MindMapTogether.Agents/P
 
 ### Local
 
-Set up sign-in once: follow [docs/setup-entra.md](docs/setup-entra.md). It ends with two settings in .NET user secrets. Then:
+Set up sign-in once: follow [docs/setup-entra.md](docs/setup-entra.md). It ends with three settings in .NET user secrets. Then:
 
 ```bash
 # start everything (API, web, emulators) through Aspire
@@ -724,6 +733,8 @@ dotnet run --project src/MindMapTogether.AppHost
 ```
 
 The web app runs on http://localhost:5173. The port is fixed because it is in the app registration.
+
+**Demo page:** http://localhost:5173/demo.html, also without the rest of the app through `npm --prefix src/web run dev`. Run only one of the two: Vite refuses to start twice for one project. The page shows a sample map with ghosts, hand raises and a checkpoint, with the real components and a stand-in for the server in the browser. It needs no API, sign-in or Azure, and isn't part of the production build. `demo.html?role=Viewer` shows the map as a viewer sees it.
 
 Local development uses the Cosmos DB emulator and Azurite. Foundry models, Content Understanding and AI Search have no local emulator: local runs use a **dev Azure environment** (provisioned with `azd provision`) through `DefaultAzureCredential` (your Azure CLI login). A `FakeChatModel` is available for tests and offline UI work.
 

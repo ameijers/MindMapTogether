@@ -10,7 +10,7 @@ internal static class AuthenticationSetup
     /// <summary>The permission that our own web app asks for. See docs/setup-entra.md.</summary>
     public const string Scope = "access_as_user";
 
-    private const string Section = "AzureAd";
+    public const string Section = "AzureAd";
 
     /// <summary>Entra ID sign-in. Everything needs a valid token, unless an endpoint says otherwise.</summary>
     public static WebApplicationBuilder AddEntraSignIn(this WebApplicationBuilder builder)
@@ -64,10 +64,12 @@ internal static class AuthenticationSetup
     private static string ReadTenantId(IConfigurationSection section)
     {
         var tenantId = section["TenantId"];
-        if (string.IsNullOrWhiteSpace(tenantId) || string.IsNullOrWhiteSpace(section["ClientId"]))
+        if (string.IsNullOrWhiteSpace(tenantId)
+            || string.IsNullOrWhiteSpace(section["ClientId"])
+            || string.IsNullOrWhiteSpace(section["WebClientId"]))
         {
             throw new InvalidOperationException(
-                "Sign-in is not configured: AzureAd:TenantId and AzureAd:ClientId are required. "
+                "Sign-in is not configured: AzureAd:TenantId, AzureAd:ClientId and AzureAd:WebClientId are required. "
                 + "See docs/setup-entra.md for how to set them.");
         }
 

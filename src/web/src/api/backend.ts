@@ -1,0 +1,78 @@
+import { createContext, use } from 'react';
+import type {
+  Actor,
+  ChatMessage,
+  JoinedMap,
+  MapInfo,
+  NewChatMessage,
+  NewMap,
+  Operation,
+  OperationPage,
+  OperationPayload,
+  OperationRejection,
+  Presence,
+  Snapshot,
+} from '../map/types';
+
+/** The REST part of the API (README section 14). */
+export interface MapApi {
+  readonly listMaps: () => Promise<readonly MapInfo[]>;
+  readonly getMap: (mapId: string) => Promise<MapInfo>;
+  readonly createMap: (map: NewMap) => Promise<MapInfo>;
+  readonly deleteMap: (mapId: string) => Promise<void>;
+  readonly getSnapshot: (mapId: string) => Promise<Snapshot>;
+  readonly getOperations: (mapId: string, since: number) => Promise<OperationPage>;
+  readonly getMessages: (mapId: string, before?: string) => Promise<readonly ChatMessage[]>;
+}
+
+export type ConnectionStatus =
+  /** The first attempt is under way. */
+  | 'connecting'
+  | 'connected'
+  | 'reconnecting'
+  /** The person has to sign in again before we can go on. */
+  | 'signedOut'
+  /** The map is gone, or no longer shared with this person. */
+  | 'refused';
+
+export interface MapEvents {
+  readonly onStatus: (status: ConnectionStatus) => void;
+  /** After every time the connection has joined the map, so also after a reconnect. */
+  readonly onJoined: (joined: JoinedMap) => void;
+  readonly onOperation: (operation: Operation) => void;
+  readonly onRejected: (rejection: OperationRejection) => void;
+  readonly onMessage: (message: ChatMessage) => void;
+  readonly onPresence: (presence: Presence) => void;
+}
+
+/** The live part of the API: one map, for as long as it is open. */
+export interface MapConnection {
+  readonly start: () => void;
+  readonly stop: () => void;
+  readonly submit: (
+    clientOpId: string,
+    baseVersion: number,
+    payload: OperationPayload,
+  ) => Promise<void>;
+  readonly sendMessage: (message: NewChatMessage) => Promise<ChatMessage>;
+  readonly sendTyping: (isTyping: boolean) => void;
+}
+
+/** Everything outside the browser. The demo page has its own version, without a server. */
+export interface Backend {
+  readonly me: Actor;
+  readonly api: MapApi;
+  readonly connect: (mapId: string, events: MapEvents) => MapConnection;
+  readonly signIn: () => void;
+  readonly signOut: () => void;
+}
+
+export const BackendContext = createContext<Backend | null>(null);
+
+export function useBackend(): Backend {
+  const backend = use(BackendContext);
+  if (!backend) {
+    throw new Error('There is no BackendContext around this component.');
+  }
+  return backend;
+}

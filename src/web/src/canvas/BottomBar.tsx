@@ -1,0 +1,120 @@
+import {
+  makeStyles,
+  tokens,
+  Toolbar,
+  ToolbarButton,
+  ToolbarDivider,
+  Tooltip,
+} from '@fluentui/react-components';
+import {
+  AddRegular,
+  ArrowRedoRegular,
+  ArrowUndoRegular,
+  OrganizationRegular,
+  SparkleRegular,
+  TargetRegular,
+} from '@fluentui/react-icons';
+import { useCanEdit, useMapState, useMapStore, useRoom, useUi } from '../room/RoomContext';
+import { strings } from '../strings';
+
+const useStyles = makeStyles({
+  bar: {
+    position: 'absolute',
+    bottom: tokens.spacingVerticalL,
+    left: '50%',
+    transform: 'translateX(-50%)',
+    zIndex: 5,
+    width: 'max-content',
+    padding: tokens.spacingHorizontalXS,
+    backgroundColor: tokens.colorNeutralBackground1,
+    border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+    borderRadius: tokens.borderRadiusXLarge,
+    boxShadow: tokens.shadow8,
+  },
+  button: {
+    '@container (max-width: 900px)': { minWidth: 'auto' },
+  },
+  // Only the icons when there is little room.
+  text: {
+    '@container (max-width: 900px)': { display: 'none' },
+  },
+});
+
+export function BottomBar() {
+  const styles = useStyles();
+  const { actions } = useRoom();
+  const { rootNodeId } = useMapState();
+  const canEdit = useCanEdit();
+  const canUndo = useMapStore((state) => state.undoable.length > 0);
+  const canRedo = useMapStore((state) => state.redoable.length > 0);
+  const selectedNodeId = useUi((ui) => ui.selectedNodeId);
+  const isFocused = useUi((ui) => ui.focusId !== null);
+  const canFocus = isFocused || (selectedNodeId !== null && selectedNodeId !== rootNodeId);
+  const focusLabel = isFocused ? strings.canvas.leaveFocus : strings.canvas.focus;
+
+  return (
+    <Toolbar className={styles.bar} aria-label={strings.canvas.label}>
+      {canEdit && (
+        <>
+          <ToolbarButton
+            icon={<AddRegular />}
+            onClick={() => {
+              actions.addChild(selectedNodeId);
+            }}
+          >
+            {strings.canvas.addNode}
+          </ToolbarButton>
+          <Tooltip content={strings.canvas.undo} relationship="label">
+            <ToolbarButton
+              icon={<ArrowUndoRegular />}
+              disabledFocusable={!canUndo}
+              onClick={actions.undo}
+            />
+          </Tooltip>
+          <Tooltip content={strings.canvas.redo} relationship="label">
+            <ToolbarButton
+              icon={<ArrowRedoRegular />}
+              disabledFocusable={!canRedo}
+              onClick={actions.redo}
+            />
+          </Tooltip>
+          <ToolbarDivider />
+          <Tooltip content={strings.canvas.autoLayoutHint} relationship="description">
+            <ToolbarButton
+              className={styles.button}
+              icon={<OrganizationRegular />}
+              onClick={actions.resetLayout}
+            >
+              <span className={styles.text}>{strings.canvas.autoLayout}</span>
+            </ToolbarButton>
+          </Tooltip>
+        </>
+      )}
+      <Tooltip
+        content={canFocus ? focusLabel : strings.canvas.focusHint}
+        relationship="description"
+      >
+        <ToolbarButton
+          className={styles.button}
+          aria-pressed={isFocused}
+          icon={<TargetRegular />}
+          disabledFocusable={!canFocus}
+          appearance={isFocused ? 'primary' : 'subtle'}
+          onClick={actions.toggleFocus}
+        >
+          <span className={styles.text}>{focusLabel}</span>
+        </ToolbarButton>
+      </Tooltip>
+      {canEdit && (
+        <>
+          <ToolbarDivider />
+          <Tooltip content={strings.common.comingLater} relationship="description">
+            <ToolbarButton className={styles.button} icon={<SparkleRegular />} disabledFocusable>
+              <span className={styles.text}>{strings.canvas.autopilot}</span>
+            </ToolbarButton>
+          </Tooltip>
+        </>
+      )}
+    </Toolbar>
+  );
+}

@@ -32,10 +32,11 @@ Everything is in the [Entra admin center](https://entra.microsoft.com) under **A
 1. **New registration**
    - Name: `MindMapTogether Web (dev)`
    - Supported account types: **this organizational directory only**
-   - Redirect URI: choose **Single-page application (SPA)** and enter `http://localhost:5173`
-2. **Authentication** → leave both boxes under *Implicit grant and hybrid flows* empty. The app uses the authorization code flow with PKCE.
-3. **API permissions** → **Add a permission** → **My APIs** → `MindMapTogether API (dev)` → **Delegated permissions** → tick `access_as_user`.
-4. Copy the **Application (client) ID** of this app too. The web app needs it from build step 3 on.
+   - Redirect URI: choose **Single-page application (SPA)** and enter `http://localhost:5173/redirect.html`
+2. **Authentication** → under *Single-page application*, also add `http://localhost:5173`. Signing in ends on the first address, signing out on the second.
+3. On the same page, leave both boxes under *Implicit grant and hybrid flows* empty. The app uses the authorization code flow with PKCE.
+4. **API permissions** → **Add a permission** → **My APIs** → `MindMapTogether API (dev)` → **Delegated permissions** → tick `access_as_user`.
+5. Copy the **Application (client) ID** of this app too.
 
 Choose the platform *Single-page application* and not *Web*: with *Web*, the browser isn't allowed to fetch a token.
 
@@ -50,13 +51,18 @@ These IDs aren't secrets, but this repository is public. They go in .NET user se
 ```bash
 dotnet user-secrets set AzureAd:TenantId <tenant ID> --project src/MindMapTogether.Api
 dotnet user-secrets set AzureAd:ClientId <API client ID> --project src/MindMapTogether.Api
+dotnet user-secrets set AzureAd:WebClientId <web app client ID> --project src/MindMapTogether.Api
 ```
 
-Without them the API doesn't start, and its log points to this page. In Azure, the same settings are environment variables: `AzureAd__TenantId` and `AzureAd__ClientId`.
+Without them the API doesn't start, and its log points to this page. In Azure, the same settings are environment variables: `AzureAd__TenantId`, `AzureAd__ClientId` and `AzureAd__WebClientId`. The web app gets its settings from the API.
 
-## 5. Optional: try it with a real token
+## 5. Try it
 
-You can test sign-in with the Azure CLI, before the web app has a sign-in page.
+Start the app with `dotnet run --project src/MindMapTogether.AppHost`, open http://localhost:5173 and sign in.
+
+### Optional: call the API with a token
+
+You can also test the API without the web app, through the Azure CLI.
 
 1. In the registration of the API: **Expose an API** → **Add a client application** → `04b07795-8ddb-461a-bbee-02f9e1bf7b46` (the Azure CLI), with `access_as_user` ticked.
 2. Start the app: `dotnet run --project src/MindMapTogether.AppHost`
@@ -84,11 +90,11 @@ A token gives access as you for about an hour. Don't paste it in a chat, an issu
 | 401 with a token | `requestedAccessTokenVersion` isn't `2` (after changing it, get a new token), or `AzureAd:ClientId` is the ID of the web app instead of the API |
 | 403 with a token | The token has no `access_as_user` scope, or comes from another tenant |
 | `AADSTS65001` (no consent) | The client isn't in the list of step 3 |
-| `AADSTS50011` (redirect URI) | The web app doesn't run on `http://localhost:5173`, or the platform isn't *Single-page application* |
+| `AADSTS50011` (redirect URI) | `http://localhost:5173/redirect.html` isn't registered, the web app runs on another address, or the platform isn't *Single-page application* |
 
 ## Good to know
 
-- **The port is fixed.** The AppHost always starts the web app on 5173. Entra ID ignores the port of `localhost` addresses, so one redirect URI is enough; don't add more that differ only in their port.
+- **The port is fixed.** The AppHost always starts the web app on 5173. Entra ID ignores the port of `localhost` addresses, so don't add redirect URIs that differ only in their port.
 - **Who can sign in:** everybody in your tenant. To limit that, open the app under **Enterprise applications** → **Properties**, turn on **Assignment required**, and add people under **Users and groups**. What somebody can see is decided per map.
 - **What the API checks:** signature, issuer, audience, expiry, that the token is from your tenant (`tid`), that it belongs to a person (`oid`), and the scope.
-- **Other environments** get their own two registrations, with the address of that web app as the redirect URI.
+- **Other environments** get their own two registrations, with the address of that web app, and its `/redirect.html`, as redirect URIs.

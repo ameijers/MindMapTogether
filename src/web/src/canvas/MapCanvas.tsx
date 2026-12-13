@@ -1,0 +1,333 @@
+import { makeStyles, tokens } from '@fluentui/react-components';
+import {
+  Background,
+  ConnectionMode,
+  getViewportForBounds,
+  MiniMap,
+  ReactFlow,
+  useReactFlow,
+  type NodeChangeset,
+  type NodeMouseHandler,
+  type OnNodeDrag,
+} from '@xyflow/react';
+import '@xyflow/react/dist/base.css';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import type { Size } from '../map/layout';
+import { layoutMap } from '../map/layoutMap';
+import { canLink, canMove, predict } from '../map/rules';
+import { findNode } from '../map/state';
+import { useCanEdit, useChat, useMapState, useRoom, useUi } from '../room/RoomContext';
+import { strings } from '../strings';
+import { usePrefersReducedMotion } from '../theme/useSystemTheme';
+import { boundsOf, edgesOf, nodeAt, withDragged } from './canvasItems';
+import { CanvasNode, type CanvasNodeType } from './CanvasNode';
+import { BranchEdge, LinkEdge, type BranchEdgeType, type LinkEdgeType } from './edges';
+import { handleKey } from './keys';
+import { describeNodes } from './nodeData';
+import { nodeLook } from './nodeLook';
+import { useGlide } from './useGlide';
+import { ZoomControls } from './ZoomControls';
+
+const useStyles = makeStyles({
+  canvas: {
+    position: 'absolute',
+    inset: 0,
+    outlineStyle: 'none',
+    backgroundColor: tokens.colorNeutralBackground2,
+    ':focus-visible': {
+      outline: `${tokens.strokeWidthThin} solid ${tokens.colorBrandStroke1}`,
+      outlineOffset: '-1px',
+    },
+    '--xy-connectionline-stroke': tokens.colorBrandStroke1,
+    '--xy-connectionline-stroke-width': '2',
+    '--xy-minimap-background-color': tokens.colorNeutralBackground1,
+    '--xy-minimap-mask-background-color': `color-mix(in srgb, ${tokens.colorNeutralBackground3} 65%, transparent)`,
+    '--xy-attribution-background-color': 'transparent',
+  },
+  minimap: {
+    border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+    borderRadius: tokens.borderRadiusLarge,
+    overflow: 'hidden',
+    '@container (max-width: 560px)': { display: 'none' },
+  },
+  hidden: {
+    position: 'absolute',
+    width: '1px',
+    height: '1px',
+    overflow: 'hidden',
+    clipPath: 'inset(50%)',
+    whiteSpace: 'nowrap',
+  },
+});
+
+const nodeTypes = { map: CanvasNode };
+const edgeTypes = { branch: BranchEdge, link: LinkEdge };
+const zoomRange = { min: 0.2, max: 2 } as const;
+// Tells Fluent's focus management that the canvas uses Tab itself.
+const ownTabKey = JSON.stringify({ focusable: { ignoreKeydown: { Tab: true } } });
+
+export function MapCanvas() {
+  const styles = useStyles();
+  const room = useRoom();
+  const { actions, me, ui } = room;
+  const canEdit = useCanEdit();
+  const prefersReducedMotion = usePrefersReducedMotion();
+  const flow = useReactFlow<CanvasNodeType, BranchEdgeType | LinkEdgeType>();
+  const container = useRef<HTMLDivElement>(null);
+
+  const view = useMapState();
+  const messages = useChat((chat) => chat.messages);
+  const draft = useUi((state) => state.draft);
+  const collapsed = useUi((state) => state.collapsed);
+  const focusId = useUi((state) => state.focusId);
+  const filters = useUi((state) => state.filters);
+  const dragged = useUi((state) => state.dragged);
+  const fitRequest = useUi((state) => state.fitRequest);
+  const selectedNodeId = useUi((state) => state.selectedNodeId);
+  const isTyping = useUi((state) => state.draft !== null || state.editingNodeId !== null);
+
+  const state = useMemo(
+    () =>
+      draft
+        ? predict(view, { kind: 'AddNode', ...draft, label: strings.canvas.newNodePlaceholder }, me)
+        : view,
+    [view, draft, me],
+  );
+
+  const [sizes, setSizes] = useState<ReadonlyMap<string, Size>>(new Map());
+  const layout = useMemo(
+    () => layoutMap(state, { sizes, collapsed, focusId }),
+    [state, sizes, collapsed, focusId],
+  );
+  const target = useMemo(() => withDragged(layout, dragged), [layout, dragged]);
+  const shown = useGlide(target, dragged !== null || prefersReducedMotion);
+
+  const data = useMemo(
+    () => describeNodes(state, layout, collapsed, filters, messages),
+    [state, layout, collapsed, filters, messages],
+  );
+  const nodes = useMemo(() => {
+    const result: CanvasNodeType[] = [];
+    for (const { id, x, y, width, height } of shown.values()) {
+      const item = data.get(id);
+      if (item) {
+        const measured = sizes.get(id);
+        result.push({
+          id,
+          type: 'map',
+          position: { x, y },
+          data: item,
+          draggable: canEdit && !item.isRoot,
+          // Without a size a node is hidden at first, and then its text box cannot get the focus.
+          ...(measured ? { measured } : { initialWidth: width, initialHeight: height }),
+          ...(dragged?.nodeId === id && { zIndex: 10 }),
+        });
+      }
+    }
+    return result;
+  }, [shown, data, sizes, canEdit, dragged?.nodeId]);
+  const edges = useMemo(() => edgesOf(state, shown, data), [state, shown, data]);
+
+  const measure = useCallback((changes: NodeChangeset<CanvasNodeType>) => {
+    const measurements = changes.getByType('dimensions');
+    setSizes((current) => {
+      const next = new Map(current);
+      let hasChanged = false;
+      for (const { id, dimensions } of measurements) {
+        if (dimensions) {
+          const { width, height } = dimensions;
+          const known = current.get(id);
+          if (known?.width !== width || known.height !== height) {
+            next.set(id, { width, height });
+            hasChanged = true;
+          }
+        }
+      }
+      return hasChanged ? next : current;
+    });
+  }, []);
+
+  function fit(duration: number) {
+    const size = container.current?.getBoundingClientRect();
+    if (size && size.width > 0 && layout.size > 0) {
+      const viewport = getViewportForBounds(
+        boundsOf(layout),
+        size.width,
+        // The bar at the bottom covers a part of the canvas.
+        size.height - 64,
+        zoomRange.min,
+        1.1,
+        // Links along the outside are a little wider than the nodes.
+        size.width < 600 ? '24px' : '88px',
+      );
+      void flow.setViewport(viewport, { duration });
+    }
+  }
+
+  const fitAgain = useEffectEvent(() => {
+    fit(prefersReducedMotion ? 0 : 250);
+  });
+  useEffect(() => {
+    fitAgain();
+  }, [focusId, fitRequest]);
+
+  // A node that is selected with the keyboard, the outline or a suggestion can be out of sight.
+  const activeId = draft?.nodeId ?? selectedNodeId;
+  const bringIntoView = useEffectEvent((id: string) => {
+    const place = target.get(id);
+    const size = container.current?.getBoundingClientRect();
+    // Without a size there is nothing to see, and the numbers below would not be numbers.
+    if (!place || !size?.width || !size.height) {
+      return;
+    }
+    const { x, y, zoom } = flow.getViewport();
+    const isVisible = (position: number, length: number) => position > 60 && position < length - 60;
+    if (!isVisible(place.x * zoom + x, size.width) || !isVisible(place.y * zoom + y, size.height)) {
+      void flow.setCenter(place.x, place.y, { zoom, duration: prefersReducedMotion ? 0 : 250 });
+    }
+  });
+  useEffect(() => {
+    if (activeId !== null) {
+      bringIntoView(activeId);
+    }
+  }, [activeId]);
+
+  // The text box in a node takes the keyboard; give it back to the canvas afterwards.
+  const wasTyping = useRef(false);
+  useEffect(() => {
+    if (wasTyping.current && !isTyping && document.activeElement === document.body) {
+      container.current?.focus({ preventScroll: true });
+    }
+    wasTyping.current = isTyping;
+  }, [isTyping]);
+
+  const selected = selectedNodeId === null ? undefined : findNode(state, selectedNodeId);
+
+  const onNodeClick: NodeMouseHandler<CanvasNodeType> = (_, node) => {
+    actions.select(node.id);
+  };
+  const onNodeDrag: OnNodeDrag<CanvasNodeType> = (event, { id, position }) => {
+    const pointer =
+      'clientX' in event
+        ? flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })
+        : position;
+    const node = findNode(state, id);
+    const below = nodeAt(layout, pointer, id);
+    const parent = below === null ? undefined : findNode(state, below);
+    ui.setState({
+      dragged: { nodeId: id, position },
+      dropTargetId: node && parent && canMove(state, node, parent) ? parent.id : null,
+    });
+  };
+  const onNodeDragStop: OnNodeDrag<CanvasNodeType> = (_, { id, position }) => {
+    // Also called after a click, when nothing has been dragged.
+    if (ui.getState().dragged) {
+      actions.drop(id, position, ui.getState().dropTargetId);
+      ui.setState({ dragged: null, dropTargetId: null });
+    }
+  };
+
+  return (
+    <div
+      ref={container}
+      className={styles.canvas}
+      role="application"
+      tabIndex={0}
+      aria-label={strings.canvas.label}
+      aria-describedby="canvas-help"
+      data-tabster={ownTabKey}
+      onKeyDown={(event) => {
+        if (handleKey(event, room, layout)) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
+      onClick={() => {
+        // Buttons on a node should not keep the keyboard for themselves, but a dialog should.
+        const { activeElement } = document;
+        if (
+          ui.getState().newLink === null &&
+          (activeElement === document.body || activeElement instanceof HTMLButtonElement)
+        ) {
+          container.current?.focus({ preventScroll: true });
+        }
+      }}
+    >
+      <p id="canvas-help" className={styles.hidden}>
+        {strings.canvas.help}
+      </p>
+      <p role="status" className={styles.hidden}>
+        {selected
+          ? strings.canvas.selected(
+              selected.label,
+              strings.nodeTypes[selected.type],
+              strings.statuses[selected.status],
+            )
+          : strings.canvas.nothingSelected}
+      </p>
+      <ReactFlow<CanvasNodeType, BranchEdgeType | LinkEdgeType>
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
+        nodeOrigin={[0.5, 0.5]}
+        minZoom={zoomRange.min}
+        maxZoom={zoomRange.max}
+        nodesDraggable={canEdit}
+        nodesConnectable={canEdit}
+        nodesFocusable={false}
+        edgesFocusable={false}
+        elementsSelectable={false}
+        disableKeyboardA11y
+        deleteKeyCode={null}
+        selectionKeyCode={null}
+        multiSelectionKeyCode={null}
+        panActivationKeyCode={null}
+        zoomActivationKeyCode={null}
+        zoomOnDoubleClick={false}
+        nodeDragThreshold={4}
+        connectionMode={ConnectionMode.Loose}
+        isValidConnection={({ source, target: end }) => canLink(state, source, end)}
+        onInit={() => {
+          fit(0);
+        }}
+        onNodesChange={measure}
+        onNodeClick={onNodeClick}
+        onNodeDragStart={(_, node) => {
+          actions.select(node.id);
+        }}
+        onNodeDrag={onNodeDrag}
+        onNodeDragStop={onNodeDragStop}
+        onEdgeClick={(_, edge) => {
+          if (edge.type === 'link') {
+            actions.selectLink(edge.id);
+          }
+        }}
+        onPaneClick={() => {
+          actions.select(null);
+        }}
+        onConnect={({ source, target: end }) => {
+          actions.startLink(source, end);
+        }}
+      >
+        <Background gap={24} size={1.2} color={tokens.colorNeutralStroke1} />
+        <MiniMap<CanvasNodeType>
+          pannable
+          zoomable
+          // Above the bar at the bottom.
+          offsetScale={4}
+          style={{ width: 168, height: 112, marginBottom: 72 }}
+          className={styles.minimap}
+          ariaLabel={strings.canvas.minimap}
+          nodeBorderRadius={12}
+          nodeColor={({ data: { isRoot, node } }) =>
+            isRoot
+              ? tokens.colorBrandBackground
+              : (nodeLook[node.type].line ?? nodeLook[node.type].color)
+          }
+        />
+      </ReactFlow>
+      <ZoomControls />
+    </div>
+  );
+}

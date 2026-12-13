@@ -1,0 +1,419 @@
+import { Button, makeStyles, mergeClasses, tokens, Tooltip } from '@fluentui/react-components';
+import {
+  ArrowSyncRegular,
+  ChatRegular,
+  CheckmarkRegular,
+  DismissRegular,
+  EditRegular,
+  FlagRegular,
+  InfoRegular,
+  LinkRegular,
+  WarningRegular,
+  type FluentIcon,
+} from '@fluentui/react-icons';
+import type { CSSProperties } from 'react';
+import { ActorAvatar } from '../agents/ActorAvatar';
+import { lookOf } from '../agents/agents';
+import { clampLines } from '../common/clamp';
+import { nodeWidth } from '../map/layoutMap';
+import { useCanEdit, useRoom, useUi } from '../room/RoomContext';
+import { strings } from '../strings';
+import type { NodeData } from './nodeData';
+import { NodeEditor } from './NodeEditor';
+import { nodeLook } from './nodeLook';
+
+const thin = tokens.strokeWidthThin;
+
+const useStyles = makeStyles({
+  card: {
+    position: 'relative',
+    boxSizing: 'border-box',
+    width: 'max-content',
+    minWidth: `${String(nodeWidth.min)}px`,
+    maxWidth: `${String(nodeWidth.max)}px`,
+    padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalM}`,
+    color: tokens.colorNeutralForeground1,
+    backgroundColor: tokens.colorNeutralBackground1,
+    border: `${thin} solid ${tokens.colorNeutralStroke1}`,
+    borderLeft: '3px solid var(--line)',
+    borderRadius: tokens.borderRadiusLarge,
+    boxShadow: tokens.shadow2,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    cursor: 'pointer',
+    transitionProperty: 'opacity, box-shadow',
+    transitionDuration: tokens.durationFast,
+    '@media (prefers-reduced-motion: reduce)': { transitionDuration: '0.01ms' },
+  },
+  root: {
+    maxWidth: `${String(nodeWidth.root)}px`,
+    padding: `${tokens.spacingVerticalM} ${tokens.spacingHorizontalXXL}`,
+    color: tokens.colorNeutralForegroundOnBrand,
+    backgroundColor: tokens.colorBrandBackground,
+    border: 'none',
+    borderRadius: tokens.borderRadiusXLarge,
+    boxShadow: tokens.shadow4,
+    fontSize: tokens.fontSizeBase500,
+    lineHeight: tokens.lineHeightBase500,
+    fontWeight: tokens.fontWeightSemibold,
+    textAlign: 'center',
+  },
+  ghost: {
+    border: '1.5px dashed var(--line)',
+    backgroundColor: `color-mix(in srgb, var(--tint) 24%, ${tokens.colorNeutralBackground1})`,
+    boxShadow: 'none',
+    opacity: 0.88,
+    ':hover': { opacity: 1 },
+  },
+  dimmed: {
+    opacity: 0.22,
+  },
+  highlighted: {
+    boxShadow: `0 0 0 4px ${tokens.colorBrandStroke2}, ${tokens.shadow8}`,
+    opacity: 1,
+  },
+  selected: {
+    outline: `${tokens.strokeWidthThick} solid ${tokens.colorBrandStroke1}`,
+    outlineOffset: '2px',
+    opacity: 1,
+  },
+  dropTarget: {
+    outline: `${tokens.strokeWidthThick} dashed ${tokens.colorBrandStroke1}`,
+    outlineOffset: '3px',
+  },
+  row: {
+    display: 'flex',
+    alignItems: 'flex-start',
+    columnGap: tokens.spacingHorizontalS,
+  },
+  icon: {
+    flexShrink: 0,
+    fontSize: '16px',
+    marginTop: '2px',
+  },
+  label: {
+    flexGrow: 1,
+    minWidth: 0,
+    overflowWrap: 'anywhere',
+  },
+  clamped: {
+    ...clampLines(4),
+  },
+  badges: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    columnGap: tokens.spacingHorizontalS,
+    marginTop: '2px',
+    marginLeft: '22px',
+  },
+  badge: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    columnGap: '3px',
+    padding: '1px 2px',
+    border: 'none',
+    borderRadius: tokens.borderRadiusSmall,
+    backgroundColor: 'transparent',
+    fontFamily: 'inherit',
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground3,
+    cursor: 'pointer',
+    ':hover': {
+      color: tokens.colorNeutralForeground1,
+      backgroundColor: tokens.colorNeutralBackground1Hover,
+    },
+  },
+  rootBadges: {
+    marginLeft: 0,
+    justifyContent: 'center',
+  },
+  rootBadge: {
+    color: 'inherit',
+  },
+  avatar: {
+    position: 'absolute',
+    top: '-11px',
+    right: '-9px',
+  },
+  actions: {
+    display: 'flex',
+    justifyContent: 'flex-end',
+    columnGap: '2px',
+    marginTop: tokens.spacingVerticalXS,
+    marginRight: '-6px',
+    marginBottom: '-2px',
+  },
+  fold: {
+    position: 'absolute',
+    top: '50%',
+    transform: 'translateY(-50%)',
+    zIndex: 1,
+    minWidth: '20px',
+    height: '20px',
+    padding: '0 5px',
+    border: `${thin} solid ${tokens.colorNeutralStroke1}`,
+    borderRadius: tokens.borderRadiusCircular,
+    color: tokens.colorNeutralForeground2,
+    backgroundColor: tokens.colorNeutralBackground1,
+    fontFamily: 'inherit',
+    fontSize: tokens.fontSizeBase100,
+    fontWeight: tokens.fontWeightSemibold,
+    lineHeight: '18px',
+    cursor: 'pointer',
+    ':hover': { backgroundColor: tokens.colorNeutralBackground1Hover },
+  },
+  details: {
+    position: 'absolute',
+    bottom: '-12px',
+    right: '10px',
+    zIndex: 1,
+    minWidth: 0,
+    width: '22px',
+    height: '22px',
+    padding: 0,
+    borderRadius: tokens.borderRadiusCircular,
+  },
+  foldRight: { right: '-30px' },
+  foldLeft: { left: '-30px' },
+});
+
+interface NodeCardProps {
+  readonly data: NodeData;
+}
+
+/** One node as a card: solid when accepted, a ghost while it is a suggestion. */
+export function NodeCard({ data }: NodeCardProps) {
+  const { node, isRoot } = data;
+  const styles = useStyles();
+  const { actions } = useRoom();
+  const isSelected = useUi((ui) => ui.selectedNodeId === node.id);
+  const isHighlighted = useUi((ui) => ui.highlighted.has(node.id));
+  const isDropTarget = useUi((ui) => ui.dropTargetId === node.id);
+  const isDraft = useUi((ui) => ui.draft?.nodeId === node.id);
+  const isEditing = useUi((ui) => ui.editingNodeId === node.id);
+
+  const { icon: Icon, color, line } = nodeLook[node.type];
+  const isGhost = node.status === 'Proposed';
+  const agent = isGhost ? lookOf(node.createdBy) : null;
+  const colors = { '--line': agent?.line ?? line ?? color, '--tint': agent?.tint } as CSSProperties;
+
+  function save(text: string) {
+    if (isDraft) {
+      actions.finishDraft(text);
+    } else {
+      actions.finishEdit(node.id, text);
+    }
+  }
+
+  return (
+    <div
+      className={mergeClasses(
+        styles.card,
+        isRoot && styles.root,
+        isGhost && styles.ghost,
+        data.isDimmed && styles.dimmed,
+        isHighlighted && styles.highlighted,
+        (isSelected || isDraft) && styles.selected,
+        isDropTarget && styles.dropTarget,
+      )}
+      style={colors}
+      data-node={node.id}
+      data-status={node.status}
+      data-type={node.type}
+      onDoubleClick={() => {
+        actions.edit(node.id);
+      }}
+    >
+      <div className={styles.row}>
+        {!isRoot && (
+          // The colour of the type, also on a suggestion with the border of its agent.
+          <Icon
+            className={styles.icon}
+            style={{ color }}
+            role="img"
+            aria-label={strings.nodeTypes[node.type]}
+          />
+        )}
+        {isDraft || isEditing ? (
+          <div className={styles.label}>
+            <NodeEditor
+              text={isDraft ? '' : node.label}
+              onSave={save}
+              onSaveAndAddChild={(text) => {
+                save(text);
+                if (text.trim()) {
+                  actions.addChild(node.id);
+                }
+              }}
+              onCancel={isDraft ? actions.cancelDraft : actions.cancelEdit}
+            />
+          </div>
+        ) : (
+          <div
+            className={mergeClasses(styles.label, styles.clamped)}
+            title={node.label.length > 100 ? node.label : undefined}
+          >
+            {node.label}
+          </div>
+        )}
+      </div>
+      <Badges data={data} />
+      {agent && (
+        <>
+          <span className={styles.avatar} title={strings.canvas.suggestedBy(agent.name)}>
+            <ActorAvatar actor={node.createdBy} size={20} />
+          </span>
+          {!isEditing && <GhostActions nodeId={node.id} />}
+        </>
+      )}
+      {isSelected && !isEditing && (
+        <Tooltip content={strings.canvas.details} relationship="label" positioning="below">
+          <Button
+            className={mergeClasses(styles.details, 'nodrag')}
+            size="small"
+            tabIndex={-1}
+            icon={<InfoRegular />}
+            onClick={(event) => {
+              event.stopPropagation();
+              actions.openDetails(node.id);
+            }}
+          />
+        </Tooltip>
+      )}
+      {data.canFold && (data.hidden > 0 || isSelected) && <FoldButton data={data} />}
+    </div>
+  );
+}
+
+function FoldButton({ data: { node, hidden, side } }: NodeCardProps) {
+  const styles = useStyles();
+  const { actions } = useRoom();
+  const label = hidden > 0 ? strings.canvas.expand(hidden) : strings.canvas.collapse;
+  return (
+    <button
+      type="button"
+      className={mergeClasses(
+        styles.fold,
+        'nodrag',
+        side === 'right' ? styles.foldRight : styles.foldLeft,
+      )}
+      tabIndex={-1}
+      aria-label={label}
+      title={label}
+      onClick={(event) => {
+        event.stopPropagation();
+        actions.toggleCollapsed(node.id);
+      }}
+    >
+      {hidden > 0 ? `+${String(hidden)}` : '–'}
+    </button>
+  );
+}
+
+interface BadgeInfo {
+  readonly icon: FluentIcon;
+  readonly text: string;
+  readonly label: string;
+  readonly onClick: () => void;
+}
+
+function Badges({ data }: NodeCardProps) {
+  const { node, isRoot, risks, messages, lastMessageId, changes } = data;
+  const styles = useStyles();
+  const { actions } = useRoom();
+
+  function openDetails() {
+    actions.select(node.id);
+    actions.openDetails(node.id);
+  }
+
+  const badges: BadgeInfo[] = [];
+  if (node.priority) {
+    const text = strings.priorities[node.priority];
+    const label = `${strings.details.priority}: ${text}`;
+    badges.push({ icon: FlagRegular, text, label, onClick: openDetails });
+  }
+  if (node.sources.length > 0) {
+    const count = node.sources.length;
+    const label = strings.canvas.sources(count);
+    badges.push({ icon: LinkRegular, text: String(count), label, onClick: openDetails });
+  }
+  if (risks > 0) {
+    const label = strings.canvas.risks(risks);
+    badges.push({ icon: WarningRegular, text: String(risks), label, onClick: openDetails });
+  }
+  if (lastMessageId !== null) {
+    badges.push({
+      icon: ChatRegular,
+      text: String(messages),
+      label: strings.canvas.messages(messages),
+      onClick: () => {
+        actions.showMessage(lastMessageId);
+      },
+    });
+  }
+  if (changes > 0) {
+    badges.push({
+      icon: ArrowSyncRegular,
+      text: String(changes),
+      label: strings.canvas.changes(changes),
+      onClick: () => {
+        actions.showTab('suggestions');
+      },
+    });
+  }
+
+  return badges.length === 0 ? null : (
+    <div className={mergeClasses(styles.badges, isRoot && styles.rootBadges)}>
+      {badges.map(({ icon: Icon, text, label, onClick }) => (
+        <button
+          key={label}
+          type="button"
+          className={mergeClasses(styles.badge, isRoot && styles.rootBadge, 'nodrag')}
+          tabIndex={-1}
+          title={label}
+          aria-label={label}
+          onClick={(event) => {
+            event.stopPropagation();
+            onClick();
+          }}
+        >
+          <Icon aria-hidden />
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function GhostActions({ nodeId }: { readonly nodeId: string }) {
+  const styles = useStyles();
+  const { actions } = useRoom();
+  if (!useCanEdit()) {
+    return null;
+  }
+  const items = [
+    { label: strings.canvas.accept, icon: <CheckmarkRegular />, onClick: actions.accept },
+    { label: strings.canvas.reject, icon: <DismissRegular />, onClick: actions.reject },
+    { label: strings.canvas.edit, icon: <EditRegular />, onClick: actions.edit },
+  ];
+  return (
+    <div className={mergeClasses(styles.actions, 'nodrag')}>
+      {items.map(({ label, icon, onClick }) => (
+        <Tooltip key={label} content={label} relationship="label">
+          <Button
+            appearance="subtle"
+            size="small"
+            tabIndex={-1}
+            icon={icon}
+            onClick={(event) => {
+              event.stopPropagation();
+              onClick(nodeId);
+            }}
+          />
+        </Tooltip>
+      ))}
+    </div>
+  );
+}

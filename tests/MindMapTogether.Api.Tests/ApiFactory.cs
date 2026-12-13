@@ -26,6 +26,7 @@ public sealed class ApiFactory : WebApplicationFactory<MapHub>
     {
         ["AzureAd:TenantId"] = TestTokens.TenantId,
         ["AzureAd:ClientId"] = TestTokens.ClientId,
+        ["AzureAd:WebClientId"] = TestTokens.WebClientId,
 
         // Nothing listens here. The dummy key matters: without one, the client would sign in to
         // Azure with the account of whoever runs the tests.

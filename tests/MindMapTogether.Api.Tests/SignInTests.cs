@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http.Connections;
 
 namespace MindMapTogether.Api.Tests;
@@ -120,6 +121,7 @@ public sealed class SignInTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Theory]
     [InlineData("AzureAd:TenantId", "", "docs/setup-entra.md")]
     [InlineData("AzureAd:ClientId", "", "docs/setup-entra.md")]
+    [InlineData("AzureAd:WebClientId", "", "docs/setup-entra.md")]
     [InlineData("AzureAd:TenantId", "common", "one tenant")]
     [InlineData("AzureAd:TenantId", "organizations", "one tenant")]
     public async Task Api_does_not_start_with_incomplete_sign_in_settings(
@@ -129,6 +131,22 @@ public sealed class SignInTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         Should.Throw<InvalidOperationException>(() => broken.CreateClient())
             .Message.ShouldContain(expectedMessage);
+    }
+
+    [Fact]
+    public async Task Web_app_can_read_where_to_sign_in_without_a_token()
+    {
+        using var client = factory.ClientOf(null);
+
+        var config = await client.GetStringAsync(new Uri("/api/config", UriKind.Relative), Cancel);
+
+        // The complete answer: nothing else of the settings may ever leak through this endpoint.
+        JsonNode.DeepEquals(JsonNode.Parse(config), new JsonObject
+        {
+            ["authority"] = $"https://login.microsoftonline.com/{TestTokens.TenantId}",
+            ["clientId"] = TestTokens.WebClientId,
+            ["scope"] = $"api://{TestTokens.ClientId}/access_as_user",
+        }).ShouldBeTrue(config);
     }
 
     private async Task<HttpStatusCode> StatusAsync(string path, string? token)

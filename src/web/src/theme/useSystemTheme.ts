@@ -1,21 +1,32 @@
-import { webDarkTheme, webLightTheme, type Theme } from '@fluentui/react-components';
+import type { Theme } from '@fluentui/react-components';
 import { useSyncExternalStore } from 'react';
+import { darkTheme, lightTheme } from './themes';
 
-const darkModeQuery = '(prefers-color-scheme: dark)';
-
-function subscribe(onChange: () => void): () => void {
-  const query = window.matchMedia(darkModeQuery);
-  query.addEventListener('change', onChange);
-  return () => {
-    query.removeEventListener('change', onChange);
-  };
+function useMediaQuery(media: string): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const query = window.matchMedia(media);
+      query.addEventListener('change', onChange);
+      return () => {
+        query.removeEventListener('change', onChange);
+      };
+    },
+    () => window.matchMedia(media).matches,
+  );
 }
 
-function prefersDark(): boolean {
-  return window.matchMedia(darkModeQuery).matches;
-}
-
-/** Returns the Fluent theme that matches the operating system setting and follows changes to it. */
+/** Returns the theme that matches the operating system setting and follows changes to it. */
 export function useSystemTheme(): Theme {
-  return useSyncExternalStore(subscribe, prefersDark) ? webDarkTheme : webLightTheme;
+  return useMediaQuery('(prefers-color-scheme: dark)') ? darkTheme : lightTheme;
+}
+
+export function usePrefersReducedMotion(): boolean {
+  return useMediaQuery('(prefers-reduced-motion: reduce)');
+}
+
+/** Room for the panels next to the canvas. On a narrow screen they slide over it. */
+export const wideScreen = '(min-width: 1100px)';
+
+export function useIsWide(): boolean {
+  return useMediaQuery(wideScreen);
 }

@@ -1,3 +1,9 @@
+/* The first frame, before Fluent UI takes over. */
+:root {
+  color-scheme: light dark;
+}
+
 body {
   margin: 0;
+  background-color: Canvas;
 }
