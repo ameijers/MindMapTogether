@@ -29,6 +29,13 @@ jobs:
       - run: dotnet restore
       - run: dotnet format --no-restore --verify-no-changes
       - run: dotnet build --no-restore --configuration Release
+      # The Cosmos DB emulator uses this certificate, and only works when it is trusted. Exit code 4
+      # means that OpenSSL still has to be told where to find it, which the second line does.
+      - name: Trust the development certificate
+        run: |
+          dotnet dev-certs https --trust || [ $? -eq 4 ]
+          echo "SSL_CERT_DIR=$HOME/.aspnet/dev-certs/trust:/usr/lib/ssl/certs" >> "$GITHUB_ENV"
+      - run: dotnet dev-certs https --check --trust
       - run: dotnet test --no-build --configuration Release
 
   frontend:

@@ -710,6 +710,7 @@ Agent system prompts live as versioned files (e.g. `src/MindMapTogether.Agents/P
 
 - .NET 10 SDK, Node.js LTS, and a container engine for the Cosmos DB emulator and Azurite: Docker, or on Windows the engine included with WSL (`wslc`)
 - Aspire CLI (recommended; `winget install Microsoft.Aspire`). C# AppHosts need it since Aspire 17. Without it, the build uses the matching version through `dnx` from the .NET 10 SDK
+- A trusted development certificate for the Cosmos DB emulator: `dotnet dev-certs https --trust`, once per machine
 - Azure CLI and Azure Developer CLI (`azd`)
 - An Azure subscription with access to Microsoft Foundry, and an Entra ID tenant where you can register applications
 
