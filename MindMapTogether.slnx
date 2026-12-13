@@ -1,0 +1,17 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MindMapTogether.Agents/MindMapTogether.Agents.csproj" />
+    <Project Path="src/MindMapTogether.Api/MindMapTogether.Api.csproj" />
+    <Project Path="src/MindMapTogether.AppHost/MindMapTogether.AppHost.csproj" />
+    <Project Path="src/MindMapTogether.Application/MindMapTogether.Application.csproj" />
+    <Project Path="src/MindMapTogether.Domain/MindMapTogether.Domain.csproj" />
+    <Project Path="src/MindMapTogether.Infrastructure/MindMapTogether.Infrastructure.csproj" />
+    <Project Path="src/MindMapTogether.ServiceDefaults/MindMapTogether.ServiceDefaults.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MindMapTogether.Agents.Tests/MindMapTogether.Agents.Tests.csproj" />
+    <Project Path="tests/MindMapTogether.Api.Tests/MindMapTogether.Api.Tests.csproj" />
+    <Project Path="tests/MindMapTogether.Application.Tests/MindMapTogether.Application.Tests.csproj" />
+    <Project Path="tests/MindMapTogether.Domain.Tests/MindMapTogether.Domain.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,730 @@
+# MindMapTogether
+
+> Mind-map an idea into something real, together with a team of AI agents.
+
+MindMapTogether is a collaborative mind-mapping application in which people and specialised AI agents work on the same map and in the same group chat. Agents explore, research, challenge, structure and finally shape the map into a concrete outcome: what was decided, what is still open, and what the next steps are.
+
+The application runs in the Microsoft ecosystem: a custom web app on Azure, AI agents on Microsoft Foundry, and Microsoft Teams as an additional channel.
+
+**Status:** concept / phase 1 in development. This document is the single source of truth for what the application is and how it is built. It will change over time. When the design changes, update this file in the same commit.
+
+---
+
+## Table of contents
+
+1. [Vision](#1-vision)
+2. [Core concepts](#2-core-concepts)
+3. [User experience](#3-user-experience)
+4. [The mind-mapping process](#4-the-mind-mapping-process)
+5. [The agent team](#5-the-agent-team)
+6. [Collaboration model](#6-collaboration-model)
+7. [Semi-autopilot runs](#7-semi-autopilot-runs)
+8. [Documents and knowledge](#8-documents-and-knowledge)
+9. [Outcome and export](#9-outcome-and-export)
+10. [Cost management](#10-cost-management)
+11. [Architecture](#11-architecture)
+12. [Technology stack](#12-technology-stack)
+13. [Data model](#13-data-model)
+14. [Operations protocol](#14-operations-protocol)
+15. [Security and tenancy](#15-security-and-tenancy)
+16. [Observability](#16-observability)
+17. [Roadmap](#17-roadmap)
+18. [Repository structure](#18-repository-structure)
+19. [Local development and deployment](#19-local-development-and-deployment)
+20. [Open questions](#20-open-questions)
+21. [Glossary](#21-glossary)
+
+---
+
+## 1. Vision
+
+Most mind-map tools are digital whiteboards: they help you draw what you already think. MindMapTogether helps you **think further**. A small team of AI agents takes part in the session like colleagues would: one keeps generating ideas, one checks them against your documents, one pokes holes in them, one keeps the map tidy, and one turns it all into a result.
+
+Principles:
+
+- **Humans decide, agents propose.** Agents never change the map directly. Everything they add appears as a suggestion ("ghost") until a human accepts it, unless the human explicitly allows agents to work autonomously for a limited run.
+- **The map is the shared workspace.** Agents and humans don't only talk; they work on the same structure. The chat explains, the map holds the result.
+- **Grounded, not generic.** Ideas are backed by the user's own documents wherever possible, with citations on the nodes.
+- **From idea to next step.** Every map ends in a clear outcome: key ideas, decisions, open questions and next steps with owners.
+- **Cost is visible.** Every AI action has a visible cost, and runs have budgets.
+
+Target audience (phase 1): one person, extending to small groups of **1–4 people** per map.
+
+Language: **English** (UI and agents). Internationalisation is a later option; keep all UI strings in one place from the start.
+
+---
+
+## 2. Core concepts
+
+| Concept | Description |
+|---|---|
+| **Map** | A mind map with a central topic, a goal and an outcome type. Contains nodes, edges, chat, documents and runs. |
+| **Node** | One item on the map: an idea, question, risk, piece of evidence, decision or action. Has a parent (tree structure). |
+| **Cross-link** | An extra relation between two nodes outside the tree (e.g. "depends on", "contradicts"). |
+| **Room** | The live session around a map: the canvas, the group chat and the participants who are present. |
+| **Participant** | A human (Entra ID user) or an agent. Both appear in the participant list with name and avatar. |
+| **Ghost (suggestion)** | A node, edge or change proposed by an agent that has not been accepted yet. Shown semi-transparent with the agent's colour. |
+| **Operation** | The smallest unit of change on a map (`AddNode`, `MoveNode`, `AcceptSuggestion`, …). Everything that changes the map is an operation. |
+| **Phase** | The current stage of the mind-mapping process (Seed, Diverge, Ground, Challenge, Converge, Shape). |
+| **Run** | A unit of agent work. Interactive (a reply to a human) or autopilot (several rounds autonomously, with a budget). |
+| **Checkpoint** | The end of an autopilot run: a digest of all changes the agents made, for humans to review. |
+| **Outcome** | The live result of the map: summary, key ideas, decisions, open questions, next steps. Maintained by the Builder agent. |
+| **Knowledge base** | The indexed documents attached to a map, used by agents for grounding. |
+
+---
+
+## 3. User experience
+
+### 3.1 Main layout (the room)
+
+```
+┌───────────────────────────────────────────────────────────────────────────┐
+│ Top bar: map title · phase stepper · participants · cost meter · export   │
+├───────────────┬───────────────────────────────────────┬───────────────────┤
+│ Left panel    │                                       │ Right panel       │
+│ (collapsible) │          Mind-map canvas              │ (tabs)            │
+│               │                                       │                   │
+│ • Documents   │   central topic, branches, ghosts,    │ • Group chat      │
+│ • Outline     │   cross-links, risk/evidence badges   │ • Outcome         │
+│   (tree view) │                                       │ • Suggestions     │
+│ • Filters     │   minimap · zoom · auto-layout        │   (review queue)  │
+│               │                                       │ • Activity/cost   │
+├───────────────┴───────────────────────────────────────┴───────────────────┤
+│ Bottom bar (canvas): add node · auto-layout · focus mode · "Let the team  │
+│ work" (autopilot) button with rounds + budget                             │
+└───────────────────────────────────────────────────────────────────────────┘
+```
+
+### 3.2 Canvas behaviour
+
+- Tree layout from a central topic, laid out automatically (left/right balanced or radial), with manual dragging allowed. Manual positions are kept; "auto-layout" resets them.
+- Node visuals by **type**: idea (default), question (?), risk (warning), evidence (document/quote), decision (check), action (task).
+- Node visuals by **status**: accepted (solid), proposed (ghost: dashed border, transparent, coloured by agent, with Accept / Reject / Edit buttons), rejected (hidden, recoverable from history).
+- Badges on a node: number of sources, open risks, comments.
+- Selecting a node opens a detail panel: full text, sources (with links to the document passage), history (who created/changed it), and "Ask an agent about this node".
+- Keyboard first: Enter = sibling, Tab = child, Delete, F2 = edit, Space = collapse/expand, arrows = navigate.
+- Focus mode: show one branch only.
+- When a chat message refers to nodes, hovering the message highlights the nodes; clicking a node badge scrolls to the related message.
+
+### 3.3 Group chat
+
+- One shared thread per map for humans and agents.
+- Agents have a name, colour and avatar (Facilitator, Explorer, Researcher, Critic, Structurer, Builder).
+- `@mentions` to address a specific agent or human.
+- Message kinds: normal message, **hand raise** (collapsed one-liner from an agent: "Critic has a concern about *Pricing*"; expand to read), **summary** (periodic recap by the Facilitator), **checkpoint** (end of an autopilot run), **system** (joins, phase changes, document processed).
+- Agent messages stream token by token.
+- Agent messages that changed the map include links to the affected nodes and an "Accept all from this message" action.
+
+### 3.4 Key user flows
+
+1. **Start a map:** "New map" → central topic + goal ("What do you want to end up with?") + outcome type (plan, product concept, business case, decision, free) → optionally upload documents → the Facilitator greets, asks 1–3 clarifying questions and proposes first branches.
+2. **Work interactively:** the user adds nodes and chats; agents reply and propose ghosts; the user accepts, rejects or edits.
+3. **Let the team work:** the user picks rounds (1–5) and a budget; agents work autonomously; at the checkpoint the user reviews the digest.
+4. **Ground with documents:** upload a PDF/Word/PowerPoint file → it is indexed → the Researcher adds evidence nodes with citations and flags claims that contradict the documents.
+5. **Converge and finish:** the Structurer proposes clusters and merges; the Builder keeps the Outcome tab updated; the user exports.
+6. **Invite others (phase 2):** share the map with up to 3 colleagues in the same tenant; everyone sees each other's cursors and selections, and changes appear live.
+
+---
+
+## 4. The mind-mapping process
+
+Every map moves through six phases. The Facilitator suggests when to move on, but humans can switch phase at any time from the phase stepper. Phases influence which agents are most active and what the Facilitator steers toward.
+
+| # | Phase | Goal | Lead agent(s) | Typical output |
+|---|---|---|---|---|
+| 1 | **Seed** | Capture the idea, goal, constraints and source material | Facilitator | Central topic, goal statement, 3–6 first-level branches, uploaded docs |
+| 2 | **Diverge** | Generate breadth; quantity over quality | Explorer | Many idea nodes across branches |
+| 3 | **Ground** | Back ideas with evidence from documents (and the web, if allowed) | Researcher | Evidence nodes, citations, contradictions flagged |
+| 4 | **Challenge** | Find gaps, risks, contradictions and untested assumptions | Critic | Risk and question nodes |
+| 5 | **Converge** | Cluster, merge duplicates, prioritise | Structurer | Cleaner tree, priorities, merged nodes |
+| 6 | **Shape** | Turn the map into an outcome with next steps | Builder | Outcome: summary, decisions, open questions, next steps |
+
+The phases don't have to run in a straight line: a user can go back from Challenge to Diverge to explore a new direction.
+
+---
+
+## 5. The agent team
+
+All agents are built with **Microsoft Agent Framework (.NET)** and run on **Foundry models**. Each agent has its own instructions, tools and model deployment (configurable, see §10).
+
+### 5.1 Agents
+
+| Agent | Purpose | When active | Model tier |
+|---|---|---|---|
+| **Facilitator** | Leads the session. Decides which agent acts next, asks humans clarifying questions, keeps the session goal-oriented, writes periodic summaries, suggests phase changes, enforces turn-taking rules and budgets. | Always (orchestrator) | Reasoning |
+| **Explorer** | Expands branches with new ideas, angles, analogies and alternatives. Avoids duplicates by checking the map first. | Diverge, on request | Fast |
+| **Researcher** | Searches the map's knowledge base (and optionally the web) to add evidence, cite sources and flag claims that conflict with the documents. | Ground, whenever documents are relevant | Fast or reasoning |
+| **Critic** | Devil's advocate. Adds risks, open questions, missing perspectives and contradictions. Constructive: every risk comes with a possible mitigation question. | Challenge, after large changes | Reasoning |
+| **Structurer** | Keeps the map tidy: proposes merges, re-parenting, clustering, renaming and priorities. Never deletes; only proposes. | Converge, when the map grows large | Fast |
+| **Builder** | Maintains the Outcome (summary, key ideas, decisions, open questions, next steps) and prepares exports. | Shape, and continuously in the background in light mode | Reasoning |
+
+Later: optional **domain specialists** (e.g. Tech Architect, Market Analyst, UX Designer, Finance) that users can switch on per map. The agent registry must therefore be data-driven (agent definitions in configuration, not hard-coded classes per agent where avoidable).
+
+### 5.2 Agent tools
+
+Agents interact with the map only through tools. All write tools create **proposed** operations (ghosts), except in autopilot runs where the run's acceptance policy applies (see §7).
+
+| Tool | Description | Used by |
+|---|---|---|
+| `get_map_summary` | Compact text representation of the map (titles, types, hierarchy, statuses), limited to a token budget | All |
+| `get_subtree(nodeId, depth)` | Full detail of a branch | All |
+| `search_nodes(query)` | Find existing nodes (avoid duplicates) | All |
+| `propose_node(parentId, label, body, type, sources?)` | Propose a new node | Explorer, Researcher, Critic, Facilitator |
+| `propose_update(nodeId, changes)` | Propose a change to a node | Structurer, Researcher |
+| `propose_move(nodeId, newParentId)` | Propose re-parenting | Structurer |
+| `propose_merge(nodeIds[], mergedLabel)` | Propose merging duplicates | Structurer |
+| `propose_link(fromId, toId, relation)` | Propose a cross-link | Structurer, Critic, Researcher |
+| `set_priority(nodeId, priority)` | Propose a priority | Structurer |
+| `search_documents(query)` | Retrieve passages from the map's knowledge base with citations | Researcher (others may request it via the Facilitator) |
+| `post_message(text, linkedNodeIds?)` | Post to the group chat | All |
+| `raise_hand(summary)` | Post a collapsed hand raise instead of a full message | All except Facilitator |
+| `ask_humans(question, options?)` | Ask the group a question, optionally with quick-reply options | Facilitator |
+| `update_outcome(section, content)` | Update a section of the Outcome | Builder |
+| `set_phase(phase)` | Propose a phase change (humans confirm) | Facilitator |
+
+### 5.3 Orchestration
+
+- Pattern: **group chat with a manager**. The Facilitator acts as the manager that picks the next speaker (Agent Framework group-chat / Magentic-style orchestration). Use the Agent Framework's built-in orchestration patterns; check the current docs for the exact API.
+- Parallelism: during Diverge, the Facilitator may run several Explorer calls concurrently on different branches.
+- Context: agents never receive the full map by default. They get `get_map_summary` (budgeted) plus the relevant subtree and the last N chat messages. This keeps cost down and quality up.
+- Every agent call is tagged with `mapId`, `runId`, `agentName` and `phase` for tracing and cost attribution.
+- Agents must be robust to concurrent human edits: a proposal that refers to a node deleted meanwhile is discarded with a system note.
+
+### 5.4 Agent behaviour rules (system-prompt level)
+
+- Be concise in chat (max ~80 words unless asked for more); put substance on the map, not in the chat.
+- Check for duplicates before proposing a node.
+- Every Researcher claim must have a citation; no citation, no evidence node.
+- Never pretend to be human; always identify as the agent role.
+- Respect the current phase and the map's goal.
+- When unsure about the user's intent, the Facilitator asks instead of guessing.
+
+---
+
+## 6. Collaboration model
+
+### 6.1 Humans and agents in one chat
+
+Agents are full members of the group. To keep the chat readable with up to 4 humans and 6 agents:
+
+- **Addressing:** an agent replies when it is `@mentioned`, or when the Facilitator gives it the turn.
+- **Reply cap:** after each human message, at most **2 agents** reply with a full message. Others that have something to add post a **hand raise** (collapsed).
+- **Cooldown:** an agent doesn't speak twice in a row without a human message in between (except during autopilot).
+- **Summaries:** the Facilitator posts a short recap every ~10 messages or when a new human joins.
+- **Humans first:** if a human is typing, agents wait (typing indicator from the client, short debounce).
+
+### 6.2 Multiple humans (phase 2)
+
+- Up to **4 humans** per map in the same Entra ID tenant.
+- Live presence: avatars in the top bar, coloured cursors and selections on the canvas.
+- Changes appear live for everyone through SignalR.
+- Conflict handling: the server applies operations in order (sequence numbers). Field-level last-writer-wins on the same node; structural conflicts (e.g. moving a deleted node) are rejected and the client resyncs.
+- Roles per map: **Owner** (settings, budget, delete), **Editor** (edit, accept/reject, start runs within budget), **Viewer** (read and chat).
+
+### 6.3 Voice (phase 3)
+
+- **In the web app:** push-to-talk or an open conversation with the Facilitator through **Voice Live** (real-time speech-to-speech on Foundry). Transcripts go into the chat as normal messages.
+- **One voice, many minds:** only the Facilitator speaks aloud. It relays the other agents' contributions ("The Critic points out…") while their full input lands in the chat and on the map.
+- **In Teams meetings (later):** a Teams meeting bot built on the Microsoft Graph cloud communications real-time media platform that joins a call, listens, and speaks as the Facilitator. This is a separate, substantial project; see §17.
+
+---
+
+## 7. Semi-autopilot runs
+
+Users can let the agents work on their own for a limited number of rounds.
+
+- Started from **"Let the team work"** with: number of **rounds** (1–5, default 3), a **budget** (currency amount, default from map settings), an optional **focus** (a branch or a phase goal), and an **acceptance policy**:
+  - *Review at checkpoint* (default): everything stays a ghost until the checkpoint.
+  - *Auto-accept low-risk*: new idea nodes are accepted automatically; merges, moves and deletions always need review.
+- Before starting, the app shows a **cost estimate** for the run.
+- A **round** = the Facilitator plans → selected agents act (possibly in parallel) → the Facilitator evaluates progress.
+- The run stops when: the rounds are used up, the budget is reached, the Facilitator decides the map has converged for this focus, or a human presses **Stop**. Humans can keep working during a run; their operations take priority.
+- At the end, a **checkpoint** message appears: "Added 14 nodes, proposed 3 merges, flagged 2 risks, cost €0.38", with **Review** (opens the Suggestions tab filtered on this run), **Accept all**, **Reject all**.
+
+---
+
+## 8. Documents and knowledge
+
+- **Upload:** PDF, Word (.docx), PowerPoint (.pptx), Markdown, text; max file size configurable (default 25 MB). Phase 2: pick files from OneDrive/SharePoint through Microsoft Graph.
+- **Pipeline:**
+  1. File stored in **Azure Blob Storage** (container per tenant, folder per map).
+  2. Content extraction with **Azure Content Understanding** (layout-aware Markdown, tables, figure descriptions).
+  3. Chunks indexed in a **Foundry IQ knowledge base** (backed by **Azure AI Search**), with metadata `tenantId`, `mapId`, `documentId`, page/section.
+  4. Document status shown in the Documents panel: uploading → processing → ready / failed.
+- **Retrieval:** the Researcher uses `search_documents`, always filtered on the current `mapId` (and `tenantId`). Results include passage text and a citation (document, page/section).
+- **Citations on nodes:** evidence nodes store sources; clicking a source opens the document preview at the passage.
+- **Document-to-map:** when a document is uploaded during Seed, the Facilitator can offer to "draft branches from this document".
+- **Web research (optional, off by default):** per-map setting allowing the Researcher to use web grounding available in Foundry. Web results are marked differently from document sources.
+- **Deletion:** removing a document removes its blob and its index entries; nodes keep a "source removed" marker.
+
+The exact Foundry IQ / Content Understanding APIs are evolving; check the current Microsoft Learn documentation when implementing. Hide them behind an `IKnowledgeService` interface so the implementation can change (e.g. direct Azure AI Search) without touching the agents.
+
+---
+
+## 9. Outcome and export
+
+The map is the primary result. The **Outcome tab** is a live, structured view of what the map has produced, maintained by the Builder and editable by humans:
+
+- **Summary:** 3–6 sentences on what was explored and concluded.
+- **Key ideas:** the accepted, highest-priority ideas, linked to nodes.
+- **Decisions:** decision nodes with rationale.
+- **Open questions and risks:** unresolved questions and risks, with mitigations where known.
+- **Next steps:** action items with optional owner and due date.
+
+### Export formats
+
+| Format | Content | Phase |
+|---|---|---|
+| Markdown (.md) | Outcome + full map outline | 1 |
+| Word (.docx) | Formatted outcome report with map image and outline (Open XML SDK) | 1 |
+| PNG / SVG | Image of the map (client-side render) | 1 |
+| JSON | Full map in MindMapTogether's own format (re-importable) | 1 |
+| OPML | Outline for other mind-map / outliner tools | 1 |
+| PDF | Outcome report | 2 |
+| Planner tasks | Next steps created as Microsoft Planner tasks via Graph | 2 |
+
+---
+
+## 10. Cost management
+
+AI usage costs money, so cost is a visible part of the product.
+
+### 10.1 Model configuration per agent
+
+Each agent is mapped to a Foundry model **deployment** in configuration, so models can be swapped without code changes:
+
+```jsonc
+"Agents": {
+  "Facilitator": { "Deployment": "reasoning-model", "MaxOutputTokens": 1500 },
+  "Explorer":    { "Deployment": "fast-model",      "MaxOutputTokens": 1200 },
+  "Researcher":  { "Deployment": "fast-model",      "MaxOutputTokens": 1500 },
+  "Critic":      { "Deployment": "reasoning-model", "MaxOutputTokens": 1200 },
+  "Structurer":  { "Deployment": "fast-model",      "MaxOutputTokens": 1500 },
+  "Builder":     { "Deployment": "reasoning-model", "MaxOutputTokens": 3000 }
+}
+```
+
+Only **Foundry models** are used for now. The concrete model choices are made when the Foundry project is provisioned.
+
+### 10.2 Three layers of cost tracking
+
+1. **Live in-app cost meter (estimate).** Every model call returns token usage (input, cached input, output). The backend multiplies this by a **price table** in configuration (per deployment, per 1M tokens, in EUR) and stores a `UsageRecord`. The UI shows cost per message, per agent, per run, per map, and per user per month. Content Understanding and search costs are estimated per document/query with configurable unit prices.
+2. **Foundry and Azure Cost Management (actual bill).** Foundry attributes model cost per project, deployment and agent. Actual costs arrive with a delay (hours), so the in-app meter is the real-time estimate and Azure Cost Management is the truth. Application Insights must be connected to the Foundry project for agent cost tracking.
+3. **Hard limits.** Budgets enforced in the app: per run, per map, and per user per month (configurable). When a budget is reached, agent calls are refused with a clear message. Phase 2: an AI Gateway (Azure API Management) in front of the model endpoints for token-per-minute limits and quotas as a second line of defence.
+
+### 10.3 Cost-saving design rules
+
+- Use the fast model for high-volume agents (Explorer, Structurer); the reasoning model only where it matters.
+- Send compact map summaries instead of full maps; cap chat history.
+- Use prompt caching where the model supports it (stable system prompts first, variable content last).
+- Debounce agent triggers (don't call agents on every keystroke or node move).
+- Show the estimate before every autopilot run.
+
+---
+
+## 11. Architecture
+
+```mermaid
+flowchart TB
+  subgraph Clients
+    WEB[Web app<br/>React + Fluent UI]
+    TEAMS[Teams tab + agent<br/>phase 2]
+  end
+
+  subgraph Azure["Azure (single region, single tenant)"]
+    API[MindMapTogether API<br/>ASP.NET Core on Container Apps]
+    SIGNALR[Azure SignalR Service]
+    AGENTS[Agent runtime<br/>Microsoft Agent Framework]
+    COSMOS[(Cosmos DB<br/>maps, operations, chat, usage)]
+    BLOB[(Blob Storage<br/>documents, exports)]
+    CU[Content Understanding]
+    IQ[Foundry IQ knowledge base<br/>Azure AI Search]
+    FOUNDRY[Foundry models]
+    KV[Key Vault]
+    AI[Application Insights<br/>+ Foundry tracing]
+  end
+
+  ENTRA[Microsoft Entra ID]
+
+  WEB -- HTTPS + SignalR --> API
+  TEAMS -. phase 2 .-> API
+  API <--> SIGNALR
+  API --> AGENTS
+  AGENTS --> FOUNDRY
+  AGENTS --> IQ
+  API --> COSMOS
+  API --> BLOB
+  BLOB --> CU --> IQ
+  API --> KV
+  API --> AI
+  AGENTS --> AI
+  WEB --> ENTRA
+  API --> ENTRA
+```
+
+### Components
+
+| Component | Responsibility |
+|---|---|
+| **Web app** | Single-page app: canvas, chat, outcome, documents, settings. Talks to the API over REST and SignalR. Static hosting (Azure Static Web Apps or served from the API container). |
+| **API** | Authentication, authorisation, map CRUD, operation engine, SignalR hub, document upload, exports, cost tracking, budget enforcement. Hosts the agent runtime in phase 1 (in-process, background work via a queue/channel). |
+| **Operation engine** | Validates and applies operations, assigns sequence numbers, persists them, updates the map snapshot, broadcasts to clients. The only component that changes map state. |
+| **Agent runtime** | Agent definitions, orchestration (Facilitator as manager), tools that translate into operations, usage capture. Can be split into its own container app or moved to Foundry hosted agents later without changing the API contract. |
+| **Knowledge service** | Document ingestion pipeline and retrieval (`IKnowledgeService`). |
+| **Cost service** | Price table, usage records, estimates, budget checks (`ICostService`). |
+| **Export service** | Markdown, Word, JSON, OPML generation (`IExportService`). |
+
+### Key design decisions
+
+1. **Server-authoritative operation log instead of a CRDT.** With 1–4 humans and agents that write through the server anyway, a central ordered log is simpler than CRDTs (Yjs/Fluid), gives undo/history/replay and agent suggestions for free, and keeps the backend fully in .NET. (Azure Fluid Relay is also being retired in February 2027.)
+2. **Agents propose, humans accept.** All agent writes are operations with status `Proposed`.
+3. **Teams-ready from day one.** The UI uses Fluent UI so it can run as a Teams tab later without a redesign; auth uses Entra ID.
+4. **Abstractions at the Azure AI boundaries** (`IKnowledgeService`, `IChatModelFactory`, `ICostService`) because these services evolve quickly.
+5. **Single-tenant now, multi-tenant-ready** (see §15).
+
+---
+
+## 12. Technology stack
+
+### Backend (.NET)
+
+| Area | Choice |
+|---|---|
+| Runtime | .NET 10 (LTS), C# |
+| Web | ASP.NET Core minimal APIs |
+| Real time | ASP.NET Core SignalR + Azure SignalR Service (local dev: in-process SignalR) |
+| Agents | Microsoft Agent Framework for .NET (`Microsoft.Agents.AI.*` packages) |
+| Models | Microsoft Foundry model deployments (Azure AI Projects / OpenAI-compatible client with Entra ID auth) |
+| Persistence | Azure Cosmos DB for NoSQL (`Microsoft.Azure.Cosmos`) |
+| Files | Azure Blob Storage (`Azure.Storage.Blobs`) |
+| Documents | Azure Content Understanding + Foundry IQ / Azure AI Search |
+| Word export | Open XML SDK (`DocumentFormat.OpenXml`) |
+| Auth | Microsoft.Identity.Web (Entra ID), managed identity (`DefaultAzureCredential`) to Azure services |
+| Local orchestration | .NET Aspire (AppHost + ServiceDefaults), Cosmos DB emulator, Azurite |
+| Tests | xUnit, FluentAssertions (or Shouldly), Testcontainers where useful |
+| Observability | OpenTelemetry → Application Insights |
+
+### Frontend
+
+Chosen for the best mind-map canvas, a chat that feels native in the Microsoft world, and a straightforward path into Teams.
+
+| Area | Choice | Why |
+|---|---|---|
+| Framework | React + TypeScript + Vite | Largest ecosystem for canvas/diagram work; Microsoft's own Teams and Fluent tooling target React |
+| Canvas | **React Flow** (`@xyflow/react`) | Custom node components, edges, zoom/pan, minimap, selection, good performance for hundreds of nodes; ideal for ghost nodes and badges |
+| Auto-layout | `d3-hierarchy` (tree/radial mind-map layout); `elkjs` as an option for cross-link-heavy layouts | Deterministic layouts for a central topic with balanced branches |
+| UI components | **Fluent UI React v9** (`@fluentui/react-components`) | Native Microsoft 365 look, accessible, light/dark/high-contrast themes, matches Teams |
+| Chat rendering | Fluent UI components + `react-markdown` | Streaming markdown messages, mentions, hand-raise cards |
+| Client state | Zustand (map/room state) + TanStack Query (REST data) | Simple, fast, fits the operation stream |
+| Real time | `@microsoft/signalr` | Matches the backend |
+| Auth | MSAL React (`@azure/msal-react`) | Entra ID sign-in; Teams SSO later |
+| Image export | `html-to-image` (PNG/SVG of the canvas) | Client-side map image |
+| Tests | Vitest + React Testing Library; Playwright for end-to-end (phase 2) | |
+| Teams (phase 2) | Teams JavaScript client library + Microsoft 365 Agents Toolkit | Run the same SPA as a Teams tab |
+
+Blazor was considered (one language end to end), but its mind-map/canvas libraries are much less mature than React Flow, and Teams/Fluent tooling is React-first.
+
+### Infrastructure
+
+| Area | Choice |
+|---|---|
+| Hosting | Azure Container Apps (API), Azure Static Web Apps or API-served static files (web app) |
+| IaC | Bicep, deployed with Azure Developer CLI (`azd`) |
+| Secrets | Azure Key Vault; managed identity everywhere; no keys in config |
+| CI/CD | GitHub Actions (build, test, `azd deploy`) |
+| Region | One EU region (e.g. Sweden Central or West Europe), depending on Foundry model availability |
+
+---
+
+## 13. Data model
+
+All documents carry `tenantId`. Cosmos DB containers and partition keys:
+
+| Container | Partition key | Documents |
+|---|---|---|
+| `maps` | `/tenantId` | Map metadata, settings, participants, current snapshot version |
+| `mapcontent` | `/mapId` | Map snapshot (nodes, edges), chat messages, outcome, documents metadata |
+| `operations` | `/mapId` | Ordered operation log |
+| `runs` | `/mapId` | Agent runs and checkpoints |
+| `usage` | `/tenantId` | Usage/cost records (query per map, user, month) |
+
+### Main entities (simplified)
+
+```csharp
+record Map(
+  string Id, string TenantId, string Title, string Goal,
+  OutcomeType OutcomeType, Phase Phase,
+  string OwnerId, IReadOnlyList<MapMember> Members,
+  MapSettings Settings, long Version, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+
+record MapSettings(
+  decimal RunBudget, decimal MapBudget, bool WebResearchEnabled,
+  AcceptancePolicy DefaultAcceptancePolicy, IReadOnlyList<string> EnabledAgents);
+
+record Node(
+  string Id, string MapId, string? ParentId, string Label, string? Body,
+  NodeType Type,            // Idea, Question, Risk, Evidence, Decision, Action
+  SuggestionStatus Status,  // Accepted, Proposed, Rejected
+  Actor CreatedBy, IReadOnlyList<SourceRef> Sources,
+  Priority? Priority, Position? ManualPosition, int Order,
+  IReadOnlyList<string> Tags, string? RunId);
+
+record Edge(string Id, string MapId, string FromId, string ToId,
+  RelationType Relation, SuggestionStatus Status, Actor CreatedBy);
+
+record Actor(ActorKind Kind /* Human, Agent, System */, string Id, string DisplayName);
+
+record SourceRef(string Kind /* Document, Web */, string DocumentId, string Title,
+  string? Location /* page/section */, string? Snippet, string? Url);
+
+record ChatMessage(
+  string Id, string MapId, Actor Author, MessageKind Kind, // Message, HandRaise, Summary, Checkpoint, System
+  string Content, IReadOnlyList<string> Mentions, IReadOnlyList<string> LinkedNodeIds,
+  string? RunId, DateTimeOffset CreatedAt);
+
+record Operation(
+  string Id, string MapId, long Seq, Actor Actor, OperationType Type,
+  JsonElement Payload, string? RunId, string? ClientOpId, DateTimeOffset Timestamp);
+
+record AgentRun(
+  string Id, string MapId, RunMode Mode /* Interactive, Autopilot */,
+  int RoundsRequested, int RoundsCompleted, decimal Budget, decimal CostSoFar,
+  AcceptancePolicy Policy, string? FocusNodeId, RunStatus Status,
+  string StartedBy, DateTimeOffset StartedAt, DateTimeOffset? EndedAt);
+
+record UsageRecord(
+  string Id, string TenantId, string MapId, string? RunId, string UserId,
+  string Agent, string Deployment, int InputTokens, int CachedInputTokens,
+  int OutputTokens, decimal EstimatedCost, string Currency, DateTimeOffset Timestamp);
+
+record Outcome(string MapId, string Summary, IReadOnlyList<OutcomeItem> KeyIdeas,
+  IReadOnlyList<OutcomeItem> Decisions, IReadOnlyList<OutcomeItem> OpenQuestions,
+  IReadOnlyList<NextStep> NextSteps, DateTimeOffset UpdatedAt);
+
+record DocumentInfo(string Id, string MapId, string FileName, string BlobPath,
+  long SizeBytes, DocumentStatus Status, string? Error, DateTimeOffset UploadedAt);
+```
+
+---
+
+## 14. Operations protocol
+
+Every change to a map is an operation. Clients and agents send **intents**; the server validates, assigns a sequence number, persists, applies and broadcasts.
+
+### Operation types
+
+`AddNode`, `UpdateNode`, `MoveNode` (re-parent/reorder), `SetNodePosition`, `DeleteNode` (soft), `AddEdge`, `DeleteEdge`, `MergeNodes`, `SetPriority`, `AcceptSuggestion`, `RejectSuggestion`, `AcceptRun`, `RejectRun`, `SetPhase`, `UpdateOutcome`, `Undo` (inverse of a previous operation by the same actor).
+
+### Flow
+
+1. Client sends `SubmitOperation(mapId, clientOpId, baseVersion, type, payload)` over SignalR.
+2. Server checks permissions and validity (node exists, no cycles, budget not exceeded for agent ops, etc.).
+3. Server assigns `seq = map.Version + 1`, appends to `operations`, updates the snapshot (in the same logical transaction; use Cosmos transactional batch within the `mapId` partition).
+4. Server broadcasts `OperationApplied(op)` to the map group. The submitting client matches it by `clientOpId` (optimistic UI confirmed).
+5. On rejection, server sends `OperationRejected(clientOpId, reason)`; the client rolls back its optimistic change.
+6. A client that detects a gap in `seq` requests `GetOperationsSince(version)` or a full snapshot.
+
+### SignalR hub (`/hubs/map`)
+
+Client → server: `JoinMap`, `LeaveMap`, `SubmitOperation`, `SendChatMessage`, `Typing`, `UpdatePresence` (cursor/selection), `StartRun`, `StopRun`.
+
+Server → client: `OperationApplied`, `OperationRejected`, `ChatMessagePosted`, `ChatMessageDelta` (streaming), `PresenceChanged`, `RunStatusChanged`, `UsageUpdated`, `DocumentStatusChanged`.
+
+### REST API (examples)
+
+`GET/POST /api/maps`, `GET/PATCH/DELETE /api/maps/{id}`, `GET /api/maps/{id}/snapshot`, `GET /api/maps/{id}/operations?since=`, `POST /api/maps/{id}/documents`, `DELETE /api/maps/{id}/documents/{docId}`, `GET /api/maps/{id}/runs`, `POST /api/maps/{id}/runs/estimate`, `GET /api/maps/{id}/usage`, `GET /api/maps/{id}/export/{format}`, `GET /api/me/usage`.
+
+---
+
+## 15. Security and tenancy
+
+### Now: single tenant
+
+- One Entra ID app registration (single-tenant) for the SPA and API (or two registrations: SPA + API with an exposed scope).
+- Users sign in with their organisational account. Map access is controlled by map membership (Owner/Editor/Viewer).
+- Backend uses **managed identity** for Cosmos DB, Blob Storage, Key Vault, AI Search, Content Understanding and Foundry. No API keys in code or config.
+
+### Ready for multi-tenant later
+
+Multi-tenancy is mostly a configuration and data-partitioning concern. Rules to follow from day one:
+
+- Every stored entity has a `tenantId`, taken from the token's `tid` claim, never from the client.
+- Every query filters on `tenantId` (enforced in the repository layer, covered by tests).
+- Blob paths and search index filters include `tenantId`.
+- The Entra authority and allowed tenants come from configuration (`AzureAd:TenantId` = specific tenant now; `organizations` + an allow-list later).
+- Cost and usage are recorded per tenant so per-customer billing is possible later.
+- No tenant-specific values hard-coded anywhere.
+
+### Other security rules
+
+- Validate and size-limit all uploads; scan the file type by content, not extension.
+- Treat document content and web content as **untrusted** in agent prompts (prompt-injection hygiene: clearly delimited, never treated as instructions).
+- Rate limiting on the API (ASP.NET Core rate limiter) per user.
+- Audit trail through the operation log and usage records.
+- Data stays in the selected EU region.
+
+---
+
+## 16. Observability
+
+- OpenTelemetry tracing, metrics and logs from the API and agent runtime to **Application Insights**.
+- Agent Framework / Foundry tracing for model calls, tool calls, latency and token usage; Application Insights connected to the Foundry project.
+- Every span carries `tenantId`, `mapId`, `runId`, `agentName`, `phase`.
+- Dashboards: active maps, runs per day, cost per agent/model, failed runs, document ingestion failures, p95 agent latency.
+- Alerts: budget nearly reached, ingestion failure rate, agent error rate.
+
+---
+
+## 17. Roadmap
+
+### Phase 1: MVP (single user)
+
+- Entra ID sign-in (single tenant)
+- Create/list/open/delete maps; goal and outcome type
+- Canvas: tree layout, node types, ghosts, accept/reject/edit, keyboard shortcuts, minimap, outline view
+- Operation engine with history and undo
+- Group chat with all six agents, mentions, hand raises, streaming
+- Phases with Facilitator guidance
+- Semi-autopilot runs with estimate, budget and checkpoint review
+- Document upload → Content Understanding → Foundry IQ → Researcher with citations
+- Outcome tab maintained by the Builder
+- Export: Markdown, Word, PNG/SVG, JSON, OPML
+- Cost meter, price table, budgets
+- Bicep + azd deployment, CI pipeline, Application Insights
+
+### Phase 2: Together
+
+- 2–4 humans per map: sharing, roles, presence, live cursors
+- Teams tab (personal + channel; meeting side panel and stage)
+- Teams agent ("@MindMapTogether add the ideas from this conversation") via Microsoft 365 Agents SDK
+- OneDrive/SharePoint document picker
+- PDF export, Planner export
+- AI Gateway (API Management) with token quotas
+- Optional domain specialist agents
+
+### Phase 3: Voice
+
+- Voice conversation with the Facilitator in the web app (Voice Live)
+- Spoken summaries and checkpoints
+
+### Later
+
+- Facilitator joining Teams meetings as a voice participant (Graph real-time media bot)
+- Multi-tenant SaaS: tenant onboarding, per-tenant billing
+- Map templates (business case, product concept, retrospective, strategy)
+- Internationalisation (Dutch first)
+
+---
+
+## 18. Repository structure
+
+```
+/
+├─ README.md                      ← this document
+├─ CLAUDE.md                      ← working agreements for Claude Code
+├─ azure.yaml                     ← azd configuration
+├─ infra/                         ← Bicep templates
+├─ docs/
+│  ├─ adr/                        ← architecture decision records
+│  └─ agents/                     ← agent prompt design notes
+├─ src/
+│  ├─ MindMapTogether.AppHost/          ← .NET Aspire orchestration (local dev)
+│  ├─ MindMapTogether.ServiceDefaults/  ← OpenTelemetry, health checks, resilience
+│  ├─ MindMapTogether.Domain/           ← entities, operations, rules (no Azure dependencies)
+│  ├─ MindMapTogether.Application/      ← operation engine, services, interfaces
+│  ├─ MindMapTogether.Infrastructure/   ← Cosmos, Blob, Knowledge, Cost, Export implementations
+│  ├─ MindMapTogether.Agents/           ← agent definitions, prompts, tools, orchestration
+│  ├─ MindMapTogether.Api/              ← ASP.NET Core API + SignalR hub
+│  └─ web/                              ← React + TypeScript SPA (Vite)
+└─ tests/
+   ├─ MindMapTogether.Domain.Tests/
+   ├─ MindMapTogether.Application.Tests/
+   ├─ MindMapTogether.Agents.Tests/
+   └─ MindMapTogether.Api.Tests/
+```
+
+Agent system prompts live as versioned files (e.g. `src/MindMapTogether.Agents/Prompts/*.md`), not inline strings.
+
+---
+
+## 19. Local development and deployment
+
+### Prerequisites
+
+- .NET 10 SDK, Node.js LTS, and a container engine for the Cosmos DB emulator and Azurite: Docker, or on Windows the engine included with WSL (`wslc`)
+- Aspire CLI (recommended; `winget install Microsoft.Aspire`). C# AppHosts need it since Aspire 17. Without it, the build uses the matching version through `dnx` from the .NET 10 SDK
+- Azure CLI and Azure Developer CLI (`azd`)
+- An Azure subscription with access to Microsoft Foundry, and an Entra ID tenant where you can register applications
+
+### Local
+
+```bash
+# start everything (API, web, emulators) through Aspire
+dotnet run --project src/MindMapTogether.AppHost
+```
+
+Local development uses the Cosmos DB emulator and Azurite. Foundry models, Content Understanding and AI Search have no local emulator: local runs use a **dev Azure environment** (provisioned with `azd provision`) through `DefaultAzureCredential` (your Azure CLI login). A `FakeChatModel` is available for tests and offline UI work.
+
+### Deploy
+
+```bash
+azd auth login
+azd up          # provision infra (Bicep) + deploy
+```
+
+Configuration lives in `appsettings.json` + environment variables set by `azd`; secrets only in Key Vault.
+
+### Access model: who can reach what
+
+There are three different "identities" in this project. Keep them separate.
+
+| Who | How it authenticates | What it can reach |
+|---|---|---|
+| **The running app in Azure** | User-assigned managed identity (no keys) | Only the resources of its own environment, with least-privilege roles assigned in Bicep |
+| **The developer (you), locally** | `az login` / `azd auth login` → `DefaultAzureCredential` | The dev environment, through roles granted to your account in Bicep (Step 4) |
+| **Claude Code (AI coding assistant)** | Runs in your VS Code terminal, so it **uses your local sign-ins** (Azure CLI, azd, GitHub CLI) | Whatever you can reach, limited by the permission rules in `.claude/settings.json` |
+
+Because Claude Code acts with your credentials, its access is limited in three ways:
+
+1. **Separate dev environment.** Use a dedicated dev subscription or resource group. Claude Code never works against production.
+2. **Permission rules** in `.claude/settings.json` (committed to the repo): safe commands (build, test, `az ... show/list`) are allowed; anything that creates, changes or deletes Azure resources (`azd up`, `azd provision`, `azd down`, `az ... create/delete`, role assignments) requires your approval or is denied; `git push` requires approval.
+3. **No secrets.** All Azure access is keyless (Entra ID). Entra client IDs and endpoints are not secrets and live in `appsettings.Development.json` or azd environment values; `.env` files and `.azure/` are git-ignored.
+
+#### Tools for Claude Code
+
+| Tool | Purpose | Setup |
+|---|---|---|
+| **Microsoft Learn MCP server** | Lets Claude Code look up current Microsoft docs and code samples (Agent Framework, Foundry, Content Understanding, Fluent UI, Teams). Remote, no authentication. | Project-scoped in `.mcp.json` (committed), URL `https://learn.microsoft.com/api/mcp` |
+| **Azure plugin / Azure MCP server** (optional) | Lets Claude Code inspect Azure resources, deployments and logs in the dev environment using your Azure CLI login | In Claude Code: `/plugin marketplace add microsoft/azure-skills` then `/plugin install azure@azure-skills` |
+| **GitHub CLI** (`gh`) | Pull requests, issues, workflow runs | `gh auth login` |
+
+#### Rights you need (one-time)
+
+- **Azure:** Owner (or Contributor + User Access Administrator) on the dev subscription or resource group, because Bicep creates role assignments for the managed identity.
+- **Microsoft Foundry:** access to the models you choose in your region (quota for both deployments).
+- **Entra ID:** permission to create app registrations (Application Developer role, or an admin who creates them for you). Later, for Teams: permission to upload custom Teams apps.
+- **GitHub:** a repository where you can configure Actions and federated credentials for deployment.
+
+---
+
+## 20. Open questions
+
+- Which Foundry models for the "fast" and "reasoning" tiers? (Decide when provisioning; check EU-region availability and price.)
+- Exact Foundry IQ knowledge base API and limits per map (one knowledge source per map vs a shared index with filters). Default assumption: one shared index per environment with `tenantId`/`mapId` filters.
+- Retention: how long to keep operation logs and documents of deleted maps?
+- Should humans see each other's private chat with an agent, or is all chat shared? (Default: all shared.)
+- Default budgets (per run / per map / per user per month).
+
+---
+
+## 21. Glossary
+
+| Term | Meaning |
+|---|---|
+| Agent Framework | Microsoft Agent Framework, the open-source .NET/Python SDK for building and orchestrating AI agents (successor to Semantic Kernel and AutoGen) |
+| Foundry | Microsoft Foundry, Azure's platform for models, agents, knowledge (Foundry IQ) and observability |
+| Foundry IQ | Managed knowledge layer (built on Azure AI Search) that grounds agents in documents |
+| Content Understanding | Azure service that extracts structured, layout-aware content from documents |
+| Ghost | An agent's proposed change shown on the canvas but not yet accepted |
+| Checkpoint | The review point at the end of an autopilot run |
+| Operation | An atomic, ordered change to a map |

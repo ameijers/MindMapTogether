@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Entities, operations and rules. Must stay free of Azure and infrastructure dependencies. -->
+
+</Project>

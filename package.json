@@ -1,0 +1,14 @@
+{
+  "name": "mindmaptogether",
+  "private": true,
+  "description": "Task runner for common commands. Application dependencies live in src/web.",
+  "scripts": {
+    "setup": "dotnet restore && npm --prefix src/web ci",
+    "dev": "dotnet run --project src/MindMapTogether.AppHost",
+    "build": "dotnet build && npm --prefix src/web run build",
+    "test": "npm --prefix src/web test",
+    "test:all": "dotnet test && npm --prefix src/web test",
+    "lint": "dotnet format --verify-no-changes && npm --prefix src/web run lint && npm --prefix src/web run format:check",
+    "format": "dotnet format && npm --prefix src/web run format"
+  }
+}

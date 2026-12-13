@@ -1,0 +1,3 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Azure/azure-dev/main/schemas/v1.0/azure.yaml.json
+# Placeholder: services and infrastructure are added in build step 4 (see README section 19).
+name: mindmaptogether

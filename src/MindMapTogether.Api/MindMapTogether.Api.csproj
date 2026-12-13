@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="../MindMapTogether.Agents/MindMapTogether.Agents.csproj" />
+    <ProjectReference Include="../MindMapTogether.Application/MindMapTogether.Application.csproj" />
+    <ProjectReference Include="../MindMapTogether.Infrastructure/MindMapTogether.Infrastructure.csproj" />
+    <ProjectReference Include="../MindMapTogether.ServiceDefaults/MindMapTogether.ServiceDefaults.csproj" />
+  </ItemGroup>
+
+</Project>

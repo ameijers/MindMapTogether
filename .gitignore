@@ -1,0 +1,39 @@
+# Secrets and local environment (never commit)
+.env
+.env.*
+.azure/
+*.pfx
+*.key
+secrets.json
+appsettings.*.local.json
+
+# Claude Code personal settings
+.claude/settings.local.json
+CLAUDE.local.md
+
+# .NET
+[Bb]in/
+[Oo]bj/
+artifacts/
+TestResults/
+*.user
+*.suo
+*.binlog
+.vs/
+
+# Aspire
+.aspire/
+
+# Node / Vite
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+npm-debug.log*
+
+# Editors and OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
