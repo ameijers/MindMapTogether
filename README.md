@@ -162,7 +162,7 @@ Later: optional **domain specialists** (e.g. Tech Architect, Market Analyst, UX 
 
 ### 5.2 Agent tools
 
-Agents interact with the map only through tools. All write tools create **proposed** operations (ghosts), except in autopilot runs where the run's acceptance policy applies (see §7).
+Agents interact with the map only through tools. All write tools create **proposed** operations (ghosts), with two exceptions: the Builder's `update_outcome` takes effect directly, so that the Outcome stays live, and in autopilot runs the run's acceptance policy applies (see §7).
 
 | Tool | Description | Used by |
 |---|---|---|
@@ -235,7 +235,7 @@ Users can let the agents work on their own for a limited number of rounds.
 
 - Started from **"Let the team work"** with: number of **rounds** (1–5, default 3), a **budget** (currency amount, default from map settings), an optional **focus** (a branch or a phase goal), and an **acceptance policy**:
   - *Review at checkpoint* (default): everything stays a ghost until the checkpoint.
-  - *Auto-accept low-risk*: new idea nodes are accepted automatically; merges, moves and deletions always need review.
+  - *Auto-accept low-risk*: new idea, question, risk and evidence nodes are accepted automatically, unless they hang under a node that is still a ghost. Everything else (decisions, actions, changes, merges, moves and deletions) always needs review.
 - Before starting, the app shows a **cost estimate** for the run.
 - A **round** = the Facilitator plans → selected agents act (possibly in parallel) → the Facilitator evaluates progress.
 - The run stops when: the rounds are used up, the budget is reached, the Facilitator decides the map has converged for this focus, or a human presses **Stop**. Humans can keep working during a run; their operations take priority.
@@ -377,7 +377,7 @@ flowchart TB
 ### Key design decisions
 
 1. **Server-authoritative operation log instead of a CRDT.** With 1–4 humans and agents that write through the server anyway, a central ordered log is simpler than CRDTs (Yjs/Fluid), gives undo/history/replay and agent suggestions for free, and keeps the backend fully in .NET. (Azure Fluid Relay is also being retired in February 2027.)
-2. **Agents propose, humans accept.** All agent writes are operations with status `Proposed`.
+2. **Agents propose, humans accept.** Agent writes are operations with status `Proposed`. The only exceptions are updates to the Outcome and low-risk new nodes in an autopilot run that allows them (§7).
 3. **Teams-ready from day one.** The UI uses Fluent UI so it can run as a Teams tab later without a redesign; auth uses Entra ID.
 4. **Abstractions at the Azure AI boundaries** (`IKnowledgeService`, `IChatModelFactory`, `ICostService`) because these services evolve quickly.
 5. **Single-tenant now, multi-tenant-ready** (see §15).
@@ -466,28 +466,45 @@ record Node(
   NodeType Type,            // Idea, Question, Risk, Evidence, Decision, Action
   SuggestionStatus Status,  // Accepted, Proposed, Rejected
   Actor CreatedBy, IReadOnlyList<SourceRef> Sources,
-  Priority? Priority, Position? ManualPosition, int Order,
-  IReadOnlyList<string> Tags, string? RunId);
+  Priority? Priority,       // Low, Medium, High
+  Position? ManualPosition, int Order,
+  IReadOnlyList<string> Tags, string? RunId, bool IsDeleted);
 
 record Edge(string Id, string MapId, string FromId, string ToId,
-  RelationType Relation, SuggestionStatus Status, Actor CreatedBy);
+  RelationType Relation,    // RelatedTo, DependsOn, Contradicts, Supports
+  SuggestionStatus Status, Actor CreatedBy, string? RunId, bool IsDeleted);
+
+// An agent's proposal to change something that exists (rename, move, merge, delete, priority, phase).
+// Proposed new nodes and edges are on the map itself, with Status = Proposed.
+record ProposedChange(string Id, long Seq, OperationPayload Payload, SuggestionStatus Status,
+  Actor CreatedBy, string? RunId, DateTimeOffset CreatedAt);
+
+// The map at one version. Holds the authoritative phase and version; Map has copies for lists.
+record MapState(string TenantId, string MapId, string RootNodeId, long Version, Phase Phase,
+  IReadOnlyDictionary<string, Node> Nodes, IReadOnlyDictionary<string, Edge> Edges,
+  IReadOnlyDictionary<string, ProposedChange> ProposedChanges, Outcome Outcome);
 
 record Actor(ActorKind Kind /* Human, Agent, System */, string Id, string DisplayName);
 
-record SourceRef(string Kind /* Document, Web */, string DocumentId, string Title,
+record SourceRef(SourceKind Kind /* Document, Web */, string DocumentId, string Title,
   string? Location /* page/section */, string? Snippet, string? Url);
 
 record ChatMessage(
-  string Id, string MapId, Actor Author, MessageKind Kind, // Message, HandRaise, Summary, Checkpoint, System
+  string Id, string TenantId, string MapId, Actor Author, MessageKind Kind, // Message, HandRaise, Summary, Checkpoint, System
   string Content, IReadOnlyList<string> Mentions, IReadOnlyList<string> LinkedNodeIds,
   string? RunId, DateTimeOffset CreatedAt);
 
 record Operation(
-  string Id, string MapId, long Seq, Actor Actor, OperationType Type,
-  JsonElement Payload, string? RunId, string? ClientOpId, DateTimeOffset Timestamp);
+  string Id, string TenantId, string MapId, long Seq, Actor Actor,
+  OperationPayload Payload, // one typed payload per operation type; Type follows from it
+  SuggestionStatus Status,  // Accepted = changes the map, Proposed = only adds a suggestion
+  string? RunId, string? ClientOpId, DateTimeOffset Timestamp);
+
+// What the log stores: the operation and every item it changed, before and after. Used for undo.
+record AppliedOperation(Operation Operation, ChangeSet Changes);
 
 record AgentRun(
-  string Id, string MapId, RunMode Mode /* Interactive, Autopilot */,
+  string Id, string TenantId, string MapId, RunMode Mode /* Interactive, Autopilot */,
   int RoundsRequested, int RoundsCompleted, decimal Budget, decimal CostSoFar,
   AcceptancePolicy Policy, string? FocusNodeId, RunStatus Status,
   string StartedBy, DateTimeOffset StartedAt, DateTimeOffset? EndedAt);
@@ -501,7 +518,11 @@ record Outcome(string MapId, string Summary, IReadOnlyList<OutcomeItem> KeyIdeas
   IReadOnlyList<OutcomeItem> Decisions, IReadOnlyList<OutcomeItem> OpenQuestions,
   IReadOnlyList<NextStep> NextSteps, DateTimeOffset UpdatedAt);
 
-record DocumentInfo(string Id, string MapId, string FileName, string BlobPath,
+record OutcomeItem(string Id, string Text, string? Detail, string? NodeId);
+
+record NextStep(string Id, string Text, string? Owner, DateOnly? DueDate, string? NodeId);
+
+record DocumentInfo(string Id, string TenantId, string MapId, string FileName, string BlobPath,
   long SizeBytes, DocumentStatus Status, string? Error, DateTimeOffset UploadedAt);
 ```
 
@@ -515,11 +536,23 @@ Every change to a map is an operation. Clients and agents send **intents**; the 
 
 `AddNode`, `UpdateNode`, `MoveNode` (re-parent/reorder), `SetNodePosition`, `DeleteNode` (soft), `AddEdge`, `DeleteEdge`, `MergeNodes`, `SetPriority`, `AcceptSuggestion`, `RejectSuggestion`, `AcceptRun`, `RejectRun`, `SetPhase`, `UpdateOutcome`, `Undo` (inverse of a previous operation by the same actor).
 
+### Rules
+
+- **Status:** the server decides whether an operation is `Accepted` or `Proposed`; the sender can't choose. Only humans can accept, reject, undo or set a node's position.
+- **Root:** the central topic can't be moved, merged or deleted.
+- **Delete** removes the whole branch and its cross-links.
+- **Merge:** the first node survives with the new label and takes over the children, cross-links, sources, tags and text of the others.
+- **Ghosts:** accepting a node also accepts the ghosts above it; rejecting a node also rejects the ghosts below it. A human can't build on a ghost before accepting it.
+- **Outdated proposals:** when an item is removed, open proposals about it are rejected. A proposal that no longer fits the map can't be accepted. `AcceptRun` accepts what still fits and leaves the rest open.
+- **Undo** works per field and only on your own operations. Later changes by others to other fields are kept. If the same field has changed since, or others have built on the result, undo is refused. Undoing an undo is a redo.
+- **Stale `baseVersion`:** not an error. The intent is checked against the latest state.
+- **Resending** an operation with the same `clientOpId` returns the first result and doesn't apply it twice.
+
 ### Flow
 
 1. Client sends `SubmitOperation(mapId, clientOpId, baseVersion, type, payload)` over SignalR.
 2. Server checks permissions and validity (node exists, no cycles, budget not exceeded for agent ops, etc.).
-3. Server assigns `seq = map.Version + 1`, appends to `operations`, updates the snapshot (in the same logical transaction; use Cosmos transactional batch within the `mapId` partition).
+3. Server assigns `seq = map.Version + 1`, appends to `operations`, updates the snapshot (in the same logical transaction; use Cosmos transactional batch within the `mapId` partition). If another operation was saved first, the server starts again at step 2 with the new state.
 4. Server broadcasts `OperationApplied(op)` to the map group. The submitting client matches it by `clientOpId` (optimistic UI confirmed).
 5. On rejection, server sends `OperationRejected(clientOpId, reason)`; the client rolls back its optimistic change.
 6. A client that detects a gap in `seq` requests `GetOperationsSince(version)` or a full snapshot.

@@ -1,0 +1,189 @@
+using System.Text.Json.Serialization;
+using MindMapTogether.Domain.Maps;
+
+namespace MindMapTogether.Domain.Operations;
+
+public enum OperationType
+{
+    AddNode,
+    UpdateNode,
+    MoveNode,
+    SetNodePosition,
+    DeleteNode,
+    AddEdge,
+    DeleteEdge,
+    MergeNodes,
+    SetPriority,
+    AcceptSuggestion,
+    RejectSuggestion,
+    AcceptRun,
+    RejectRun,
+    SetPhase,
+    UpdateOutcome,
+    Undo,
+}
+
+/// <summary>What an operation does. There is exactly one payload type per <see cref="OperationType"/>.</summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
+[JsonDerivedType(typeof(AddNodePayload), nameof(OperationType.AddNode))]
+[JsonDerivedType(typeof(UpdateNodePayload), nameof(OperationType.UpdateNode))]
+[JsonDerivedType(typeof(MoveNodePayload), nameof(OperationType.MoveNode))]
+[JsonDerivedType(typeof(SetNodePositionPayload), nameof(OperationType.SetNodePosition))]
+[JsonDerivedType(typeof(DeleteNodePayload), nameof(OperationType.DeleteNode))]
+[JsonDerivedType(typeof(AddEdgePayload), nameof(OperationType.AddEdge))]
+[JsonDerivedType(typeof(DeleteEdgePayload), nameof(OperationType.DeleteEdge))]
+[JsonDerivedType(typeof(MergeNodesPayload), nameof(OperationType.MergeNodes))]
+[JsonDerivedType(typeof(SetPriorityPayload), nameof(OperationType.SetPriority))]
+[JsonDerivedType(typeof(AcceptSuggestionPayload), nameof(OperationType.AcceptSuggestion))]
+[JsonDerivedType(typeof(RejectSuggestionPayload), nameof(OperationType.RejectSuggestion))]
+[JsonDerivedType(typeof(AcceptRunPayload), nameof(OperationType.AcceptRun))]
+[JsonDerivedType(typeof(RejectRunPayload), nameof(OperationType.RejectRun))]
+[JsonDerivedType(typeof(SetPhasePayload), nameof(OperationType.SetPhase))]
+[JsonDerivedType(typeof(UpdateOutcomePayload), nameof(OperationType.UpdateOutcome))]
+[JsonDerivedType(typeof(UndoPayload), nameof(OperationType.Undo))]
+public abstract record OperationPayload
+{
+    [JsonIgnore]
+    public abstract OperationType Type { get; }
+
+    /// <summary>Existing nodes this payload cannot do without.</summary>
+    internal virtual IEnumerable<string> RequiredNodeIds => [];
+
+    /// <summary>Existing cross-links this payload cannot do without.</summary>
+    internal virtual IEnumerable<string> RequiredEdgeIds => [];
+
+    internal bool RefersOnlyToActiveItems(MapState state) =>
+        RequiredNodeIds.All(id => state.FindActiveNode(id) is not null)
+        && RequiredEdgeIds.All(id => state.FindActiveEdge(id) is not null);
+}
+
+/// <param name="NodeId">Chosen by the sender, so that a client can show the node before the server confirms it.</param>
+/// <param name="BeforeNodeId">Sibling to insert before; null (or no longer a sibling) means last.</param>
+public sealed record AddNodePayload(
+    string NodeId,
+    string ParentId,
+    string Label,
+    NodeType NodeType = NodeType.Idea,
+    string? Body = null,
+    IReadOnlyList<SourceRef>? Sources = null,
+    Priority? Priority = null,
+    IReadOnlyList<string>? Tags = null,
+    string? BeforeNodeId = null) : OperationPayload
+{
+    public override OperationType Type => OperationType.AddNode;
+}
+
+/// <summary>Changes only the fields that are not null. An empty body clears the body.</summary>
+public sealed record UpdateNodePayload(
+    string NodeId,
+    string? Label = null,
+    string? Body = null,
+    NodeType? NodeType = null,
+    IReadOnlyList<SourceRef>? Sources = null,
+    IReadOnlyList<string>? Tags = null) : OperationPayload
+{
+    public override OperationType Type => OperationType.UpdateNode;
+
+    internal override IEnumerable<string> RequiredNodeIds => [NodeId];
+}
+
+/// <summary>Moves a branch to another parent, or to another place under the same parent.</summary>
+/// <param name="BeforeNodeId">Sibling to insert before; null (or no longer a sibling) means last.</param>
+public sealed record MoveNodePayload(string NodeId, string NewParentId, string? BeforeNodeId = null) : OperationPayload
+{
+    public override OperationType Type => OperationType.MoveNode;
+
+    internal override IEnumerable<string> RequiredNodeIds => [NodeId, NewParentId];
+}
+
+/// <param name="Position">Null returns the node to auto-layout.</param>
+public sealed record SetNodePositionPayload(string NodeId, Position? Position) : OperationPayload
+{
+    public override OperationType Type => OperationType.SetNodePosition;
+
+    internal override IEnumerable<string> RequiredNodeIds => [NodeId];
+}
+
+/// <summary>Deletes a node with everything below it.</summary>
+public sealed record DeleteNodePayload(string NodeId) : OperationPayload
+{
+    public override OperationType Type => OperationType.DeleteNode;
+
+    internal override IEnumerable<string> RequiredNodeIds => [NodeId];
+}
+
+public sealed record AddEdgePayload(string EdgeId, string FromId, string ToId, RelationType Relation) : OperationPayload
+{
+    public override OperationType Type => OperationType.AddEdge;
+}
+
+public sealed record DeleteEdgePayload(string EdgeId) : OperationPayload
+{
+    public override OperationType Type => OperationType.DeleteEdge;
+
+    internal override IEnumerable<string> RequiredEdgeIds => [EdgeId];
+}
+
+/// <summary>Merges nodes into the first one, which gets the new label.</summary>
+public sealed record MergeNodesPayload(IReadOnlyList<string> NodeIds, string Label) : OperationPayload
+{
+    public override OperationType Type => OperationType.MergeNodes;
+
+    internal override IEnumerable<string> RequiredNodeIds => NodeIds;
+}
+
+/// <param name="Priority">Null clears the priority.</param>
+public sealed record SetPriorityPayload(string NodeId, Priority? Priority) : OperationPayload
+{
+    public override OperationType Type => OperationType.SetPriority;
+
+    internal override IEnumerable<string> RequiredNodeIds => [NodeId];
+}
+
+/// <param name="SuggestionId">Id of a proposed node, cross-link or change.</param>
+public sealed record AcceptSuggestionPayload(string SuggestionId) : OperationPayload
+{
+    public override OperationType Type => OperationType.AcceptSuggestion;
+}
+
+/// <param name="SuggestionId">Id of a proposed node, cross-link or change.</param>
+public sealed record RejectSuggestionPayload(string SuggestionId) : OperationPayload
+{
+    public override OperationType Type => OperationType.RejectSuggestion;
+}
+
+public sealed record AcceptRunPayload(string RunId) : OperationPayload
+{
+    public override OperationType Type => OperationType.AcceptRun;
+}
+
+public sealed record RejectRunPayload(string RunId) : OperationPayload
+{
+    public override OperationType Type => OperationType.RejectRun;
+}
+
+public sealed record SetPhasePayload(Phase Phase) : OperationPayload
+{
+    public override OperationType Type => OperationType.SetPhase;
+}
+
+/// <summary>Replaces only the sections that are not null.</summary>
+public sealed record UpdateOutcomePayload(
+    string? Summary = null,
+    IReadOnlyList<OutcomeItem>? KeyIdeas = null,
+    IReadOnlyList<OutcomeItem>? Decisions = null,
+    IReadOnlyList<OutcomeItem>? OpenQuestions = null,
+    IReadOnlyList<NextStep>? NextSteps = null) : OperationPayload
+{
+    public override OperationType Type => OperationType.UpdateOutcome;
+}
+
+/// <param name="OperationId">The operation to undo.</param>
+/// <param name="Original">
+/// What that operation changed. Filled in by the operation engine from the log, never taken from a
+/// client. It is stored with the undo so that the log can be replayed without looking back.
+/// </param>
+public sealed record UndoPayload(string OperationId, ChangeSet? Original = null) : OperationPayload
+{
+    public override OperationType Type => OperationType.Undo;
+}

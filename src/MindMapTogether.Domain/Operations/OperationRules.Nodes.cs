@@ -1,0 +1,188 @@
+using MindMapTogether.Domain.Maps;
+
+namespace MindMapTogether.Domain.Operations;
+
+internal static partial class OperationRules
+{
+    /// <summary>Space between siblings, so that most inserts change only the inserted node.</summary>
+    private const int OrderGap = 1024;
+
+    private static Step AddNode(MapState state, Operation operation, AddNodePayload payload)
+    {
+        var rejection = CheckNewId(state, payload.NodeId)
+            ?? PayloadLimits.CheckLabel(payload.Label)
+            ?? CheckNodeFields(payload.Body, payload.NodeType, payload.Sources, payload.Tags)
+            ?? PayloadLimits.CheckDefined(payload.Priority);
+        if (rejection is not null)
+        {
+            return rejection;
+        }
+
+        if (state.FindActiveNode(payload.ParentId) is not { } parent)
+        {
+            return NodeNotFound(payload.ParentId);
+        }
+
+        if (operation.Status == SuggestionStatus.Accepted && parent.Status == SuggestionStatus.Proposed)
+        {
+            return StillProposed(parent);
+        }
+
+        var (next, order) = MakeRoom(state, parent.Id, payload.BeforeNodeId, movingNodeId: null);
+        return next.With(new Node(
+            payload.NodeId, state.MapId, parent.Id, payload.Label.Trim(), NormalizeBody(payload.Body),
+            payload.NodeType, operation.Status, operation.Actor, payload.Sources ?? [], payload.Priority,
+            ManualPosition: null, order, payload.Tags ?? [], operation.RunId));
+    }
+
+    private static Step UpdateNode(MapState state, UpdateNodePayload payload)
+    {
+        if (payload is { Label: null, Body: null, NodeType: null, Sources: null, Tags: null })
+        {
+            return PayloadLimits.Invalid("There is nothing to update.");
+        }
+
+        if (state.FindActiveNode(payload.NodeId) is not { } node)
+        {
+            return NodeNotFound(payload.NodeId);
+        }
+
+        var rejection = (payload.Label is null ? null : PayloadLimits.CheckLabel(payload.Label))
+            ?? CheckNodeFields(payload.Body, payload.NodeType, payload.Sources, payload.Tags);
+        if (rejection is not null)
+        {
+            return rejection;
+        }
+
+        return state.With(node with
+        {
+            Label = payload.Label?.Trim() ?? node.Label,
+            Body = payload.Body is null ? node.Body : NormalizeBody(payload.Body),
+            Type = payload.NodeType ?? node.Type,
+            Sources = payload.Sources ?? node.Sources,
+            Tags = payload.Tags ?? node.Tags,
+        });
+    }
+
+    private static Step MoveNode(MapState state, MoveNodePayload payload)
+    {
+        if (state.FindActiveNode(payload.NodeId) is not { } node)
+        {
+            return NodeNotFound(payload.NodeId);
+        }
+
+        if (node.Id == state.RootNodeId)
+        {
+            return RootIsProtected();
+        }
+
+        if (state.FindActiveNode(payload.NewParentId) is not { } parent)
+        {
+            return NodeNotFound(payload.NewParentId);
+        }
+
+        if (parent.Id == node.Id || state.AncestorsOf(parent).Any(ancestor => ancestor.Id == node.Id))
+        {
+            return Step.Reject(RejectionReason.WouldCreateCycle, "A node cannot be moved into its own branch.");
+        }
+
+        if (node.Status == SuggestionStatus.Accepted && parent.Status == SuggestionStatus.Proposed)
+        {
+            return StillProposed(parent);
+        }
+
+        var (next, order) = MakeRoom(state, parent.Id, payload.BeforeNodeId, node.Id);
+        return next.With(node with { ParentId = parent.Id, Order = order });
+    }
+
+    private static Step SetNodePosition(MapState state, SetNodePositionPayload payload)
+    {
+        if (payload.Position is { } position && !(double.IsFinite(position.X) && double.IsFinite(position.Y)))
+        {
+            return PayloadLimits.Invalid("A position must consist of two finite numbers.");
+        }
+
+        return state.FindActiveNode(payload.NodeId) is { } node
+            ? state.With(node with { ManualPosition = payload.Position })
+            : NodeNotFound(payload.NodeId);
+    }
+
+    private static Step SetPriority(MapState state, SetPriorityPayload payload)
+    {
+        if (PayloadLimits.CheckDefined(payload.Priority) is { } rejection)
+        {
+            return rejection;
+        }
+
+        return state.FindActiveNode(payload.NodeId) is { } node
+            ? state.With(node with { Priority = payload.Priority })
+            : NodeNotFound(payload.NodeId);
+    }
+
+    private static Step DeleteNode(MapState state, DeleteNodePayload payload)
+    {
+        if (state.FindActiveNode(payload.NodeId) is not { } node)
+        {
+            return NodeNotFound(payload.NodeId);
+        }
+
+        if (node.Id == state.RootNodeId)
+        {
+            return RootIsProtected();
+        }
+
+        var branch = state.BranchOf(node);
+        return DiscardOrphanedProposals(state
+            .With(branch.Select(item => item with { IsDeleted = true }))
+            .With(state.ActiveEdgesOf(branch).Select(edge => edge with { IsDeleted = true })));
+    }
+
+    /// <summary>Finds the order for a node placed before a sibling, or last when that sibling is not there.</summary>
+    private static (MapState State, int Order) MakeRoom(
+        MapState state, string parentId, string? beforeNodeId, string? movingNodeId)
+    {
+        var siblings = state.ChildrenOf(parentId).Where(node => node.Id != movingNodeId).ToList();
+        if (siblings.Count == 0)
+        {
+            return (state, 0);
+        }
+
+        var index = siblings.FindIndex(node => node.Id == beforeNodeId);
+        if (index < 0)
+        {
+            return (state, siblings[^1].Order + OrderGap);
+        }
+
+        if (index == 0)
+        {
+            return (state, siblings[0].Order - OrderGap);
+        }
+
+        var previous = siblings[index - 1].Order;
+        var next = siblings[index].Order;
+        if (next - previous > 1)
+        {
+            return (state, previous + ((next - previous) / 2));
+        }
+
+        // No space left: spread the siblings out again and leave a place open.
+        var spread = siblings.Select((node, i) => node with { Order = (i < index ? i : i + 1) * OrderGap });
+        return (state.With(spread), index * OrderGap);
+    }
+
+    private static Rejection? CheckNodeFields(
+        string? body, NodeType? type, IReadOnlyList<SourceRef>? sources, IReadOnlyList<string>? tags) =>
+        PayloadLimits.CheckText(body)
+        ?? PayloadLimits.CheckDefined(type)
+        ?? PayloadLimits.CheckCount(sources)
+        ?? PayloadLimits.CheckCount(tags)
+        ?? tags?.Select(PayloadLimits.CheckLabel).FirstOrDefault(rejection => rejection is not null);
+
+    private static string? NormalizeBody(string? body) => string.IsNullOrWhiteSpace(body) ? null : body;
+
+    private static Step RootIsProtected() =>
+        Step.Reject(RejectionReason.RootNodeProtected, "The central topic cannot be moved, merged or deleted.");
+
+    private static Step StillProposed(Node node) => Step.Reject(
+        RejectionReason.DependsOnProposal, $"'{node.Label}' is still a proposal. Accept it first.");
+}

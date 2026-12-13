@@ -16,7 +16,8 @@ Every change to a map is an **operation**. Clients and agents send intents. The 
 - The operation engine is the only component that changes map state.
 - The operation and the snapshot are written together in one Cosmos DB transactional batch within the `mapId` partition.
 - Edits to the same field are last-writer-wins. Structural conflicts, such as moving a deleted node, are rejected and the client resyncs.
-- Agent writes are operations with status `Proposed`. An autopilot run may accept low-risk ones if its acceptance policy allows it.
+- Agent writes are operations with status `Proposed`. An autopilot run may accept low-risk ones if its acceptance policy allows it. Updates to the Outcome take effect directly, because it is a live summary and not part of the map itself.
+- The log stores what each operation changed, before and after. Undo uses this and works per field.
 
 We don't use CRDTs.
 
