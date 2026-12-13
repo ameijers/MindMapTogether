@@ -36,7 +36,7 @@ describe('MapsPage', () => {
 
     expect(await screen.findByText(strings.maps.empty)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: strings.maps.newMap }));
-    const create = screen.getByRole('button', { name: strings.maps.create });
+    const create = await screen.findByRole('button', { name: strings.maps.create });
     expect(create).toBeDisabled();
     await user.type(screen.getByRole('textbox', { name: strings.maps.topic }), ' Garden ');
     await user.type(screen.getByRole('textbox', { name: strings.maps.goal }), 'A plan');
@@ -59,7 +59,7 @@ describe('MapsPage', () => {
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole('button', { name: strings.maps.more('Coffee bar') }));
-    await user.click(screen.getByRole('menuitem', { name: strings.maps.delete }));
+    await user.click(await screen.findByRole('menuitem', { name: strings.maps.delete }));
     const dialog = await screen.findByRole('alertdialog');
     expect(deleteMap).not.toHaveBeenCalled();
 

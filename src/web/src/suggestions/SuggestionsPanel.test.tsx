@@ -35,7 +35,7 @@ const items = () => screen.getAllByTitle(strings.suggestions.show).map((item) =>
 
 async function choose(filter: string, option: RegExp) {
   await userEvent.click(screen.getByRole('combobox', { name: filter }));
-  await userEvent.click(screen.getByRole('option', { name: option }));
+  await userEvent.click(await screen.findByRole('option', { name: option }));
 }
 
 describe('SuggestionsPanel', () => {
