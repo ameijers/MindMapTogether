@@ -3,14 +3,26 @@ using MindMapTogether.Domain.Operations;
 
 namespace MindMapTogether.Application.Operations;
 
-/// <summary>The ordered operation log of each map. Every read is limited to one tenant.</summary>
+public enum AppendResult
+{
+    Saved,
+
+    /// <summary>Somebody else saved an operation first.</summary>
+    Conflict,
+
+    /// <summary>The operation changes more than the database can save in one go.</summary>
+    TooLarge,
+}
+
+/// <summary>The ordered operation log of each map. Every call is limited to one tenant.</summary>
 public interface IOperationRepository
 {
     /// <summary>
-    /// Saves an operation and the state it leads to, both or neither. Returns false without saving
-    /// when the stored map is no longer at the version just before this operation.
+    /// Saves an operation and the state it leads to, both or neither. Saves nothing when the stored
+    /// map is no longer at the version just before this operation.
     /// </summary>
-    Task<bool> TryAppendAsync(AppliedOperation operation, MapState newState, CancellationToken cancellationToken);
+    Task<AppendResult> TryAppendAsync(
+        string tenantId, AppliedOperation operation, MapState newState, CancellationToken cancellationToken);
 
     Task<AppliedOperation?> FindAsync(
         string tenantId, string mapId, string operationId, CancellationToken cancellationToken);
@@ -19,7 +31,7 @@ public interface IOperationRepository
     Task<AppliedOperation?> FindByClientOpIdAsync(
         string tenantId, string mapId, Actor actor, string clientOpId, CancellationToken cancellationToken);
 
-    /// <summary>All operations after a version, in order, for clients that missed some.</summary>
+    /// <summary>The first operations after a version, in order, for clients that missed some.</summary>
     Task<IReadOnlyList<AppliedOperation>> GetSinceAsync(
-        string tenantId, string mapId, long version, CancellationToken cancellationToken);
+        string tenantId, string mapId, long version, int maxCount, CancellationToken cancellationToken);
 }

@@ -4,6 +4,13 @@ var builder = DistributedApplication.CreateBuilder(args);
 var cosmos = builder.AddAzureCosmosDB("cosmos")
     .RunAsEmulator();
 
+// Same names and partition keys as CosmosContainers.cs and infra/modules/cosmos.bicep.
+var database = cosmos.AddCosmosDatabase("mindmap");
+database.AddContainer("maps", "/tenantId");
+database.AddContainer("mapcontent", ["/tenantId", "/mapId"]);
+database.AddContainer("runs", ["/tenantId", "/mapId"]);
+database.AddContainer("usage", "/tenantId");
+
 var blobs = builder.AddAzureStorage("storage")
     .RunAsEmulator()
     .AddBlobs("blobs");
@@ -15,10 +22,12 @@ var api = builder.AddDotnetProject("api", "../MindMapTogether.Api/MindMapTogethe
     .WaitFor(blobs)
     .WithHttpHealthCheck("/health");
 
-// The Vite dev server proxies /api and /hubs to the API (see src/web/vite.config.ts).
+// The Vite dev server proxies /api and /hubs to the API (see src/web/vite.config.ts). The port is
+// fixed because it is in the redirect URI of the Entra ID app registration (docs/setup-entra.md).
 builder.AddViteApp("web", "../web")
     .WithReference(api)
     .WaitFor(api)
+    .WithEndpoint("http", endpoint => endpoint.Port = 5173)
     .WithExternalHttpEndpoints();
 
 await builder.Build().RunAsync();

@@ -46,11 +46,11 @@ public static class ServiceDefaultsExtensions
     {
         if (app.Environment.IsDevelopment())
         {
-            app.MapHealthChecks(HealthEndpointPath);
+            app.MapHealthChecks(HealthEndpointPath).AllowAnonymous();
             app.MapHealthChecks(AlivenessEndpointPath, new HealthCheckOptions
             {
                 Predicate = registration => registration.Tags.Contains(LiveTag),
-            });
+            }).AllowAnonymous();
         }
 
         return app;

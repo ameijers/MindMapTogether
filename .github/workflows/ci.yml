@@ -16,7 +16,8 @@ jobs:
   backend:
     name: Backend (.NET)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The storage tests download and start the Cosmos DB emulator.
+    timeout-minutes: 20
     env:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true

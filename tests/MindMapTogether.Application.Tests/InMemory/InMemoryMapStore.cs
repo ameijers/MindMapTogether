@@ -1,6 +1,8 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
+using MindMapTogether.Application.Chat;
+using MindMapTogether.Application.Maps;
 using MindMapTogether.Application.Operations;
+using MindMapTogether.Domain.Chat;
 using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Operations;
 using MindMapTogether.Domain.Runs;
@@ -11,14 +13,9 @@ namespace MindMapTogether.Application.Tests.InMemory;
 /// Keeps everything as JSON, like the real database will. So every read gives new objects, and a
 /// type that does not survive serialisation fails the tests.
 /// </summary>
-internal sealed class InMemoryMapStore : IMapRepository, IOperationRepository, IRunRepository
+internal sealed class InMemoryMapStore : IMapRepository, IOperationRepository, IChatRepository, IRunRepository
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
-    {
-        Converters = { new JsonStringEnumConverter() },
-        RespectNullableAnnotations = true,
-        RespectRequiredConstructorParameters = true,
-    };
+    private static readonly JsonSerializerOptions JsonOptions = MapJson.CreateOptions();
 
     private readonly Lock _lock = new();
     private readonly Dictionary<(string TenantId, string MapId), StoredMap> _maps = [];
@@ -28,6 +25,9 @@ internal sealed class InMemoryMapStore : IMapRepository, IOperationRepository, I
     public Func<Task>? BeforeAppend { get; set; }
 
     public int AppendAttempts { get; private set; }
+
+    /// <summary>Makes the store behave as if every operation is too large to save.</summary>
+    public bool IsFull { get; set; }
 
     public void Add(Map map, MapState state) =>
         _maps.Add((map.TenantId, map.Id), new StoredMap { Map = Serialize(map), State = Serialize(state) });
@@ -46,45 +46,147 @@ internal sealed class InMemoryMapStore : IMapRepository, IOperationRepository, I
         return Read(tenantId, mapId, stored => Deserialize<MapState>(stored.State));
     }
 
-    public async Task<bool> TryAppendAsync(
-        AppliedOperation operation, MapState newState, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<Map>> ListForMemberAsync(
+        string tenantId, string userId, CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        lock (_lock)
+        {
+            return [.. _maps
+                .Where(entry => entry.Key.TenantId == tenantId && !entry.Value.IsDeleted)
+                .Select(entry => Deserialize<Map>(entry.Value.Map))
+                .Where(map => map.RoleOf(userId) is not null)
+                .OrderByDescending(map => map.UpdatedAt)];
+        }
+    }
+
+    public async Task CreateAsync(string tenantId, Map map, MapState state, CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        map.TenantId.ShouldBe(tenantId);
+        lock (_lock)
+        {
+            Add(map, state);
+        }
+    }
+
+    public async Task<Map?> UpdateAsync(
+        string tenantId, string mapId, MapUpdate update, DateTimeOffset updatedAt, CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        return Read(tenantId, mapId, stored =>
+        {
+            var map = Deserialize<Map>(stored.Map);
+            map = map with
+            {
+                Title = update.Title ?? map.Title,
+                Goal = update.Goal ?? map.Goal,
+                OutcomeType = update.OutcomeType ?? map.OutcomeType,
+                Settings = update.Settings ?? map.Settings,
+                UpdatedAt = updatedAt,
+            };
+            stored.Map = Serialize(map);
+            return map;
+        });
+    }
+
+    public async Task<bool> DeleteAsync(
+        string tenantId, string mapId, DateTimeOffset deletedAt, CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        return Read(tenantId, mapId, stored =>
+        {
+            stored.IsDeleted = true;
+            return stored;
+        }) is not null;
+    }
+
+    public async Task<ChatMessage> AddAsync(string tenantId, ChatMessage message, CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        message.TenantId.ShouldBe(tenantId);
+        return Read(tenantId, message.MapId, stored =>
+        {
+            var earlier = stored.Messages.Select(Deserialize<ChatMessage>).FirstOrDefault(other =>
+                message.ClientMessageId is not null
+                && other.ClientMessageId == message.ClientMessageId
+                && other.Author.IsSameAs(message.Author));
+            if (earlier is null)
+            {
+                stored.Messages.Add(Serialize(message));
+            }
+
+            return earlier ?? message;
+        }).ShouldNotBeNull();
+    }
+
+    public async Task<IReadOnlyList<ChatMessage>> GetLatestAsync(
+        string tenantId, string mapId, string? before, int maxCount, CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        return Read(tenantId, mapId, stored => stored.Messages
+            .Select(Deserialize<ChatMessage>)
+            .Where(message => before is null || string.CompareOrdinal(message.Id, before) < 0)
+            .OrderBy(message => message.Id, StringComparer.Ordinal)
+            .TakeLast(maxCount)
+            .ToList()) ?? [];
+    }
+
+    public async Task<AppendResult> TryAppendAsync(
+        string tenantId, AppliedOperation operation, MapState newState, CancellationToken cancellationToken)
     {
         if (BeforeAppend is not null)
         {
             await BeforeAppend();
         }
 
+        operation.Operation.TenantId.ShouldBe(tenantId);
         lock (_lock)
         {
             AppendAttempts++;
+            if (IsFull)
+            {
+                return AppendResult.TooLarge;
+            }
+
             var stored = _maps[(operation.Operation.TenantId, operation.Operation.MapId)];
             if (stored.Operations.Count != operation.Operation.Seq - 1)
             {
-                return false;
+                return AppendResult.Conflict;
             }
 
             stored.Operations.Add(Serialize(operation));
             stored.State = Serialize(newState);
-            return true;
+            stored.Map = Serialize(Deserialize<Map>(stored.Map) with
+            {
+                Version = newState.Version,
+                Phase = newState.Phase,
+                UpdatedAt = operation.Operation.Timestamp,
+            });
+            return AppendResult.Saved;
         }
     }
 
     public async Task<AppliedOperation?> FindAsync(
         string tenantId, string mapId, string operationId, CancellationToken cancellationToken) =>
-        (await GetSinceAsync(tenantId, mapId, 0, cancellationToken))
+        (await GetSinceAsync(tenantId, mapId, 0, int.MaxValue, cancellationToken))
             .SingleOrDefault(entry => entry.Operation.Id == operationId);
 
     public async Task<AppliedOperation?> FindByClientOpIdAsync(
         string tenantId, string mapId, Actor actor, string clientOpId, CancellationToken cancellationToken) =>
-        (await GetSinceAsync(tenantId, mapId, 0, cancellationToken)).SingleOrDefault(entry =>
+        (await GetSinceAsync(tenantId, mapId, 0, int.MaxValue, cancellationToken)).SingleOrDefault(entry =>
             entry.Operation.ClientOpId == clientOpId && entry.Operation.Actor.IsSameAs(actor));
 
     public async Task<IReadOnlyList<AppliedOperation>> GetSinceAsync(
-        string tenantId, string mapId, long version, CancellationToken cancellationToken)
+        string tenantId, string mapId, long version, int maxCount, CancellationToken cancellationToken)
     {
         await Task.Yield();
         return Read(tenantId, mapId, stored =>
-            stored.Operations.Skip((int)version).Select(Deserialize<AppliedOperation>).ToList()) ?? [];
+            stored.Operations
+                .Skip((int)version)
+                .Take(maxCount)
+                .Select(Deserialize<AppliedOperation>)
+                .ToList()) ?? [];
     }
 
     async Task<AgentRun?> IRunRepository.GetAsync(
@@ -99,7 +201,9 @@ internal sealed class InMemoryMapStore : IMapRepository, IOperationRepository, I
     {
         lock (_lock)
         {
-            return _maps.TryGetValue((tenantId, mapId), out var stored) ? read(stored) : null;
+            return _maps.TryGetValue((tenantId, mapId), out var stored) && !stored.IsDeleted
+                ? read(stored)
+                : null;
         }
     }
 
@@ -109,10 +213,14 @@ internal sealed class InMemoryMapStore : IMapRepository, IOperationRepository, I
 
     private sealed class StoredMap
     {
-        public required string Map { get; init; }
+        public required string Map { get; set; }
 
         public required string State { get; set; }
 
         public List<string> Operations { get; } = [];
+
+        public List<string> Messages { get; } = [];
+
+        public bool IsDeleted { get; set; }
     }
 }

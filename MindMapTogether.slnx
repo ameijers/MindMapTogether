@@ -13,5 +13,6 @@
     <Project Path="tests/MindMapTogether.Api.Tests/MindMapTogether.Api.Tests.csproj" />
     <Project Path="tests/MindMapTogether.Application.Tests/MindMapTogether.Application.Tests.csproj" />
     <Project Path="tests/MindMapTogether.Domain.Tests/MindMapTogether.Domain.Tests.csproj" />
+    <Project Path="tests/MindMapTogether.Infrastructure.Tests/MindMapTogether.Infrastructure.Tests.csproj" />
   </Folder>
 </Solution>

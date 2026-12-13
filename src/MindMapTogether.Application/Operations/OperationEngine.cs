@@ -1,3 +1,5 @@
+using MindMapTogether.Application.Maps;
+using MindMapTogether.Application.Security;
 using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Operations;
 using MindMapTogether.Domain.Runs;
@@ -23,10 +25,15 @@ public sealed class OperationEngine(
 
     public async Task<SubmitResult> SubmitAsync(OperationIntent intent, CancellationToken cancellationToken)
     {
-        if (!await authorization.IsAllowedAsync(
+        switch (await authorization.CheckAsync(
             intent.TenantId, intent.MapId, intent.Actor, MapAccess.Edit, cancellationToken))
         {
-            return Reject(RejectionReason.Forbidden, "You are not allowed to change this map.");
+            case AccessDecision.Allowed:
+                break;
+            case AccessDecision.NotFound:
+                return MapNotFound();
+            default:
+                return Reject(RejectionReason.Forbidden, "You are not allowed to change this map.");
         }
 
         if (intent.ClientOpId is { Length: 0 or > PayloadLimits.MaxIdLength })
@@ -53,7 +60,7 @@ public sealed class OperationEngine(
         var state = await maps.GetStateAsync(intent.TenantId, intent.MapId, cancellationToken);
         if (state is null)
         {
-            return Reject(RejectionReason.MapNotFound, "This map does not exist.");
+            return MapNotFound();
         }
 
         // After loading the state: a copy that is saved later than this check also changes the version.
@@ -61,7 +68,7 @@ public sealed class OperationEngine(
             && await operations.FindByClientOpIdAsync(
                 intent.TenantId, intent.MapId, intent.Actor, intent.ClientOpId, cancellationToken) is { } earlier)
         {
-            return new SubmitResult.Applied(earlier);
+            return new SubmitResult.Applied(earlier, IsResend: true);
         }
 
         if (intent.BaseVersion < 0 || intent.BaseVersion > state.Version)
@@ -121,13 +128,22 @@ public sealed class OperationEngine(
                 return new SubmitResult.Rejected(rejected.Rejection);
             case OperationResult.Applied applied:
                 var entry = new AppliedOperation(operation, applied.Changes);
-                return await operations.TryAppendAsync(entry, applied.State, cancellationToken)
-                    ? new SubmitResult.Applied(entry)
-                    : null;
+                return await operations.TryAppendAsync(
+                    intent.TenantId, entry, applied.State, cancellationToken) switch
+                {
+                    AppendResult.Saved => new SubmitResult.Applied(entry),
+                    AppendResult.Conflict => null,
+                    _ => Reject(
+                        RejectionReason.OperationTooLarge,
+                        "This changes too much of the map at once. Please do it in smaller steps."),
+                };
             default:
                 throw new InvalidOperationException("Unknown operation result.");
         }
     }
+
+    private static SubmitResult.Rejected MapNotFound() =>
+        Reject(RejectionReason.MapNotFound, "This map does not exist.");
 
     private static SubmitResult.Rejected Reject(RejectionReason reason, string message) =>
         new(new Rejection(reason, message));

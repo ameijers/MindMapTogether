@@ -1,0 +1,29 @@
+using MindMapTogether.Domain.Maps;
+
+namespace MindMapTogether.Application.Maps;
+
+/// <summary>Stores maps. A map of another tenant, like a deleted map, behaves as if it does not exist.</summary>
+public interface IMapRepository
+{
+    Task<Map?> GetAsync(string tenantId, string mapId, CancellationToken cancellationToken);
+
+    Task<MapState?> GetStateAsync(string tenantId, string mapId, CancellationToken cancellationToken);
+
+    /// <summary>The maps a person takes part in, most recently changed first.</summary>
+    Task<IReadOnlyList<Map>> ListForMemberAsync(string tenantId, string userId, CancellationToken cancellationToken);
+
+    /// <summary>Saves a new map with its first state. The map only shows up when both are saved.</summary>
+    Task CreateAsync(string tenantId, Map map, MapState state, CancellationToken cancellationToken);
+
+    /// <summary>Changes the given fields and nothing else. Returns null when the map does not exist.</summary>
+    Task<Map?> UpdateAsync(
+        string tenantId, string mapId, MapUpdate update, DateTimeOffset updatedAt, CancellationToken cancellationToken);
+
+    /// <summary>Hides the map; its content stays in the database. Returns false when the map does not exist.</summary>
+    Task<bool> DeleteAsync(
+        string tenantId, string mapId, DateTimeOffset deletedAt, CancellationToken cancellationToken);
+}
+
+/// <summary>New values for a map. A null field stays as it is.</summary>
+public sealed record MapUpdate(
+    string? Title = null, string? Goal = null, OutcomeType? OutcomeType = null, MapSettings? Settings = null);

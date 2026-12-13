@@ -1,4 +1,4 @@
-using MindMapTogether.Application.Operations;
+using MindMapTogether.Application.Security;
 using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Operations;
 using MindMapTogether.Domain.Runs;
@@ -48,6 +48,18 @@ public sealed class OperationEngineTests
 
         _fixture.Authorization.Requested.ShouldBe([MapAccess.Edit]);
         (await _fixture.LogAsync()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Operation_that_is_too_large_to_save_is_refused_without_trying_again()
+    {
+        _fixture.Store.IsFull = true;
+
+        (await _fixture.RejectedAsync(Intent(Alice, new AddNodePayload("a", Root, "A"))))
+            .ShouldBe(RejectionReason.OperationTooLarge);
+
+        _fixture.Store.AppendAttempts.ShouldBe(1);
+        (await _fixture.StateAsync()).Version.ShouldBe(0);
     }
 
     [Fact]

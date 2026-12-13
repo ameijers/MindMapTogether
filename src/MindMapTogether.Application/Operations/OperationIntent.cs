@@ -27,7 +27,8 @@ public abstract record SubmitResult
     {
     }
 
-    public sealed record Applied(AppliedOperation Operation) : SubmitResult;
+    /// <param name="IsResend">The sender sent this before; everybody has already been told about it.</param>
+    public sealed record Applied(AppliedOperation Operation, bool IsResend = false) : SubmitResult;
 
     public sealed record Rejected(Rejection Rejection) : SubmitResult;
 }

@@ -1,4 +1,4 @@
-using MindMapTogether.Application.Operations;
+using MindMapTogether.Application.Security;
 using MindMapTogether.Domain.Maps;
 
 namespace MindMapTogether.Application.Tests.InMemory;
@@ -10,7 +10,7 @@ internal sealed class FakeMapAuthorization : IMapAuthorization
 
     public List<MapAccess> Requested { get; } = [];
 
-    public Task<bool> IsAllowedAsync(
+    public Task<AccessDecision> CheckAsync(
         string tenantId, string mapId, Actor actor, MapAccess access, CancellationToken cancellationToken)
     {
         lock (Requested)
@@ -18,6 +18,7 @@ internal sealed class FakeMapAuthorization : IMapAuthorization
             Requested.Add(access);
         }
 
-        return Task.FromResult(!BlockedActorIds.Contains(actor.Id));
+        return Task.FromResult(
+            BlockedActorIds.Contains(actor.Id) ? AccessDecision.Forbidden : AccessDecision.Allowed);
     }
 }

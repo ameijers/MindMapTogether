@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Runs against a real Cosmos DB: the emulator, started by the AppHost, or a test database in Azure. -->
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.Testing" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
+  </ItemGroup>
+
+  <!-- The same API and clients as in the API tests, but then with a real database. -->
+  <ItemGroup>
+    <Compile Include="../MindMapTogether.Api.Tests/ApiFactory.cs" Link="Api/ApiFactory.cs" />
+    <Compile Include="../MindMapTogether.Api.Tests/HubClient.cs" Link="Api/HubClient.cs" />
+    <Compile Include="../MindMapTogether.Api.Tests/TestTokens.cs" Link="Api/TestTokens.cs" />
+    <Compile Include="../MindMapTogether.Application.Tests/InMemory/InMemoryMapStore.cs" Link="Api/InMemoryMapStore.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/MindMapTogether.Api/MindMapTogether.Api.csproj" />
+    <ProjectReference Include="../../src/MindMapTogether.AppHost/MindMapTogether.AppHost.csproj" />
+    <ProjectReference Include="../../src/MindMapTogether.Infrastructure/MindMapTogether.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

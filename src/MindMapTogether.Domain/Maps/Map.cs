@@ -16,7 +16,12 @@ public sealed record Map(
     MapSettings Settings,
     long Version,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt)
+{
+    /// <summary>The role of a person on this map; null when they do not take part in it.</summary>
+    public MapRole? RoleOf(string userId) =>
+        Members.FirstOrDefault(member => string.Equals(member.UserId, userId, StringComparison.Ordinal))?.Role;
+}
 
 public sealed record MapMember(string UserId, string DisplayName, MapRole Role);
 

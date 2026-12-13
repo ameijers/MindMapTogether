@@ -14,4 +14,5 @@ public sealed record ChatMessage(
     IReadOnlyList<string> Mentions,
     IReadOnlyList<string> LinkedNodeIds,
     string? RunId,
+    string? ClientMessageId,
     DateTimeOffset CreatedAt);

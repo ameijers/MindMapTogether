@@ -31,9 +31,10 @@ src/
   MindMapTogether.Agents/           agent definitions, Prompts/*.md, tools, orchestration
   MindMapTogether.Api/              ASP.NET Core API + SignalR hub
   web/                              React + TypeScript SPA (Vite)
-tests/                              Domain, Application, Agents and Api tests
+tests/                              Domain, Application, Infrastructure, Agents and Api tests
 infra/                              Bicep templates
 docs/adr/, docs/agents/             decisions, agent prompt design notes
+docs/setup-entra.md                 app registrations for sign-in
 ```
 
 References point inward: Domain ← Application ← Infrastructure and Agents ← Api. Domain references nothing. Application and Agents never reference Infrastructure; they use interfaces.
@@ -70,7 +71,8 @@ Run from the repository root.
 ## Testing
 
 - Every domain rule and every operation type has unit tests.
-- Tenant filtering has tests that prove one tenant can't read another's data.
+- Tenant filtering has tests that prove one tenant can't read another's data. Every new repository method gets one.
+- The storage tests start the Cosmos DB emulator themselves and need a container engine. Without one they are skipped; say so if that happens.
 - Use a fake chat model in tests; never call real models.
 - Run `dotnet test` and `npm test` before saying a step is done. If something fails or wasn't run, say so.
 

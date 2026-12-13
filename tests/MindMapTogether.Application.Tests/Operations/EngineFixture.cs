@@ -48,7 +48,7 @@ internal sealed class EngineFixture
         (await Store.GetStateAsync(tenantId, MapId, Cancel)).ShouldNotBeNull();
 
     public Task<IReadOnlyList<AppliedOperation>> LogAsync(string tenantId = Tenant) =>
-        Store.GetSinceAsync(tenantId, MapId, 0, Cancel);
+        Store.GetSinceAsync(tenantId, MapId, 0, int.MaxValue, Cancel);
 
     public Task<SubmitResult> SubmitAsync(OperationIntent intent) => Engine.SubmitAsync(intent, Cancel);
 

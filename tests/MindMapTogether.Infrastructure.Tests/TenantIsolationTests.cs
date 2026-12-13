@@ -1,0 +1,154 @@
+using MindMapTogether.Application.Chat;
+using MindMapTogether.Application.Maps;
+using MindMapTogether.Application.Operations;
+using MindMapTogether.Domain.Chat;
+using MindMapTogether.Domain.Maps;
+using MindMapTogether.Domain.Operations;
+using MindMapTogether.Domain.Runs;
+using MindMapTogether.Infrastructure.Cosmos;
+using static MindMapTogether.Infrastructure.Tests.TestMap;
+
+namespace MindMapTogether.Infrastructure.Tests;
+
+/// <summary>
+/// Proves that one tenant cannot reach data of another, for every method of every repository. The
+/// other tenant knows all ids and even has a person with the same user id.
+/// </summary>
+public sealed class TenantIsolationTests(CosmosFixture cosmos)
+{
+    private static readonly Type[] Repositories =
+        [typeof(IMapRepository), typeof(IOperationRepository), typeof(IChatRepository), typeof(IRunRepository)];
+
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public void Every_repository_method_asks_for_the_tenant_first()
+    {
+        var all = typeof(AssemblyMarker).Assembly.GetTypes()
+            .Where(type => type.Name.EndsWith("Repository", StringComparison.Ordinal))
+            .SelectMany(type => type.GetInterfaces())
+            .Distinct();
+        all.ShouldBe(Repositories, ignoreOrder: true, "Add new repositories to these tests.");
+
+        foreach (var method in Repositories.SelectMany(type => type.GetMethods()))
+        {
+            var first = method.GetParameters()[0];
+            first.Name.ShouldBe("tenantId", $"{method.DeclaringType!.Name}.{method.Name}");
+            first.ParameterType.ShouldBe(typeof(string));
+        }
+    }
+
+    [Fact]
+    public async Task Maps_of_another_tenant_cannot_be_read_listed_changed_or_deleted()
+    {
+        var map = await CreateAsync(cosmos);
+        var intruder = NewTenant();
+
+        (await cosmos.Maps.GetAsync(intruder, map.MapId, Cancel)).ShouldBeNull();
+        (await cosmos.Maps.GetStateAsync(intruder, map.MapId, Cancel)).ShouldBeNull();
+        (await cosmos.Maps.ListForMemberAsync(intruder, Alice.Id, Cancel)).ShouldBeEmpty();
+        (await cosmos.Maps.UpdateAsync(intruder, map.MapId, new MapUpdate("Stolen"), DateTimeOffset.UtcNow, Cancel))
+            .ShouldBeNull();
+        (await cosmos.Maps.DeleteAsync(intruder, map.MapId, DateTimeOffset.UtcNow, Cancel)).ShouldBeFalse();
+
+        (await cosmos.Maps.GetAsync(map.TenantId, map.MapId, Cancel)).ShouldHaveContentOf(map.Map);
+    }
+
+    [Fact]
+    public async Task Operations_of_another_tenant_cannot_be_read_or_added()
+    {
+        var map = await CreateAsync(cosmos);
+        var operation = await map.AppliedAsync(Alice, new AddNodePayload("a", Root, "A"), "c1");
+        var intruder = NewTenant();
+
+        (await cosmos.Operations.FindAsync(intruder, map.MapId, operation.Id, Cancel)).ShouldBeNull();
+        (await cosmos.Operations.FindByClientOpIdAsync(intruder, map.MapId, Alice, "c1", Cancel)).ShouldBeNull();
+        (await cosmos.Operations.GetSinceAsync(intruder, map.MapId, 0, 100, Cancel)).ShouldBeEmpty();
+
+        var state = (await cosmos.Maps.GetStateAsync(map.TenantId, map.MapId, Cancel)).ShouldNotBeNull();
+        var (entry, next) = Prepare(state, new AddNodePayload("b", Root, "B"));
+
+        // Claiming to be another tenant than the one in the operation is a bug in the caller.
+        await Should.ThrowAsync<ArgumentException>(
+            () => cosmos.Operations.TryAppendAsync(intruder, entry, next, Cancel));
+
+        // With a consistent but wrong tenant there is no such map.
+        var forged = entry with { Operation = entry.Operation with { TenantId = intruder } };
+        (await cosmos.Operations.TryAppendAsync(intruder, forged, next with { TenantId = intruder }, Cancel))
+            .ShouldBe(AppendResult.Conflict);
+
+        (await cosmos.Maps.GetStateAsync(map.TenantId, map.MapId, Cancel)).ShouldNotBeNull().Version.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Messages_of_another_tenant_cannot_be_read_or_replaced()
+    {
+        var map = await CreateAsync(cosmos);
+        var message = Message(map.TenantId, "Secret");
+        await cosmos.Chat.AddAsync(map.TenantId, message, Cancel);
+        var intruder = NewTenant();
+
+        (await cosmos.Chat.GetLatestAsync(intruder, map.MapId, null, 100, Cancel)).ShouldBeEmpty();
+        await Should.ThrowAsync<ArgumentException>(() => cosmos.Chat.AddAsync(intruder, message, Cancel));
+
+        // The same author and client id in another tenant is another message, and reveals nothing.
+        var own = await cosmos.Chat.AddAsync(intruder, Message(intruder, "Mine"), Cancel);
+        own.Content.ShouldBe("Mine");
+        (await cosmos.Chat.GetLatestAsync(map.TenantId, map.MapId, null, 100, Cancel))
+            .ShouldHaveSingleItem().Content.ShouldBe("Secret");
+    }
+
+    [Fact]
+    public async Task Runs_of_another_tenant_cannot_be_read()
+    {
+        var tenantId = NewTenant();
+        var run = new AgentRun(
+            "run-1", tenantId, "map", RunMode.Autopilot, 3, 0, 1m, 0.25m, AcceptancePolicy.AutoAcceptLowRisk, null,
+            RunStatus.Running, Alice.Id, DateTimeOffset.UnixEpoch, null);
+        await cosmos.Containers.Runs.CreateItemAsync(
+            new RunDocument(run.Id, tenantId, run.MapId, run), CosmosContainers.MapKey(tenantId, run.MapId),
+            cancellationToken: Cancel);
+
+        (await cosmos.Runs.GetAsync(tenantId, "map", "run-1", Cancel)).ShouldBe(run);
+        (await cosmos.Runs.GetAsync(NewTenant(), "map", "run-1", Cancel)).ShouldBeNull();
+        (await cosmos.Runs.GetAsync(tenantId, "other-map", "run-1", Cancel)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Maps_with_the_same_id_in_two_tenants_stay_apart()
+    {
+        var ours = await CreateAsync(cosmos);
+        var theirs = await CreateAsync(cosmos);
+
+        await ours.AppliedAsync(Alice, new AddNodePayload("a", Root, "A"), "c1");
+        await theirs.AppliedAsync(Alice, new AddNodePayload("b", Root, "B"), "c1");
+
+        (await cosmos.Maps.GetStateAsync(ours.TenantId, ours.MapId, Cancel)).ShouldNotBeNull()
+            .Nodes.Keys.ShouldBe([Root, "a"], ignoreOrder: true);
+        (await cosmos.Maps.GetStateAsync(theirs.TenantId, theirs.MapId, Cancel)).ShouldNotBeNull()
+            .Nodes.Keys.ShouldBe([Root, "b"], ignoreOrder: true);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData(null)]
+    public void Key_cannot_be_made_without_a_tenant(string? tenantId)
+    {
+        Should.Throw<ArgumentException>(() => CosmosContainers.TenantKey(tenantId!));
+        Should.Throw<ArgumentException>(() => CosmosContainers.MapKey(tenantId!, "map"));
+    }
+
+    private static ChatMessage Message(string tenantId, string content) => new(
+        Guid.CreateVersion7().ToString(), tenantId, "map", Alice, MessageKind.Message, content, [], [], null, "c1",
+        DateTimeOffset.UnixEpoch);
+
+    private static (AppliedOperation Entry, MapState Next) Prepare(MapState state, OperationPayload payload)
+    {
+        var operation = new Operation(
+            Guid.NewGuid().ToString(), state.TenantId, state.MapId, state.Version + 1, Alice, payload,
+            SuggestionStatus.Accepted, null, null, DateTimeOffset.UnixEpoch);
+        var applied = state.Apply(operation).ShouldBeOfType<OperationResult.Applied>();
+        return (new AppliedOperation(operation, applied.Changes), applied.State);
+    }
+}

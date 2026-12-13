@@ -1,0 +1,91 @@
+using MindMapTogether.Application.Security;
+using MindMapTogether.Domain.Chat;
+using MindMapTogether.Domain.Operations;
+
+namespace MindMapTogether.Application.Chat;
+
+/// <param name="ClientMessageId">Chosen by the sender, to recognise the result and to make resending safe.</param>
+public sealed record NewChatMessage(
+    string ClientMessageId,
+    string Content,
+    IReadOnlyList<string>? Mentions = null,
+    IReadOnlyList<string>? LinkedNodeIds = null);
+
+/// <param name="IsNew">False when the message had been sent before.</param>
+public sealed record PostedMessage(ChatMessage Message, bool IsNew);
+
+/// <summary>The group chat of a map. Everybody who can read the map can also chat.</summary>
+public sealed class ChatService(IMapAuthorization authorization, IChatRepository messages, TimeProvider timeProvider)
+{
+    public const int MaxContentLength = 4_000;
+    public const int MaxMentions = 20;
+    public const int MaxLinkedNodes = 100;
+    public const int MaxPageSize = 100;
+
+    public async Task<ServiceResult<PostedMessage>> PostAsync(
+        ICurrentUser user, string mapId, NewChatMessage message, CancellationToken cancellationToken)
+    {
+        var decision = await authorization.CheckAsync(
+            user.TenantId, mapId, user.Actor, MapAccess.Read, cancellationToken);
+        if (ServiceResult.Refuse<PostedMessage>(decision) is { } refusal)
+        {
+            return refusal;
+        }
+
+        if (Validate(message) is { } error)
+        {
+            return ServiceResult.Invalid<PostedMessage>(error);
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var candidate = new ChatMessage(
+            Guid.CreateVersion7(now).ToString(), user.TenantId, mapId, user.Actor, MessageKind.Message,
+            message.Content.Trim(), message.Mentions ?? [], message.LinkedNodeIds ?? [], RunId: null,
+            message.ClientMessageId, now);
+
+        var saved = await messages.AddAsync(user.TenantId, candidate, cancellationToken);
+        return ServiceResult.Ok(new PostedMessage(saved, saved.Id == candidate.Id));
+    }
+
+    public async Task<ServiceResult<IReadOnlyList<ChatMessage>>> GetLatestAsync(
+        ICurrentUser user, string mapId, string? before, int count, CancellationToken cancellationToken)
+    {
+        var decision = await authorization.CheckAsync(
+            user.TenantId, mapId, user.Actor, MapAccess.Read, cancellationToken);
+        if (ServiceResult.Refuse<IReadOnlyList<ChatMessage>>(decision) is { } refusal)
+        {
+            return refusal;
+        }
+
+        if (count is < 1 or > MaxPageSize)
+        {
+            return ServiceResult.Invalid<IReadOnlyList<ChatMessage>>($"Ask for 1 to {MaxPageSize} messages at a time.");
+        }
+
+        return ServiceResult.Ok(await messages.GetLatestAsync(user.TenantId, mapId, before, count, cancellationToken));
+    }
+
+    private static string? Validate(NewChatMessage message)
+    {
+        if (!IsId(message.ClientMessageId))
+        {
+            return $"A client message id must have 1 to {PayloadLimits.MaxIdLength} characters.";
+        }
+
+        if (string.IsNullOrWhiteSpace(message.Content) || message.Content.Trim().Length > MaxContentLength)
+        {
+            return $"A message must have 1 to {MaxContentLength} characters.";
+        }
+
+        if (message.Mentions?.Count > MaxMentions || message.LinkedNodeIds?.Count > MaxLinkedNodes)
+        {
+            return $"A message can have at most {MaxMentions} mentions and {MaxLinkedNodes} linked nodes.";
+        }
+
+        return (message.Mentions ?? []).Concat(message.LinkedNodeIds ?? []).All(IsId)
+            ? null
+            : $"Mentions and linked nodes must be ids of 1 to {PayloadLimits.MaxIdLength} characters.";
+    }
+
+    private static bool IsId(string? id) => !string.IsNullOrWhiteSpace(id) && id.Length <= PayloadLimits.MaxIdLength;
+}

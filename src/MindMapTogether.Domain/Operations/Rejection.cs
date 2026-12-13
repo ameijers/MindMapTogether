@@ -6,7 +6,7 @@ public sealed record Rejection(RejectionReason Reason, string Message);
 
 public enum RejectionReason
 {
-    /// <summary>The map does not exist in this tenant.</summary>
+    /// <summary>The map does not exist in this tenant, or the actor does not take part in it.</summary>
     MapNotFound,
 
     /// <summary>The actor has no permission to change this map.</summary>
@@ -29,6 +29,9 @@ public enum RejectionReason
 
     /// <summary>The payload itself is wrong: empty, too long or out of range.</summary>
     InvalidPayload,
+
+    /// <summary>The operation changes more than can be saved in one go.</summary>
+    OperationTooLarge,
 
     /// <summary>The id is already used on this map.</summary>
     DuplicateId,

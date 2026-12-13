@@ -2,6 +2,11 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../MindMapTogether.Application.Tests/InMemory/InMemoryMapStore.cs" Link="InMemory/InMemoryMapStore.cs" />
   </ItemGroup>
 
   <ItemGroup>

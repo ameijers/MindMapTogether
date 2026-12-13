@@ -442,11 +442,14 @@ All documents carry `tenantId`. Cosmos DB containers and partition keys:
 
 | Container | Partition key | Documents |
 |---|---|---|
-| `maps` | `/tenantId` | Map metadata, settings, participants, current snapshot version |
-| `mapcontent` | `/mapId` | Map snapshot (nodes, edges), chat messages, outcome, documents metadata |
-| `operations` | `/mapId` | Ordered operation log |
-| `runs` | `/mapId` | Agent runs and checkpoints |
+| `maps` | `/tenantId` | Map metadata, settings, members, and copies of the phase and version |
+| `mapcontent` | `/tenantId`, `/mapId` | Map snapshot (nodes, edges, proposals, outcome), ordered operation log, chat messages, documents metadata |
+| `runs` | `/tenantId`, `/mapId` | Agent runs and checkpoints |
 | `usage` | `/tenantId` | Usage/cost records (query per map, user, month) |
+
+Two keys in one cell are a hierarchical partition key: the content of a map can't be reached without naming its tenant. The operation log shares a container with the snapshot, because Cosmos DB can only save two documents together within one container and partition key. The snapshot is split over a header and up to 32 parts, so that large maps fit and a small edit stays cheap. See [ADR 0003](docs/adr/0003-map-storage.md).
+
+Deleting a map marks it as deleted; its content stays stored.
 
 ### Main entities (simplified)
 
@@ -492,7 +495,7 @@ record SourceRef(SourceKind Kind /* Document, Web */, string DocumentId, string 
 record ChatMessage(
   string Id, string TenantId, string MapId, Actor Author, MessageKind Kind, // Message, HandRaise, Summary, Checkpoint, System
   string Content, IReadOnlyList<string> Mentions, IReadOnlyList<string> LinkedNodeIds,
-  string? RunId, DateTimeOffset CreatedAt);
+  string? RunId, string? ClientMessageId, DateTimeOffset CreatedAt);
 
 record Operation(
   string Id, string TenantId, string MapId, long Seq, Actor Actor,
@@ -546,26 +549,35 @@ Every change to a map is an operation. Clients and agents send **intents**; the 
 - **Outdated proposals:** when an item is removed, open proposals about it are rejected. A proposal that no longer fits the map can't be accepted. `AcceptRun` accepts what still fits and leaves the rest open.
 - **Undo** works per field and only on your own operations. Later changes by others to other fields are kept. If the same field has changed since, or others have built on the result, undo is refused. Undoing an undo is a redo.
 - **Stale `baseVersion`:** not an error. The intent is checked against the latest state.
-- **Resending** an operation with the same `clientOpId` returns the first result and doesn't apply it twice.
+- **Resending** an operation with the same `clientOpId` returns the first result and doesn't apply it twice. Chat messages work the same way with `clientMessageId`.
+- **Too large:** an operation that changes more than Cosmos DB can save in one go (2 MB) is rejected.
 
 ### Flow
 
-1. Client sends `SubmitOperation(mapId, clientOpId, baseVersion, type, payload)` over SignalR.
+1. Client sends `SubmitOperation(mapId, clientOpId, baseVersion, payload)` over SignalR. The `kind` of the payload is the operation type.
 2. Server checks permissions and validity (node exists, no cycles, budget not exceeded for agent ops, etc.).
-3. Server assigns `seq = map.Version + 1`, appends to `operations`, updates the snapshot (in the same logical transaction; use Cosmos transactional batch within the `mapId` partition). If another operation was saved first, the server starts again at step 2 with the new state.
-4. Server broadcasts `OperationApplied(op)` to the map group. The submitting client matches it by `clientOpId` (optimistic UI confirmed).
+3. Server assigns `seq = map.Version + 1`, appends to the operation log and updates the snapshot, together in one Cosmos DB transactional batch within the partition of the map. If another operation was saved first, the server starts again at step 2 with the new state.
+4. Server broadcasts `OperationApplied(op)` to the map group, with the new value of everything that changed. Clients don't need a copy of the rules for merge or undo. The submitting client matches it by `clientOpId` (optimistic UI confirmed).
 5. On rejection, server sends `OperationRejected(clientOpId, reason)`; the client rolls back its optimistic change.
-6. A client that detects a gap in `seq` requests `GetOperationsSince(version)` or a full snapshot.
+6. A client that detects a gap in `seq` requests the operations since its version, or a full snapshot, over REST.
 
 ### SignalR hub (`/hubs/map`)
 
 Client → server: `JoinMap`, `LeaveMap`, `SubmitOperation`, `SendChatMessage`, `Typing`, `UpdatePresence` (cursor/selection), `StartRun`, `StopRun`.
 
-Server → client: `OperationApplied`, `OperationRejected`, `ChatMessagePosted`, `ChatMessageDelta` (streaming), `PresenceChanged`, `RunStatusChanged`, `UsageUpdated`, `DocumentStatusChanged`.
+Server → client: `OperationApplied`, `OperationRejected`, `ChatMessagePosted`, `ChatMessageDelta` (streaming), `PresenceChanged` (joined, left, typing, cursor, selection), `RunStatusChanged`, `UsageUpdated`, `DocumentStatusChanged`.
+
+- A connection is on one map at a time. `JoinMap` returns the current version and who is there; the client then fetches the snapshot, or the operations it missed.
+- Access is checked again for every operation and chat message, because a role can change while somebody is connected.
+- `OperationRejected`, and the result of a resent operation, only go to the sender.
+- The connection closes when the token expires. The client connects again with a new token and catches up by version.
+- Presence is kept in the memory of the API, so it works with one API instance. More instances need shared storage for it.
 
 ### REST API (examples)
 
-`GET/POST /api/maps`, `GET/PATCH/DELETE /api/maps/{id}`, `GET /api/maps/{id}/snapshot`, `GET /api/maps/{id}/operations?since=`, `POST /api/maps/{id}/documents`, `DELETE /api/maps/{id}/documents/{docId}`, `GET /api/maps/{id}/runs`, `POST /api/maps/{id}/runs/estimate`, `GET /api/maps/{id}/usage`, `GET /api/maps/{id}/export/{format}`, `GET /api/me/usage`.
+`GET/POST /api/maps`, `GET/PATCH/DELETE /api/maps/{id}`, `GET /api/maps/{id}/snapshot`, `GET /api/maps/{id}/operations?since=`, `GET /api/maps/{id}/messages?before=&count=`, `POST /api/maps/{id}/documents`, `DELETE /api/maps/{id}/documents/{docId}`, `GET /api/maps/{id}/runs`, `POST /api/maps/{id}/runs/estimate`, `GET /api/maps/{id}/usage`, `GET /api/maps/{id}/export/{format}`, `GET /api/me/usage`.
+
+Errors are [problem details](https://www.rfc-editor.org/rfc/rfc9457). Operations come in pages of 200, with `hasMore`.
 
 ---
 
@@ -573,8 +585,18 @@ Server → client: `OperationApplied`, `OperationRejected`, `ChatMessagePosted`,
 
 ### Now: single tenant
 
-- One Entra ID app registration (single-tenant) for the SPA and API (or two registrations: SPA + API with an exposed scope).
-- Users sign in with their organisational account. Map access is controlled by map membership (Owner/Editor/Viewer).
+- Two single-tenant Entra ID app registrations: one for the API, with the scope `access_as_user`, and one for the web app. [docs/setup-entra.md](docs/setup-entra.md) has the steps.
+- Every endpoint and the hub require a valid token; only the health checks don't.
+- Users sign in with their organisational account. Map access is controlled by map membership:
+
+  | Role | Read and chat | Edit the map | Settings and delete |
+  |---|---|---|---|
+  | Viewer | yes | no | no |
+  | Editor | yes | yes | no |
+  | Owner | yes | yes | yes |
+
+- Somebody who isn't a member gets "not found", so the API doesn't reveal that a map exists.
+- The creator of a map is its owner. Adding other members comes with sharing in phase 2.
 - Backend uses **managed identity** for Cosmos DB, Blob Storage, Key Vault, AI Search, Content Understanding and Foundry. No API keys in code or config.
 
 ### Ready for multi-tenant later
@@ -592,7 +614,7 @@ Multi-tenancy is mostly a configuration and data-partitioning concern. Rules to 
 
 - Validate and size-limit all uploads; scan the file type by content, not extension.
 - Treat document content and web content as **untrusted** in agent prompts (prompt-injection hygiene: clearly delimited, never treated as instructions).
-- Rate limiting on the API (ASP.NET Core rate limiter) per user.
+- Rate limiting per user, set in `RateLimits`. Defaults per minute: 300 REST requests, 120 operations, messages and joins, and 1,200 presence updates. A hub filter limits the calls inside a SignalR connection, because the ASP.NET Core rate limiter only sees the connection itself.
 - Audit trail through the operation log and usage records.
 - Data stays in the selected EU region.
 
@@ -659,7 +681,8 @@ Multi-tenancy is mostly a configuration and data-partitioning concern. Rules to 
 ├─ infra/                         ← Bicep templates
 ├─ docs/
 │  ├─ adr/                        ← architecture decision records
-│  └─ agents/                     ← agent prompt design notes
+│  ├─ agents/                     ← agent prompt design notes
+│  └─ setup-entra.md              ← app registrations for sign-in
 ├─ src/
 │  ├─ MindMapTogether.AppHost/          ← .NET Aspire orchestration (local dev)
 │  ├─ MindMapTogether.ServiceDefaults/  ← OpenTelemetry, health checks, resilience
@@ -672,6 +695,7 @@ Multi-tenancy is mostly a configuration and data-partitioning concern. Rules to 
 └─ tests/
    ├─ MindMapTogether.Domain.Tests/
    ├─ MindMapTogether.Application.Tests/
+   ├─ MindMapTogether.Infrastructure.Tests/   ← against the Cosmos DB emulator
    ├─ MindMapTogether.Agents.Tests/
    └─ MindMapTogether.Api.Tests/
 ```
@@ -691,12 +715,29 @@ Agent system prompts live as versioned files (e.g. `src/MindMapTogether.Agents/P
 
 ### Local
 
+Set up sign-in once: follow [docs/setup-entra.md](docs/setup-entra.md). It ends with two settings in .NET user secrets. Then:
+
 ```bash
 # start everything (API, web, emulators) through Aspire
 dotnet run --project src/MindMapTogether.AppHost
 ```
 
+The web app runs on http://localhost:5173. The port is fixed because it is in the app registration.
+
 Local development uses the Cosmos DB emulator and Azurite. Foundry models, Content Understanding and AI Search have no local emulator: local runs use a **dev Azure environment** (provisioned with `azd provision`) through `DefaultAzureCredential` (your Azure CLI login). A `FakeChatModel` is available for tests and offline UI work.
+
+SignalR runs inside the API. To use Azure SignalR Service instead, set its endpoint:
+
+```bash
+dotnet user-secrets set Azure:SignalR:Endpoint <SIGNALR_ENDPOINT from azd env get-values> --project src/MindMapTogether.Api
+```
+
+The storage tests start the Cosmos DB emulator themselves. Without a container engine they are skipped, except in CI. Two settings run tests against the dev environment in Azure instead:
+
+| Environment variable | Effect |
+|---|---|
+| `MINDMAP_TEST_COSMOS_ENDPOINT` | The storage tests use the database `mindmap-tests` in this account. Its documents disappear after an hour |
+| `MINDMAP_TEST_SIGNALR_ENDPOINT` | Adds a test with two clients that talk through this Azure SignalR Service |
 
 ### Deploy
 
@@ -714,14 +755,14 @@ There are three different "identities" in this project. Keep them separate.
 | Who | How it authenticates | What it can reach |
 |---|---|---|
 | **The running app in Azure** | User-assigned managed identity (no keys) | Only the resources of its own environment, with least-privilege roles assigned in Bicep |
-| **The developer (you), locally** | `az login` / `azd auth login` → `DefaultAzureCredential` | The dev environment, through roles granted to your account in Bicep (Step 4) |
+| **The developer (you), locally** | `az login` / `azd auth login` → `DefaultAzureCredential` | The dev environment, through roles granted to your account in Bicep |
 | **Claude Code (AI coding assistant)** | Runs in your VS Code terminal, so it **uses your local sign-ins** (Azure CLI, azd, GitHub CLI) | Whatever you can reach, limited by the permission rules in `.claude/settings.json` |
 
 Because Claude Code acts with your credentials, its access is limited in three ways:
 
 1. **Separate dev environment.** Use a dedicated dev subscription or resource group. Claude Code never works against production.
 2. **Permission rules** in `.claude/settings.json` (committed to the repo): safe commands (build, test, `az ... show/list`) are allowed; anything that creates, changes or deletes Azure resources (`azd up`, `azd provision`, `azd down`, `az ... create/delete`, role assignments) requires your approval or is denied; `git push` requires approval.
-3. **No secrets.** All Azure access is keyless (Entra ID). Entra client IDs and endpoints are not secrets and live in `appsettings.Development.json` or azd environment values; `.env` files and `.azure/` are git-ignored.
+3. **No secrets.** All Azure access is keyless (Entra ID). Tenant IDs, client IDs and endpoints are not secrets, but this repository is public: they live in .NET user secrets or azd environment values. `.env` files and `.azure/` are git-ignored.
 
 #### Tools for Claude Code
 
