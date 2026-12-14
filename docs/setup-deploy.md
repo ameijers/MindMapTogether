@@ -64,9 +64,9 @@ azd deploy
 azd env get-value APP_URL
 ```
 
-This builds the web app and the API and replaces the running version. Repeat it for every new version.
+This builds the web app and the API and replaces the running version. Repeat it for every new version. `azd provision` is only needed again when something in `infra/` changes.
 
-After the first deployment, run `azd provision` once more. It switches on the health check, which the sample page couldn't answer.
+Until that next `azd provision`, Container Apps only checks whether the port of the app is open. After it, it also checks whether the app answers on `/alive`. There is no need to run it just for this.
 
 ## 5. Let people sign in at this address
 

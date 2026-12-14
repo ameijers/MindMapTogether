@@ -53,7 +53,8 @@ resource app 'Microsoft.App/containerApps@2026-07-01' = {
           image: current.?outputs.image ?? placeholder
           env: settings
           resources: { cpu: json('0.25'), memory: '0.5Gi' }
-          // The placeholder has no /alive. Until this is set, Container Apps only checks the port.
+          // The placeholder has no /alive, so this starts with the first `azd provision` after a
+          // deployment. Until then, Container Apps only checks the port.
           probes: exists
             ? [
                 {
