@@ -92,6 +92,11 @@ public static class ServiceDefaultsExtensions
         // so takes the identity of the app.
         if (builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"] is { Length: > 0 } connectionString)
         {
+            // Azure Monitor records the query of every URL, unless told not to. The query of the hub
+            // holds the access token of the user.
+            builder.Configuration["OTEL_DOTNET_EXPERIMENTAL_ASPNETCORE_DISABLE_URL_QUERY_REDACTION"] = "false";
+            builder.Configuration["OTEL_DOTNET_EXPERIMENTAL_HTTPCLIENT_DISABLE_URL_QUERY_REDACTION"] = "false";
+
             openTelemetry.UseAzureMonitor(options =>
             {
                 options.ConnectionString = connectionString;

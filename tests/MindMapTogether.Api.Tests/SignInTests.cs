@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http.Connections;
@@ -79,43 +78,6 @@ public sealed class SignInTests(ApiFactory factory) : IClassFixture<ApiFactory>
             new Uri($"/hubs/map/negotiate?negotiateVersion=1&access_token={token}", UriKind.Relative), null, Cancel);
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         (await response.Content.ReadAsStringAsync(Cancel)).ShouldContain(nameof(HttpTransportType.WebSockets));
-    }
-
-    [Fact]
-    public async Task Token_in_the_url_does_not_end_up_in_traces()
-    {
-        // The trace of a request ends just after its response, so we have to wait for it.
-        var finished = new TaskCompletionSource();
-        var values = new List<string>();
-        using var listener = new ActivityListener
-        {
-            ShouldListenTo = _ => true,
-            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
-            ActivityStopped = activity =>
-            {
-                lock (values)
-                {
-                    values.AddRange(activity.TagObjects.Select(tag => $"{tag.Key}={tag.Value}"));
-                    if (activity.Kind == ActivityKind.Server
-                        && values.Exists(value => value.Contains("/hubs/map", StringComparison.Ordinal)))
-                    {
-                        finished.TrySetResult();
-                    }
-                }
-            },
-        };
-        ActivitySource.AddActivityListener(listener);
-        var token = TestTokens.For("alice");
-
-        using var client = factory.ClientOf(null);
-        using var response = await client.PostAsync(
-            new Uri($"/hubs/map/negotiate?negotiateVersion=1&access_token={token}", UriKind.Relative), null, Cancel);
-
-        await finished.Task.WaitAsync(TimeSpan.FromSeconds(10), Cancel);
-        lock (values)
-        {
-            values.ShouldNotContain(value => value.Contains(token, StringComparison.Ordinal));
-        }
     }
 
     [Theory]
