@@ -67,9 +67,7 @@ function NewMapForm({ onClose }: Pick<NewMapDialogProps, 'onClose'>) {
     onSuccess: (map) => {
       queryClient.setQueryData(['map', map.id], map);
       void queryClient.invalidateQueries({ queryKey: ['maps'] });
-      // The dialog first lets go of the rest of the page, which it hides from screen readers.
-      onClose();
-      setTimeout(() => void navigate(`/maps/${map.id}`));
+      void navigate(`/maps/${map.id}`);
     },
   });
 

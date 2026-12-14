@@ -1,4 +1,4 @@
-import { FluentProvider } from '@fluentui/react-components';
+import { FluentProvider, useFocusFinders } from '@fluentui/react-components';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { ApiError } from './api/httpApi';
@@ -16,6 +16,15 @@ function createQueryClient(): QueryClient {
   });
 }
 
+/**
+ * Keeps Fluent UI's focus management running between two screens. It stops when no component uses it,
+ * and then forgets that a dialog has hidden the rest of the page from screen readers.
+ */
+function FocusManagement() {
+  useFocusFinders();
+  return null;
+}
+
 /** What every screen needs, in the real app and on the demo page. */
 export function AppProviders({ children }: { readonly children: ReactNode }) {
   const theme = useSystemTheme();
@@ -23,6 +32,7 @@ export function AppProviders({ children }: { readonly children: ReactNode }) {
   return (
     // A class on this element would also end up on every tooltip and menu.
     <FluentProvider theme={theme}>
+      <FocusManagement />
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     </FluentProvider>
   );
