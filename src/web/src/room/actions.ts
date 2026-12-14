@@ -212,7 +212,7 @@ export function createActions(map: MapStore, ui: UiStore, canEdit: () => boolean
   }
 
   function showTab(rightTab: RightTab): void {
-    ui.setState({ rightTab, isRightOpen: true, detailsNodeId: null });
+    ui.setState({ rightTab, isRightOpen: true, detailsNodeId: null, reviewedRunId: null });
   }
 
   return {
@@ -256,6 +256,11 @@ export function createActions(map: MapStore, ui: UiStore, canEdit: () => boolean
     startLink,
     finishLink,
     showTab,
+    /** Shows what one run of the agents suggests. */
+    reviewRun: (runId: string) => {
+      showTab('suggestions');
+      ui.setState({ reviewedRunId: runId });
+    },
     showMessage: (messageId: string) => {
       showTab('chat');
       ui.setState({ messageToShow: messageId });

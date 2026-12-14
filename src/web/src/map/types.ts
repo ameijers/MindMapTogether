@@ -315,6 +315,116 @@ export interface ChatMessage {
   readonly questions: readonly HumanQuestion[] | null;
   /** The document that this message says is ready. */
   readonly documentId: string | null;
+  /** What an agent needed to write this, with everything it looked up and suggested. */
+  readonly cost: number | null;
+  /** The result of a run. */
+  readonly checkpoint: Checkpoint | null;
+}
+
+export type RunStatus = 'Running' | 'Completed' | 'Stopped' | 'BudgetReached' | 'Failed';
+
+export type RunEndReason =
+  | 'RoundsDone'
+  | 'Enough'
+  | 'NothingNew'
+  | 'ManySuggestions'
+  | 'BudgetReached'
+  | 'StoppedByPerson'
+  | 'Failed'
+  | 'Interrupted';
+
+/** What a run has brought to the map. */
+export interface RunCounts {
+  readonly nodes: number;
+  /** Changes to what was there already, and links. */
+  readonly changes: number;
+  /** How many of the nodes are risks. */
+  readonly risks: number;
+  /** How many of the nodes did not need a review. */
+  readonly accepted: number;
+}
+
+export interface Checkpoint {
+  readonly status: RunStatus;
+  readonly reason: RunEndReason;
+  readonly rounds: number;
+  readonly counts: RunCounts;
+  readonly cost: number;
+  readonly currency: string;
+}
+
+/** What one agent did in a round. */
+export interface RunTurn {
+  readonly agent: string;
+  readonly text: string;
+  readonly suggestions: number;
+  readonly cost: number;
+}
+
+export interface RunRound {
+  readonly number: number;
+  /** Why these agents were chosen. */
+  readonly plan: string;
+  readonly turns: readonly RunTurn[];
+}
+
+export type AcceptancePolicy = 'ReviewAtCheckpoint' | 'AutoAcceptLowRisk';
+
+/** "Let the team work": the agents work by themselves for a few rounds. */
+export interface TeamRun {
+  readonly mapId: string;
+  readonly id: string;
+  readonly status: RunStatus;
+  /** Null while the team is working. */
+  readonly endReason: RunEndReason | null;
+  readonly roundsCompleted: number;
+  readonly roundsRequested: number;
+  readonly budget: number;
+  readonly costSoFar: number;
+  readonly policy: AcceptancePolicy;
+  readonly focusNodeId: string | null;
+  readonly goal: string | null;
+  readonly startedBy: string;
+  readonly startedAt: string;
+  readonly endedAt: string | null;
+  readonly counts: RunCounts;
+  readonly rounds: readonly RunRound[];
+}
+
+export interface NewRun {
+  readonly rounds: number;
+  readonly budget: number;
+  readonly policy: AcceptancePolicy;
+  readonly focusNodeId: string | null;
+  readonly goal: string | null;
+}
+
+export interface RunEstimate {
+  readonly low: number;
+  readonly high: number;
+  readonly currency: string;
+}
+
+export interface MapUsage {
+  readonly mapId: string;
+  readonly mapCost: number;
+  readonly currency: string;
+}
+
+export interface CostItem {
+  /** An agent, or another user of paid services, such as "documents". */
+  readonly agent: string;
+  /** A model or another service. */
+  readonly service: string;
+  readonly cost: number;
+}
+
+/** What something has cost until now, the most expensive first. */
+export interface CostOverview {
+  readonly total: number;
+  readonly budget: number;
+  readonly currency: string;
+  readonly items: readonly CostItem[];
 }
 
 export interface NewChatMessage {
@@ -342,7 +452,10 @@ export interface JoinedMap {
   /** What an agent was already writing, as one piece. */
   readonly writing: MessageDelta | null;
   readonly team: TeamStatus;
-  readonly webResearchEnabled: boolean;
+  readonly settings: MapSettingsChange;
+  readonly usage: MapUsage;
+  /** Null when the team is not working by itself. */
+  readonly run: TeamRun | null;
 }
 
 /** What the agents are doing, so that people know whose turn it is. */
@@ -355,9 +468,17 @@ export interface TeamStatus {
   readonly hasNothingToAdd: boolean;
 }
 
-export interface MapSettingsChange {
-  readonly mapId: string;
+/** What the owner of a map can change. */
+export interface MapSettings {
+  /** Whether the agents may search the internet for this map. */
   readonly webResearchEnabled: boolean;
+  /** The most that one run can get. */
+  readonly runBudget: number;
+  readonly mapBudget: number;
+}
+
+export interface MapSettingsChange extends MapSettings {
+  readonly mapId: string;
 }
 
 export interface MapMember {
@@ -375,11 +496,7 @@ export interface MapInfo {
   readonly version: number;
   readonly myRole: MapRole;
   readonly members: readonly MapMember[];
-  readonly settings: {
-    readonly enabledAgents: readonly string[];
-    /** Whether the agents may search the internet for this map. */
-    readonly webResearchEnabled: boolean;
-  };
+  readonly settings: MapSettings & { readonly enabledAgents: readonly string[] };
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -390,5 +507,9 @@ export interface NewMap {
   readonly outcomeType: OutcomeType;
 }
 
-/** The server refuses longer texts (PayloadLimits.cs and ChatService.cs). */
-export const limits = { label: 200, text: 4000, message: 4000 } as const;
+/** The server refuses longer texts (PayloadLimits.cs, ChatService.cs and AutopilotService.cs). */
+export const limits = { label: 200, text: 4000, message: 4000, runGoal: 500 } as const;
+
+/** The server refuses more rounds (AgentRuntimeOptions.cs) and higher budgets (MapService.cs). */
+export const maxRunRounds = 5;
+export const maxBudget = 1_000;

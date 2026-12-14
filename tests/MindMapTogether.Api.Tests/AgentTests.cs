@@ -119,7 +119,7 @@ public sealed class AgentTests : IAsyncDisposable
     {
         var mapId = _factory.AddMap(members: [("alice", MapRole.Owner), ("bob", MapRole.Editor)]);
         await using var bob = await HubClient.ConnectAsync(_factory.HubOf("bob"));
-        (await bob.JoinAsync(mapId)).WebResearchEnabled.ShouldBeFalse();
+        (await bob.JoinAsync(mapId)).Settings.WebResearchEnabled.ShouldBeFalse();
         using var owner = _factory.ClientOf("alice");
         using var editor = _factory.ClientOf("bob");
 
@@ -134,7 +134,7 @@ public sealed class AgentTests : IAsyncDisposable
 
         (await SwitchAsync(owner, true)).ShouldBe(HttpStatusCode.OK);
         await bob.ShouldHaveNoEventsAsync();
-        (await bob.JoinAsync(mapId)).WebResearchEnabled.ShouldBeTrue();
+        (await bob.JoinAsync(mapId)).Settings.WebResearchEnabled.ShouldBeTrue();
 
         (await SwitchAsync(owner, false)).ShouldBe(HttpStatusCode.OK);
         (await bob.NextAsync<MapSettingsResponse>()).WebResearchEnabled.ShouldBeFalse();

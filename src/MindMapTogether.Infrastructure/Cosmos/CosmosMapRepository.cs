@@ -129,6 +129,16 @@ internal sealed class CosmosMapRepository(CosmosContainers containers) : IMapRep
             changes.Add(PatchOperation.Set("/map/settings/webResearchEnabled", isEnabled));
         }
 
+        if (update.RunBudget is { } runBudget)
+        {
+            changes.Add(PatchOperation.Set("/map/settings/runBudget", runBudget));
+        }
+
+        if (update.MapBudget is { } mapBudget)
+        {
+            changes.Add(PatchOperation.Set("/map/settings/mapBudget", mapBudget));
+        }
+
         return PatchAsync(tenantId, mapId, changes, cancellationToken);
     }
 

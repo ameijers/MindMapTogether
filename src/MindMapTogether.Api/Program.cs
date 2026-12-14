@@ -1,6 +1,7 @@
 using MindMapTogether.Agents;
 using MindMapTogether.Agents.Orchestration;
 using MindMapTogether.Api.Agents;
+using MindMapTogether.Api.Cost;
 using MindMapTogether.Api.Documents;
 using MindMapTogether.Api.Hubs;
 using MindMapTogether.Api.Maps;
@@ -26,6 +27,7 @@ builder.AddEntraSignIn();
 builder.AddUserRateLimits();
 builder.AddMapHub();
 builder.AddDocuments();
+builder.AddCosts();
 builder.AddAgents();
 builder.AddWebApp();
 
@@ -58,6 +60,7 @@ app.MapDefaultEndpoints();
 app.MapConfigEndpoint();
 app.MapMapEndpoints();
 app.MapDocumentEndpoints();
+app.MapCostEndpoints();
 app.MapAgentEndpoint();
 app.MapMapHub();
 app.MapWebApp();

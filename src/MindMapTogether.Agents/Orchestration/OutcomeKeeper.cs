@@ -53,9 +53,12 @@ public sealed partial class OutcomeKeeper : BackgroundService
         var operation = applied.Operation;
         if (_models.IsAvailable && operation.Actor.Kind == ActorKind.Human && IsSignificant(applied.Changes))
         {
-            _changes.Writer.TryWrite((new MapKey(operation.TenantId, operation.MapId), operation.Actor.Id));
+            MapChanged(new MapKey(operation.TenantId, operation.MapId), operation.Actor.Id);
         }
     }
+
+    /// <summary>For a run that was allowed to put things on the map without review: once, when it is ready.</summary>
+    internal void MapChanged(MapKey key, string userId) => _changes.Writer.TryWrite((key, userId));
 
     public override void Dispose()
     {

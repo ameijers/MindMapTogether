@@ -22,6 +22,8 @@ public sealed class MapService(
     public const int MaxAgents = 20;
     public const int OperationPageSize = 200;
 
+    private static readonly string WrongBudget = $"A budget must be between 0 and {MaxBudget}.";
+
     /// <summary>Used until the owner changes them. The agents are those of README section 5.1.</summary>
     public static MapSettings DefaultSettings { get; } = new(
         RunBudget: 1m,
@@ -166,6 +168,11 @@ public sealed class MapService(
             return "This outcome type does not exist.";
         }
 
+        if (update.RunBudget is < 0 or > MaxBudget || update.MapBudget is < 0 or > MaxBudget)
+        {
+            return WrongBudget;
+        }
+
         return update.Settings is { } settings ? Validate(settings) : null;
     }
 
@@ -173,7 +180,7 @@ public sealed class MapService(
     {
         if (settings.RunBudget is < 0 or > MaxBudget || settings.MapBudget is < 0 or > MaxBudget)
         {
-            return $"A budget must be between 0 and {MaxBudget}.";
+            return WrongBudget;
         }
 
         if (!Enum.IsDefined(settings.DefaultAcceptancePolicy))

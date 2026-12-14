@@ -32,6 +32,6 @@ The agents could only use documents and links that people had added. In use, tha
 
 - With the switch on, search questions are an exception to the rule that data stays in the EU. A question such as "repair café insurance in the Netherlands" also shows what a map is about. The owner decides that for each map.
 - The checks on a question are a safety net, not a guarantee. A text on a page or in a document could try to make an agent put something from the map in a question. The length, the separate call and the limit on the number of searches keep that small.
-- A search costs about $7 per 1,000, plus the tokens of the pages. In a trial, one search used about 12,500 input tokens of the fast model.
+- A search costs about $7 or €13 per 1,000, plus the tokens of the pages. The price list of Azure has both, and only a bill can show which one applies. The app counts the higher one ([ADR 0010](0010-runs-and-budgets.md)). In a trial, one search used about 12,500 input tokens of the fast model.
 - An answer with searches takes 17 to 24 seconds, against 5 to 10 without.
 - An administrator can block web search for the whole Azure subscription. The agents then say that they couldn't search.

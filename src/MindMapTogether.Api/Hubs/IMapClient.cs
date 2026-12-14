@@ -16,7 +16,7 @@ public interface IMapClient
 
     Task PresenceChanged(PresenceResponse presence);
 
-    Task RunStatusChanged(RunStatusResponse run);
+    Task RunStatusChanged(RunResponse run);
 
     Task UsageUpdated(UsageResponse usage);
 

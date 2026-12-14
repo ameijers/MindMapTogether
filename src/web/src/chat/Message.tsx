@@ -17,13 +17,15 @@ import {
 import { memo, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
 import { ActorAvatar } from '../agents/ActorAvatar';
 import { useAgents, useLookOf } from '../agents/agents';
+import { money } from '../common/money';
 import { timeOf } from '../common/time';
 import { DraftButton } from '../documents/DraftButton';
 import { findNode } from '../map/state';
 import type { ChatMessage } from '../map/types';
-import { useCanEdit, useMapStore, useRoom } from '../room/RoomContext';
+import { useCanEdit, useLive, useMapStore, useRoom } from '../room/RoomContext';
+import { CheckpointResult } from '../runs/CheckpointResult';
 import { strings } from '../strings';
-import { openSuggestions } from '../suggestions/suggestions';
+import { useOpenCount } from '../suggestions/useOpenCount';
 import { Markdown } from './Markdown';
 import type { Mentionable } from './mentions';
 import { useMessageStyles } from './messageStyles';
@@ -189,10 +191,15 @@ export const Message = memo(function Message({
     <>
       <Markdown text={content} people={people} />
       <LinkedNodes nodeIds={linkedNodeIds} />
-      {isRunEnd && <AcceptAll runId={message.runId} />}
+      {message.checkpoint && message.runId !== null ? (
+        <CheckpointResult runId={message.runId} checkpoint={message.checkpoint} />
+      ) : (
+        isRunEnd && <AcceptAll runId={message.runId} />
+      )}
       {questions && questions.length > 0 && (
         <Questions questions={questions} isWaiting={isWaiting} />
       )}
+      {message.cost !== null && !message.checkpoint && <Cost amount={message.cost} />}
     </>
   );
 
@@ -351,16 +358,23 @@ function LinkedNodes({ nodeIds }: { readonly nodeIds: readonly string[] }) {
   );
 }
 
+/** Small, for who wants to know. */
+function Cost({ amount }: { readonly amount: number }) {
+  const { muted } = useMessageStyles();
+  const currency = useLive((live) => live.usage?.currency);
+  return amount > 0 && currency !== undefined ? (
+    <Caption1 block className={muted} title={strings.cost.ofMessage}>
+      {money(amount, currency)}
+    </Caption1>
+  ) : null;
+}
+
 /** The messages and the suggestions of agents that answered together belong to the same run. */
 function AcceptAll({ runId }: { readonly runId: string | null }) {
   const styles = useStyles();
   const { actions } = useRoom();
   const canEdit = useCanEdit();
-  const count = useMapStore(({ view }) =>
-    view && runId !== null
-      ? openSuggestions(view).filter((suggestion) => suggestion.runId === runId).length
-      : 0,
-  );
+  const count = useOpenCount(runId);
   return canEdit && runId !== null && count > 0 ? (
     <div className={styles.chips}>
       <Button

@@ -5,6 +5,7 @@ using MindMapTogether.Application.Live;
 using MindMapTogether.Domain.Chat;
 using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Operations;
+using MindMapTogether.Domain.Runs;
 
 namespace MindMapTogether.Api.Hubs;
 
@@ -76,7 +77,13 @@ public sealed class HubMapNotifier(IHubContext<MapHub, IMapClient> hub) : IMapNo
     }
 
     public Task MapSettingsChangedAsync(Map map) => On(map.TenantId, map.Id)
-        .MapSettingsChanged(new MapSettingsResponse(map.Id, map.Settings.WebResearchEnabled));
+        .MapSettingsChanged(MapSettingsResponse.From(map));
+
+    public Task RunChangedAsync(AgentRun run) =>
+        On(run.TenantId, run.MapId).RunStatusChanged(RunResponse.From(run));
+
+    public Task UsageChangedAsync(UsageChange change) => On(change.TenantId, change.MapId)
+        .UsageUpdated(new UsageResponse(change.MapId, change.MapCost, change.Currency));
 
     private void Finish(string tenantId, string mapId, string messageId)
     {

@@ -48,6 +48,7 @@ internal sealed class FoundryChatModelFactory : IChatModelFactory
     /// The thoughts of a reasoning model then travel along with the conversation, encrypted.
     /// </summary>
     public IChatClient Create(string deployment) =>
-        (_client ?? throw new InvalidOperationException($"{EndpointSetting} is not configured."))
-            .AsIChatClientWithStoredOutputDisabled(deployment);
+        new CacheWriteReportingClient(
+            (_client ?? throw new InvalidOperationException($"{EndpointSetting} is not configured."))
+                .AsIChatClientWithStoredOutputDisabled(deployment));
 }

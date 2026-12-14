@@ -40,7 +40,8 @@ internal sealed partial class RecapWriter(
         var history = await messages.GetLatestAsync(
             map.TenantId, map.Id, before: null, _options.MaxHistoryMessages + _options.RecapAfterMessages,
             cancellationToken);
-        if (FindReason(map, history, triggers) is not { } userId)
+        if (FindReason(map, history, triggers) is not { } userId
+            || await services.Costs.FindUsedUpAsync(map, userId, cancellationToken) is not null)
         {
             return;
         }
@@ -48,11 +49,16 @@ internal sealed partial class RecapWriter(
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(_options.MaxRoundTime);
         var run = await runs.StartAsync(map, userId, RunMode.Interactive, cancellationToken);
+        using var round = new Round(run.Id, run.StartedBy, map);
         var status = RunStatus.Failed;
         try
         {
-            await WriteAsync(run, map, facilitator, history, limit.Token);
+            await WriteAsync(round, facilitator, history, limit.Token);
             status = RunStatus.Completed;
+        }
+        catch (BudgetUsedUpException)
+        {
+            status = RunStatus.BudgetReached;
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
@@ -60,7 +66,7 @@ internal sealed partial class RecapWriter(
         }
         finally
         {
-            await runs.FinishAsync(run, status);
+            await runs.FinishAsync(run, status, round.Cost);
         }
     }
 
@@ -89,18 +95,17 @@ internal sealed partial class RecapWriter(
     }
 
     private async Task WriteAsync(
-        AgentRun run, Map map, AgentDefinition facilitator, IReadOnlyList<ChatMessage> history,
+        Round round, AgentDefinition facilitator, IReadOnlyList<ChatMessage> history,
         CancellationToken cancellationToken)
     {
-        using var round = new Round(run.Id, run.StartedBy, map);
-        if (await services.Maps.GetStateAsync(map.TenantId, map.Id, cancellationToken) is not { } state)
+        if (await services.Maps.GetStateAsync(round.TenantId, round.MapId, cancellationToken) is not { } state)
         {
             return;
         }
 
         using var activity = AgentTelemetry.StartAgent(facilitator, round, state.Phase);
         using var client = models.Connect(round, state.Phase, _options.LightDeployment, facilitator.Id);
-        var documents = await services.Library.ListAsync(map.TenantId, map.Id, cancellationToken);
+        var documents = await services.Library.ListAsync(round.TenantId, round.MapId, cancellationToken);
         var outline = round.Untrusted.Wrap(MapOutline.OfMap(state, round.Aliases, _options.MaxMapTokens / 2));
         var response = await client.GetResponseAsync(
             [
@@ -119,9 +124,10 @@ internal sealed partial class RecapWriter(
 
         var now = services.TimeProvider.GetUtcNow();
         var posted = await services.Chat.PostAsAgentAsync(
-            map.TenantId, map.Id, facilitator.Actor,
+            round.TenantId, round.MapId, facilitator.Actor,
             new NewAgentMessage(
-                Guid.CreateVersion7(now).ToString(), MessageKind.Summary, response.Text, run.Id, now),
+                Guid.CreateVersion7(now).ToString(), MessageKind.Summary, response.Text, round.RunId, now,
+                Cost: round.Cost),
             cancellationToken);
         if (posted.Value is { } message)
         {

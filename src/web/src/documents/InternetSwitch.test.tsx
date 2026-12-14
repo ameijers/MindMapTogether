@@ -4,21 +4,21 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/httpApi';
 import { strings } from '../strings';
 import { documentList } from '../test/mapFixture';
-import { renderInRoom } from '../test/testRoom';
+import { renderInRoom, settings } from '../test/testRoom';
 import { DocumentsPanel } from './DocumentsPanel';
 import { Source } from './Source';
 
 describe('Use the internet', () => {
   it('is off until the owner switches it on, and says what that means', async () => {
-    const setWebResearch = vi.fn(() => Promise.resolve());
-    await renderInRoom(<DocumentsPanel />, { api: { setWebResearch } });
+    const updateSettings = vi.fn(() => Promise.resolve());
+    await renderInRoom(<DocumentsPanel />, { api: { updateSettings } });
     const control = await screen.findByRole('switch', { name: strings.internet.label });
     expect(control).not.toBeChecked();
     expect(control).toHaveAccessibleDescription(strings.internet.hint);
 
     await userEvent.click(control);
 
-    expect(setWebResearch).toHaveBeenCalledWith('map', true);
+    expect(updateSettings).toHaveBeenCalledWith('map', { webResearchEnabled: true });
     expect(control).toBeChecked();
   });
 
@@ -28,7 +28,7 @@ describe('Use the internet', () => {
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
 
     act(() => {
-      events().onSettings({ mapId: 'map', webResearchEnabled: true });
+      events().onSettings({ ...settings, webResearchEnabled: true });
     });
 
     expect(screen.getByText(strings.internet.isOn)).toBeInTheDocument();
@@ -38,7 +38,7 @@ describe('Use the internet', () => {
   it('stays as it was when the server refuses', async () => {
     await renderInRoom(<DocumentsPanel />, {
       api: {
-        setWebResearch: () => Promise.reject(new ApiError(403, 'Only the owner can do this.')),
+        updateSettings: () => Promise.reject(new ApiError(403, 'Only the owner can do this.')),
       },
     });
     const control = await screen.findByRole('switch');

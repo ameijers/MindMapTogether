@@ -17,11 +17,14 @@ public static partial class PassageSplitter
 
     private const int MaxSectionLength = 200;
 
+    private const string AndMore = " and the sections after it";
+
     public static IReadOnlyList<DocumentPassage> Split(IReadOnlyList<DocumentPage> pages)
     {
         var passages = new List<DocumentPassage>();
         var text = new StringBuilder();
         var hasBody = false;
+        var hasMoreSections = false;
         string? heading = null;
         string? section = null;
 
@@ -40,6 +43,10 @@ public static partial class PassageSplitter
                 {
                     section = heading;
                 }
+                else
+                {
+                    hasMoreSections |= newHeading is not null;
+                }
 
                 hasBody |= newHeading is null;
                 text.Append(text.Length == 0 ? string.Empty : "\n\n").Append(block);
@@ -54,11 +61,15 @@ public static partial class PassageSplitter
         {
             if (text.Length > 0)
             {
-                passages.Add(new DocumentPassage($"p{passages.Count + 1}", text.ToString(), page, section));
+                // Who looks it up should not stop at the end of the first section.
+                passages.Add(new DocumentPassage(
+                    $"p{passages.Count + 1}", text.ToString(), page,
+                    section is not null && hasMoreSections ? $"{section}{AndMore}" : section));
             }
 
             text.Clear();
             hasBody = false;
+            hasMoreSections = false;
             section = heading;
         }
     }

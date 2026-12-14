@@ -11,10 +11,10 @@ import {
   ArrowRedoRegular,
   ArrowUndoRegular,
   OrganizationRegular,
-  SparkleRegular,
   TargetRegular,
 } from '@fluentui/react-icons';
 import { useCanEdit, useMapState, useMapStore, useRoom, useUi } from '../room/RoomContext';
+import { RunButton } from '../runs/RunButton';
 import { strings } from '../strings';
 
 const useStyles = makeStyles({
@@ -33,6 +33,13 @@ const useStyles = makeStyles({
   },
   button: {
     '@container (max-width: 900px)': { minWidth: 'auto' },
+  },
+  // The most important one keeps its text for longer.
+  main: {
+    '@container (max-width: 560px)': { minWidth: 'auto' },
+  },
+  mainText: {
+    '@container (max-width: 560px)': { display: 'none' },
   },
   // Only the icons when there is little room.
   text: {
@@ -82,6 +89,7 @@ export function BottomBar() {
           <Tooltip content={strings.canvas.autoLayoutHint} relationship="description">
             <ToolbarButton
               className={styles.button}
+              aria-label={strings.canvas.autoLayout}
               icon={<OrganizationRegular />}
               onClick={actions.resetLayout}
             >
@@ -96,6 +104,7 @@ export function BottomBar() {
       >
         <ToolbarButton
           className={styles.button}
+          aria-label={focusLabel}
           aria-pressed={isFocused}
           icon={<TargetRegular />}
           disabledFocusable={!canFocus}
@@ -108,11 +117,7 @@ export function BottomBar() {
       {canEdit && (
         <>
           <ToolbarDivider />
-          <Tooltip content={strings.common.comingLater} relationship="description">
-            <ToolbarButton className={styles.button} icon={<SparkleRegular />} disabledFocusable>
-              <span className={styles.text}>{strings.canvas.autopilot}</span>
-            </ToolbarButton>
-          </Tooltip>
+          <RunButton className={styles.main} textClassName={styles.mainText} />
         </>
       )}
     </Toolbar>

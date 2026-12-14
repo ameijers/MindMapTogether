@@ -1,12 +1,15 @@
 import type {
   Actor,
   ChatMessage,
+  Checkpoint,
+  CostItem,
   MapInfo,
   MapLink,
   MapNode,
   MessageKind,
   ProposedChange,
   Snapshot,
+  TeamRun,
 } from '../map/types';
 import { team } from './demoAgents';
 
@@ -34,7 +37,12 @@ export const sampleMap: MapInfo = {
     { userId: me.id, displayName: me.displayName, role: 'Owner' },
     { userId: sam.id, displayName: sam.displayName, role: 'Editor' },
   ],
-  settings: { enabledAgents: team.map((agent) => agent.id), webResearchEnabled: false },
+  settings: {
+    enabledAgents: team.map((agent) => agent.id),
+    webResearchEnabled: false,
+    runBudget: 1,
+    mapBudget: 10,
+  },
   createdAt: minutesAgo(3_000),
   updatedAt: minutesAgo(4),
 };
@@ -264,6 +272,7 @@ function message(
   content: string,
   linkedNodeIds: readonly string[] = [],
   runId: string | null = null,
+  checkpoint: Checkpoint | null = null,
 ): ChatMessage {
   number += 1;
   return {
@@ -279,6 +288,8 @@ function message(
     createdAt: minutesAgo(minutes),
     questions: null,
     documentId: null,
+    cost: author.kind === 'Agent' ? 0.004 : null,
+    checkpoint,
   };
 }
 
@@ -328,9 +339,79 @@ export const sampleMessages: ChatMessage[] = [
     agent('facilitator'),
     5,
     'Checkpoint',
-    'The team worked for two rounds. The Structurer has three suggestions to tidy up the money branch. Have a look before we go on to *Converge*.',
+    'The team tidied up the money branch. Decide first whether the subscription belongs there, because the budget depends on it.',
     ['money'],
     'run-3',
+    {
+      status: 'Completed',
+      reason: 'Enough',
+      rounds: 2,
+      counts: { nodes: 0, changes: 3, risks: 0, accepted: 0 },
+      cost: 0.034,
+      currency: 'EUR',
+    },
   ),
   message(me, 4, 'Message', '@Sam de Wit shall we look at the winter numbers first?', ['winter']),
+];
+
+export const sampleCosts: readonly CostItem[] = [
+  { agent: 'researcher', service: 'reasoning-model', cost: 0.21 },
+  { agent: 'critic', service: 'reasoning-model', cost: 0.14 },
+  { agent: 'documents', service: 'content-understanding', cost: 0.055 },
+  { agent: 'facilitator', service: 'fast-model', cost: 0.018 },
+  { agent: 'explorer', service: 'fast-model', cost: 0.012 },
+  { agent: 'structurer', service: 'fast-model', cost: 0.006 },
+  { agent: 'documents', service: 'embedding-model', cost: 0.0004 },
+];
+
+export const sampleRuns: readonly TeamRun[] = [
+  {
+    mapId,
+    id: 'run-3',
+    status: 'Completed',
+    endReason: 'Enough',
+    roundsCompleted: 2,
+    roundsRequested: 3,
+    budget: 1,
+    costSoFar: 0.034,
+    policy: 'ReviewAtCheckpoint',
+    focusNodeId: 'money',
+    goal: 'Is the money branch complete?',
+    startedBy: sam.id,
+    startedAt: minutesAgo(7),
+    endedAt: minutesAgo(5),
+    counts: { nodes: 0, changes: 3, risks: 0, accepted: 0 },
+    rounds: [
+      {
+        number: 1,
+        plan: 'Costs and income are mixed, so they have to be put in order first.',
+        turns: [
+          {
+            agent: 'structurer',
+            text: 'I suggest to call this branch **Costs and income**, and to move the subscription here.',
+            suggestions: 2,
+            cost: 0.003,
+          },
+        ],
+      },
+      {
+        number: 2,
+        plan: 'With the new order it is worth a check on gaps.',
+        turns: [
+          {
+            agent: 'critic',
+            text: 'The starting costs are the only amount without a source. Everything else was already said.',
+            suggestions: 0,
+            cost: 0.028,
+          },
+          {
+            agent: 'structurer',
+            text: 'I linked the trial week to the starting costs.',
+            suggestions: 1,
+            cost: 0.002,
+          },
+        ],
+      },
+    ],
+  },
 ];

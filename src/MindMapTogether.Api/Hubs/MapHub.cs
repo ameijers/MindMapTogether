@@ -5,6 +5,7 @@ using MindMapTogether.Api.Contracts;
 using MindMapTogether.Api.Security;
 using MindMapTogether.Application;
 using MindMapTogether.Application.Chat;
+using MindMapTogether.Application.Cost;
 using MindMapTogether.Application.Maps;
 using MindMapTogether.Application.Operations;
 using MindMapTogether.Domain.Maps;
@@ -23,6 +24,8 @@ public sealed class MapHub(
     PresenceTracker presence,
     HubMapNotifier notifier,
     AgentDispatcher agents,
+    AutopilotService autopilot,
+    ICostService costs,
     OutcomeKeeper outcomes) : Hub<IMapClient>
 {
     public const string Path = "/hubs/map";
@@ -48,11 +51,14 @@ public sealed class MapHub(
         await Clients.OthersInGroup(GroupOf(user.TenantId, map.Id)).PresenceChanged(me);
 
         var state = Require(await maps.GetStateAsync(user, map.Id, Context.ConnectionAborted));
+        var run = await autopilot.FindCurrentAsync(user.TenantId, map.Id, Context.ConnectionAborted);
+        var cost = await costs.GetMapCostAsync(user.TenantId, map.Id, Context.ConnectionAborted);
         agents.Enqueue(new AgentTrigger(user.TenantId, map.Id, user.UserId, AgentTriggerKind.PersonJoined));
         return new JoinedMapResponse(
             map.Id, state.Version, map.RoleOf(user.UserId) ?? MapRole.Viewer, me.PresenceId, present,
             notifier.WritingOn(user.TenantId, map.Id), notifier.TeamOn(user.TenantId, map.Id),
-            map.Settings.WebResearchEnabled);
+            MapSettingsResponse.From(map), new UsageResponse(map.Id, cost, costs.Currency),
+            run is null ? null : RunResponse.From(run));
     }
 
     public async Task LeaveMap(string mapId)
@@ -141,11 +147,20 @@ public sealed class MapHub(
         await UpdatePresenceAsync(current => current with { Cursor = cursor, SelectedNodeIds = selection });
     }
 
-    /// <summary>Added in build step 8, together with autopilot.</summary>
-    public Task StartRun(string mapId) => throw NoRunsYet();
+    /// <summary>Lets the team work. Everybody on the map follows it through RunStatusChanged events.</summary>
+    public async Task<RunResponse> StartRun(string mapId, NewRun run)
+    {
+        EnsureJoined(mapId);
+        return RunResponse.From(Require(await autopilot.StartAsync(
+            CurrentUser, mapId, run, CancellationToken.None)));
+    }
 
-    /// <summary>Added in build step 8, together with autopilot.</summary>
-    public Task StopRun(string mapId) => throw NoRunsYet();
+    /// <summary>The run has ended when the RunStatusChanged event says so.</summary>
+    public async Task StopRun(string mapId)
+    {
+        EnsureJoined(mapId);
+        Require(await autopilot.StopAsync(CurrentUser, mapId, CancellationToken.None));
+    }
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
@@ -214,6 +229,4 @@ public sealed class MapHub(
 
     private static T Require<T>(ServiceResult<T> result)
         where T : class => result.Value ?? throw new HubException(result.Error);
-
-    private static HubException NoRunsYet() => new("Agent runs are not available yet.");
 }

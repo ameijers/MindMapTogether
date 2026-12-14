@@ -1,5 +1,6 @@
 using MindMapTogether.Agents.Configuration;
 using MindMapTogether.Agents.Context;
+using MindMapTogether.Application.Cost;
 using MindMapTogether.Application.Documents;
 using MindMapTogether.Application.Knowledge;
 using MindMapTogether.Domain.Chat;
@@ -9,17 +10,57 @@ namespace MindMapTogether.Agents.Orchestration;
 
 /// <summary>
 /// What belongs to one round: the agents' reaction to a new map, to what people just said or to a
-/// change of the map. Tools get the tenant and the map from here, so a model has no way to reach
-/// anything else.
+/// change of the map, or one step of a run. Tools get the tenant and the map from here, so a model has
+/// no way to reach anything else.
 /// </summary>
-internal sealed class Round(string runId, string userId, Map map) : IDisposable
+/// <param name="work">For a round of "Let the team work"; null when agents react to people.</param>
+internal sealed class Round(string runId, string userId, Map map, TeamWork? work = null) : IDisposable
 {
+    private readonly Lock _lock = new();
+    private readonly Dictionary<string, decimal> _costs = new(StringComparer.Ordinal);
+
     public string RunId { get; } = runId;
 
     /// <summary>The person whose message or change the agents react to.</summary>
     public string UserId { get; } = userId;
 
     public Map Map { get; } = map;
+
+    public TeamWork? Work { get; } = work;
+
+    /// <summary>Set when an agent wanted to go on, but a budget did not allow it.</summary>
+    public BudgetKind? UsedUp { get; set; }
+
+    /// <summary>What this round has cost until now.</summary>
+    public decimal Cost
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _costs.Values.Sum();
+            }
+        }
+    }
+
+    public bool IsRunBudgetUsedUp => Work is { } team && team.SpentBefore + Cost >= team.Budget;
+
+    public decimal CostOf(string agentId)
+    {
+        lock (_lock)
+        {
+            return _costs.GetValueOrDefault(agentId);
+        }
+    }
+
+    /// <summary>Agents can work at the same time.</summary>
+    public void AddCost(string agentId, decimal cost)
+    {
+        lock (_lock)
+        {
+            _costs[agentId] = _costs.GetValueOrDefault(agentId) + cost;
+        }
+    }
 
     public string TenantId => Map.TenantId;
 
@@ -58,7 +99,13 @@ internal sealed class Round(string runId, string userId, Map map) : IDisposable
 }
 
 /// <summary>Why an agent gets the floor.</summary>
-internal enum TurnReason { Message, NewMap, PhaseChanged, DocumentDraft, InternetSwitchedOn, SuggestionsReviewed }
+internal enum TurnReason
+{
+    Message, NewMap, PhaseChanged, DocumentDraft, InternetSwitchedOn, SuggestionsReviewed,
+
+    /// <summary>The team works by itself.</summary>
+    TeamWork,
+}
 
 /// <summary>One agent that gets the floor in a round.</summary>
 /// <param name="Task">

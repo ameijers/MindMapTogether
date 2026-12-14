@@ -122,6 +122,8 @@ internal sealed class InMemoryMapStore
                 Settings = map.Settings with
                 {
                     WebResearchEnabled = update.WebResearchEnabled ?? map.Settings.WebResearchEnabled,
+                    RunBudget = update.RunBudget ?? map.Settings.RunBudget,
+                    MapBudget = update.MapBudget ?? map.Settings.MapBudget,
                 },
             };
             stored.Map = Serialize(map);
@@ -238,6 +240,14 @@ internal sealed class InMemoryMapStore
         }
     }
 
+    public async Task<IReadOnlyList<AgentRun>> ListLatestAsync(
+        string tenantId, string mapId, RunMode mode, int maxCount, CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        return [.. Runs.Reverse()
+            .Where(run => run.TenantId == tenantId && run.MapId == mapId && run.Mode == mode).Take(maxCount)];
+    }
+
     public async Task SaveAsync(string tenantId, AgentRun run, CancellationToken cancellationToken)
     {
         await Task.Yield();
@@ -254,6 +264,34 @@ internal sealed class InMemoryMapStore
             _usage.Add(record);
         }
     }
+
+    public async Task<IReadOnlyList<UsageSum>> SumForMapAsync(
+        string tenantId, string mapId, CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        return Sum(record => record.TenantId == tenantId && record.MapId == mapId);
+    }
+
+    public async Task<IReadOnlyList<UsageSum>> SumForUserAsync(
+        string tenantId, string userId, DateTimeOffset from, DateTimeOffset until, CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        return Sum(record => record.TenantId == tenantId && record.UserId == userId
+            && record.Timestamp >= from && record.Timestamp < until);
+    }
+
+    private IReadOnlyList<UsageSum> Sum(Func<UsageRecord, bool> isWanted) =>
+        [.. Usage.Where(isWanted).GroupBy(record => (record.Agent, record.Deployment)).Select(group =>
+        {
+            var unpriced = group.Where(record => record.EstimatedCost is null).Select(UsageAmounts.Of).ToList();
+            return new UsageSum(
+                group.Key.Agent, group.Key.Deployment, group.Sum(record => record.EstimatedCost ?? 0),
+                new UsageAmounts(
+                    unpriced.Sum(item => item.InputTokens), unpriced.Sum(item => item.CachedInputTokens),
+                    unpriced.Sum(item => item.CacheWriteTokens), unpriced.Sum(item => item.OutputTokens),
+                    unpriced.Sum(item => item.Pages), unpriced.Sum(item => item.Searches),
+                    unpriced.Sum(item => item.DocumentSearches)));
+        })];
 
     private T? Read<T>(string tenantId, string mapId, Func<StoredMap, T> read)
         where T : class

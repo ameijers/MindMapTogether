@@ -2,7 +2,6 @@ using MindMapTogether.Application.Live;
 using MindMapTogether.Domain.Documents;
 using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Operations;
-using MindMapTogether.Domain.Runs;
 
 namespace MindMapTogether.Api.Contracts;
 
@@ -13,10 +12,12 @@ namespace MindMapTogether.Api.Contracts;
 /// <param name="PresenceId">Identifies this connection in <see cref="PresenceResponse"/>.</param>
 /// <param name="Writing">What an agent was already writing, as one piece.</param>
 /// <param name="Team">What the agents are doing.</param>
-/// <param name="WebResearchEnabled">Whether the agents may search the internet for this map.</param>
+/// <param name="Usage">What the map has cost until now.</param>
+/// <param name="Run">What the team is doing by itself; null when it is not.</param>
 public sealed record JoinedMapResponse(
     string MapId, long Version, MapRole MyRole, string PresenceId, IReadOnlyList<PresenceResponse> Present,
-    ChatMessageDeltaResponse? Writing, TeamStatusResponse Team, bool WebResearchEnabled);
+    ChatMessageDeltaResponse? Writing, TeamStatusResponse Team, MapSettingsResponse Settings, UsageResponse Usage,
+    RunResponse? Run);
 
 /// <param name="Speaker">Who has the floor, when the activity is Working.</param>
 /// <param name="HasNothingToAdd">The agents have just decided that nobody had to answer.</param>
@@ -26,7 +27,13 @@ public sealed record TeamStatusResponse(
     public static TeamStatusResponse Idle(string mapId) => new(mapId, TeamActivity.Idle, null, [], false);
 }
 
-public sealed record MapSettingsResponse(string MapId, bool WebResearchEnabled);
+/// <param name="WebResearchEnabled">Whether the agents may search the internet for this map.</param>
+/// <param name="RunBudget">The most that one run of the team can get.</param>
+public sealed record MapSettingsResponse(string MapId, bool WebResearchEnabled, decimal RunBudget, decimal MapBudget)
+{
+    public static MapSettingsResponse From(Map map) => new(
+        map.Id, map.Settings.WebResearchEnabled, map.Settings.RunBudget, map.Settings.MapBudget);
+}
 
 /// <param name="PresenceId">One per connection: somebody with two browser tabs is there twice.</param>
 /// <param name="IsOnline">False when this connection has left the map.</param>
@@ -55,9 +62,5 @@ public sealed record ChatMessageDeltaResponse(
 /// <param name="Status">Null when the document was deleted.</param>
 public sealed record DocumentStatusResponse(string MapId, string DocumentId, DocumentStatus? Status, string? Error);
 
-// The messages below are sent from build step 8 on.
-
-public sealed record RunStatusResponse(
-    string MapId, string RunId, RunStatus Status, int RoundsCompleted, int RoundsRequested, decimal CostSoFar);
-
-public sealed record UsageResponse(string MapId, string? RunId, decimal RunCost, decimal MapCost, string Currency);
+/// <param name="MapCost">The calculated cost of the map until now.</param>
+public sealed record UsageResponse(string MapId, decimal MapCost, string Currency);

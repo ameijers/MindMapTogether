@@ -10,14 +10,15 @@ using MindMapTogether.Application.Chat;
 using MindMapTogether.Application.Live;
 using MindMapTogether.Domain.Chat;
 using MindMapTogether.Domain.Maps;
+using MindMapTogether.Domain.Runs;
 using ChatMessage = Microsoft.Extensions.AI.ChatMessage;
 
 namespace MindMapTogether.Agents.Orchestration;
 
 /// <summary>
 /// An agent in the group chat of one round. Gives the agent the latest map before its turn, shows
-/// what it writes, and posts the result in the chat of the map. The other agents only get to see its
-/// message, not its tool calls.
+/// what it writes, and posts the result in the chat of the map, or in the report of a run. The other
+/// agents only get to see its message, not its tool calls.
 /// </summary>
 internal sealed partial class TurnAgent(
     IReadOnlyList<TurnPart> parts, ToolServices services, Round round, SpeakerTurn turn,
@@ -97,15 +98,22 @@ internal sealed partial class TurnAgent(
         }
         catch (Exception exception)
         {
-            round.HasFailed = true;
             await writer.CancelAsync();
             if (cancellationToken.IsCancellationRequested)
             {
+                round.HasFailed = true;
                 throw;
             }
 
+            if (round.UsedUp is not null)
+            {
+                // Whoever started the round tells people about the budget.
+                round.HasFailed = true;
+                return null;
+            }
+
             LogFailed(exception, turn.Agent.Id, round.MapId);
-            await PostFailureAsync();
+            await ReportFailureAsync();
             return null;
         }
     }
@@ -130,7 +138,11 @@ internal sealed partial class TurnAgent(
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
-                LogFailed(exception, turn.Agent.Id, round.MapId);
+                if (round.UsedUp is null)
+                {
+                    LogFailed(exception, turn.Agent.Id, round.MapId);
+                }
+
                 return (part, Text: string.Empty, Error: exception);
             }
         }));
@@ -156,7 +168,7 @@ internal sealed partial class TurnAgent(
     /// <summary>People do not see what was refused, so they should know that something is missing.</summary>
     private async Task ReportOutdatedAsync(TurnResult result)
     {
-        if (result.OutdatedCount > 0)
+        if (result.OutdatedCount > 0 && round.Work is null)
         {
             var what = result.OutdatedCount == 1 ? "1 suggestion" : $"{result.OutdatedCount} suggestions";
             var was = result.OutdatedCount == 1 ? "was" : "were";
@@ -192,17 +204,25 @@ internal sealed partial class TurnAgent(
         {
             // Most likely it has used up its tokens for thinking.
             LogNoAnswer(turn.Agent.Id, round.MapId);
-            round.HasFailed = true;
             await writer.CancelAsync();
-            await PostFailureAsync();
+            await ReportFailureAsync();
             return null;
+        }
+
+        if (round.Work is { } work)
+        {
+            text = text.Length > ChatService.MaxContentLength ? text[..ChatService.MaxContentLength] : text;
+            round.Spoken.Add(turn.Agent);
+            await work.ReportAsync(new RunTurn(
+                turn.Agent.Id, text, result.ProposalCount, round.CostOf(turn.Agent.Id)));
+            return text;
         }
 
         var posted = await services.Chat.PostAsAgentAsync(
             round.TenantId, round.MapId, turn.Agent.Actor,
             new NewAgentMessage(
                 writer.MessageId, MessageKind.Message, text, round.RunId, writer.StartedAt, result.ProposedNodeIds,
-                result.Questions.Count > 0 ? result.Questions : null),
+                result.Questions.Count > 0 ? result.Questions : null, round.CostOf(turn.Agent.Id)),
             cancellationToken);
         if (posted.Value is not { } message)
         {
@@ -217,10 +237,24 @@ internal sealed partial class TurnAgent(
         return message.Message.Content;
     }
 
-    private async Task PostFailureAsync() =>
+    /// <summary>In the chat, the others then stay silent too. During a run they go on.</summary>
+    private async Task ReportFailureAsync()
+    {
+        if (round.Work is { } work)
+        {
+            await work.ReportAsync(
+                new RunTurn(
+                    turn.Agent.Id, $"The {turn.Agent.Name} could not finish its part.", parts.Sum(part => part.Result.ProposalCount),
+                    round.CostOf(turn.Agent.Id)),
+                hasFailed: true);
+            return;
+        }
+
+        round.HasFailed = true;
         await services.Notifier.MessagePostedAsync(await services.Chat.PostNoticeAsync(
             round.TenantId, round.MapId, $"The {turn.Agent.Name} could not answer. Please try again in a moment.",
             round.RunId, CancellationToken.None));
+    }
 
     /// <summary>The last message before the agent answers: the map as it is now and what to do.</summary>
     /// <param name="branch">The part of the map to work on, when others do the rest at the same time.</param>
@@ -275,6 +309,21 @@ internal sealed partial class TurnAgent(
         else if (turn.Task is { Length: > 0 } task)
         {
             text.Append("What is needed from you now:\n").Append(round.Untrusted.Wrap(task)).Append('\n');
+        }
+
+        if (round.Work is { } work)
+        {
+            text.Append("The team works by itself for a few rounds, and people look at the result afterwards. ")
+                .Append("Nobody is reading along, so don't ask anybody anything: what people have to answer goes on the map as a node of the type Question. ")
+                .Append("What you write now goes in the report of this run and not in the chat: one or two sentences about what you suggested and why. ")
+                .Append("You may build on suggestions that are not accepted yet.\n");
+            if (work.FocusNodeId is { } focusId && state.FindActiveNode(focusId) is { } focus)
+            {
+                text.Append("Work only on this node and what is below it:\n")
+                    .Append(round.Untrusted.Wrap(MapOutline.OfBranch(
+                        state, focus, round.Aliases, services.Options.MaxMapTokens / 2, int.MaxValue)))
+                    .Append('\n');
+            }
         }
 
         if (round.Spoken.Count > 0)

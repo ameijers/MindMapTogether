@@ -280,8 +280,15 @@ public sealed class RoundTests : IDisposable
                 .ShouldBe((AgentFixture.Tenant, AgentFixture.MapId, run.Id, "bob", "fast-model"));
             (usage.InputTokens, usage.CachedInputTokens, usage.OutputTokens, usage.ReasoningTokens)
                 .ShouldBe((100, 40, 20, 5));
-            usage.EstimatedCost.ShouldBeNull();
+
+            // 60 tokens at 0.1094, 40 at 0.0109 and 20 at 0.5469 per million.
+            (usage.EstimatedCost, usage.Currency).ShouldBe((0.00001794m, "EUR"));
         }
+
+        // The Facilitator has chosen, and that is not part of what the Explorer needed.
+        run.CostSoFar.ShouldBe(3 * 0.00001794m);
+        _fixture.Notifier.Messages.ShouldHaveSingleItem().Cost.ShouldBe(2 * 0.00001794m);
+        _fixture.Notifier.Usage.ShouldHaveSingleItem().MapCost.ShouldBe(run.CostSoFar);
     }
 
     [Fact]

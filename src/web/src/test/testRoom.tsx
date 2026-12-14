@@ -9,8 +9,11 @@ import type {
   ChatMessage,
   MapInfo,
   MapRole,
+  MapSettingsChange,
+  NewRun,
   OperationPayload,
   Snapshot,
+  TeamRun,
   TeamStatus,
 } from '../map/types';
 import { RoomContext } from '../room/RoomContext';
@@ -30,10 +33,44 @@ export const mapInfo: MapInfo = {
     { userId: alice.id, displayName: alice.displayName, role: 'Owner' },
     { userId: bob.id, displayName: bob.displayName, role: 'Editor' },
   ],
-  settings: { enabledAgents: team.map((agent) => agent.id), webResearchEnabled: false },
+  settings: {
+    enabledAgents: team.map((agent) => agent.id),
+    webResearchEnabled: false,
+    runBudget: 1,
+    mapBudget: 10,
+  },
   createdAt: '2026-01-01T10:00:00Z',
   updatedAt: '2026-01-01T10:00:00Z',
 };
+
+export const settings: MapSettingsChange = {
+  mapId: 'map',
+  webResearchEnabled: false,
+  runBudget: 1,
+  mapBudget: 10,
+};
+
+export function teamRun(change: Partial<TeamRun> = {}): TeamRun {
+  return {
+    mapId: 'map',
+    id: 'run',
+    status: 'Running',
+    endReason: null,
+    roundsCompleted: 0,
+    roundsRequested: 3,
+    budget: 1,
+    costSoFar: 0,
+    policy: 'ReviewAtCheckpoint',
+    focusNodeId: null,
+    goal: null,
+    startedBy: alice.id,
+    startedAt: '2026-01-01T10:00:00Z',
+    endedAt: null,
+    counts: { nodes: 0, changes: 0, risks: 0, accepted: 0 },
+    rounds: [],
+    ...change,
+  };
+}
 
 export const idleTeam: TeamStatus = {
   activity: 'Idle',
@@ -56,6 +93,8 @@ export function message(id: string, change: Partial<ChatMessage> = {}): ChatMess
     createdAt: '2026-01-01T10:00:00Z',
     questions: null,
     documentId: null,
+    cost: null,
+    checkpoint: null,
     ...change,
   };
 }
@@ -67,6 +106,10 @@ export function fakeBackend(api: Partial<MapApi> = {}) {
     Promise.resolve(message('sent', { ...sent, author: alice })),
   );
   const sendTyping = vi.fn();
+  const startRun = vi.fn((run: NewRun) =>
+    Promise.resolve(teamRun({ roundsRequested: run.rounds })),
+  );
+  const stopRun = vi.fn(() => Promise.resolve());
   let events: MapEvents | undefined;
 
   const backend: Backend = {
@@ -79,7 +122,11 @@ export function fakeBackend(api: Partial<MapApi> = {}) {
       getMap: () => Promise.resolve(mapInfo),
       createMap: () => Promise.resolve(mapInfo),
       deleteMap: () => Promise.resolve(),
-      setWebResearch: () => Promise.resolve(),
+      updateSettings: () => Promise.resolve(),
+      getMapUsage: () => Promise.resolve({ total: 0, budget: 10, currency: 'EUR', items: [] }),
+      getMyUsage: () => Promise.resolve({ total: 0, budget: 10, currency: 'EUR', items: [] }),
+      listRuns: () => Promise.resolve([]),
+      estimateRun: () => Promise.resolve({ low: 0.02, high: 0.09, currency: 'EUR' }),
       getSnapshot: () => Promise.resolve(snapshot()),
       getOperations: () => Promise.resolve({ operations: [], hasMore: false }),
       getMessages: () => Promise.resolve([]),
@@ -104,6 +151,8 @@ export function fakeBackend(api: Partial<MapApi> = {}) {
         },
         sendMessage,
         sendTyping,
+        startRun,
+        stopRun,
       };
     },
   };
@@ -112,6 +161,8 @@ export function fakeBackend(api: Partial<MapApi> = {}) {
     submit,
     sendMessage,
     sendTyping,
+    startRun,
+    stopRun,
     /** What the live connection reports. */
     events: () => {
       if (!events) {
@@ -146,7 +197,9 @@ export async function openTestRoom({ map, messages = [], role = 'Owner', api }: 
     present: [],
     writing: null,
     team: idleTeam,
-    webResearchEnabled: false,
+    settings,
+    usage: { mapId: 'map', mapCost: 0.42, currency: 'EUR' },
+    run: null,
   });
   await vi.waitUntil(() => room.map.getState().view !== null && !room.chat.getState().isLoading);
   return { room, ...server };

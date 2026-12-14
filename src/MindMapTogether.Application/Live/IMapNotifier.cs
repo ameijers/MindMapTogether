@@ -2,6 +2,7 @@ using MindMapTogether.Domain.Chat;
 using MindMapTogether.Domain.Documents;
 using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Operations;
+using MindMapTogether.Domain.Runs;
 
 namespace MindMapTogether.Application.Live;
 
@@ -20,7 +21,16 @@ public interface IMapNotifier
 
     /// <summary>The owner has changed the settings of the map.</summary>
     Task MapSettingsChangedAsync(Map map);
+
+    /// <summary>A run of "Let the team work" has started, gone a step further or ended.</summary>
+    Task RunChangedAsync(AgentRun run);
+
+    Task UsageChangedAsync(UsageChange change);
 }
+
+/// <summary>Something was used that costs money.</summary>
+/// <param name="MapCost">The total of the map until now.</param>
+public sealed record UsageChange(string TenantId, string MapId, decimal MapCost, string Currency);
 
 /// <summary>A document was added, is being read, is ready or was deleted.</summary>
 /// <param name="Status">Null when the document is no longer there.</param>

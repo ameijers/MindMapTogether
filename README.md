@@ -120,13 +120,14 @@ Language: **English** (UI and agents). Internationalisation is a later option; k
 - Agent messages appear while they are written, with "Explorer is thinking…" before that.
 - A raised hand has a button that lets the agent speak. Questions of an agent have answers to click and are sent together.
 - Agent messages that changed the map include links to the affected nodes and an "Accept all" action. When two agents answered, it is below the last one.
-- A **status line** above the message box says whose turn it is: "Choosing who answers…", "Explorer is working, then Critic", or "Your turn: 2 questions, 4 suggestions". Clicking a number goes to what is meant. When the agents read a message and have nothing to add, it says that too.
+- A **status line** above the message box says whose turn it is: "Choosing who answers…", "Explorer is working, then Critic", or "Your turn: 2 questions, 4 suggestions". Clicking a number goes to what is meant. When the agents read a message and have nothing to add, it says that too. During a run it shows the round, the cost and a **Stop** button (§7).
+- Below a message of an agent is what it cost, small and grey.
 
 ### 3.4 Key user flows
 
 1. **Start a map:** "New map" → central topic + goal ("What do you want to end up with?") + outcome type (plan, product concept, business case, decision, free) → the Facilitator greets, asks 1–3 clarifying questions and proposes first branches. After somebody adds a document, it can draft branches from that too.
 2. **Work interactively:** the user adds nodes and chats; agents reply and propose ghosts; the user accepts, rejects or edits.
-3. **Let the team work:** the user picks rounds (1–5) and a budget; agents work autonomously; at the checkpoint the user reviews the digest.
+3. **Let the team work:** the user picks rounds (1–5) and a budget, and optionally a branch and a question; agents work autonomously; at the checkpoint the user reviews the digest.
 4. **Ground with documents:** upload a PDF/Word/PowerPoint file or paste a link → it is read and indexed → the Researcher adds evidence nodes with citations and flags claims that contradict the documents. Or the owner switches on "Use the internet", and the agents search there too (§8).
 5. **Converge and finish:** the Structurer proposes clusters and merges; the Builder keeps the Outcome tab updated; the user exports.
 6. **Invite others (phase 2):** share the map with up to 3 colleagues in the same tenant; everyone sees each other's cursors and selections, and changes appear live.
@@ -255,13 +256,18 @@ Agents are full members of the group. To keep the chat readable with up to 4 hum
 
 Users can let the agents work on their own for a limited number of rounds.
 
-- Started from **"Let the team work"** with: number of **rounds** (1–5, default 3), a **budget** (currency amount, default from map settings), an optional **focus** (a branch or a phase goal), and an **acceptance policy**:
+- Started by an Owner or Editor from **"Let the team work"** with: number of **rounds** (1–5, default 3), a **budget** (currency amount, at most the one in the map settings), an optional **branch** (the selected node), an optional **focus** in the user's own words, and an **acceptance policy**:
   - *Review at checkpoint* (default): everything stays a ghost until the checkpoint.
   - *Auto-accept low-risk*: new idea, question, risk and evidence nodes are accepted automatically, unless they hang under a node that is still a ghost. Everything else (decisions, actions, changes, merges, moves and deletions) always needs review.
 - Before starting, the app shows a **cost estimate** for the run.
-- A **round** = the Facilitator plans → selected agents act (possibly in parallel) → the Facilitator evaluates progress.
-- The run stops when: the rounds are used up, the budget is reached, the Facilitator decides the map has converged for this focus, or a human presses **Stop**. Humans can keep working during a run; their operations take priority.
-- At the end, a **checkpoint** message appears: "Added 14 nodes, proposed 3 merges, flagged 2 risks, cost €0.38", with **Review** (opens the Suggestions tab filtered on this run), **Accept all**, **Reject all**.
+- A **round** = the Facilitator looks at what was done and plans → one to three agents act (possibly in parallel). Judging and planning are one model call.
+- **A run is quiet.** The agents don't post in the chat. The status line shows the round, who is working and the cost so far. What every agent did per round is in the **Activity** tab, also afterwards.
+- **Humans can keep working.** A message during a run is answered after the round that is going on; then the run continues. Agents don't ask questions during a run, but put them on the map as question nodes.
+- **Limits in code:** only the chosen branch, at most 30 suggestions per run, and one run per map at a time.
+- The run stops when: the rounds are used up, the budget is reached, the Facilitator finds that it is enough, a round brought nothing new, there are 30 suggestions, or an Owner or Editor presses **Stop**. Stop breaks off at once; what is on the map stays. If the app restarts during a run, the run is closed with a message.
+- At the end, a **checkpoint** message appears: "14 new nodes · 2 risks · 3 changes · 3 rounds · €0.08", with a few sentences about what deserves attention first, and **Review** (opens the Suggestions tab filtered on this run), **Accept all** and **Reject all**. The last two are about what is still open. When the phase seems finished after a run on the whole map, the Facilitator suggests the next one.
+
+The reasons are in [ADR 0010](docs/adr/0010-runs-and-budgets.md).
 
 ---
 
@@ -355,9 +361,34 @@ Only **Foundry models** are used for now. `GET /api/agents` tells the web app wh
 
 ### 10.2 Three layers of cost tracking
 
-1. **Live in-app cost meter (estimate).** Every model call returns token usage (input, cached input, output). The backend multiplies this by a **price table** in configuration (per deployment, per 1M tokens, in EUR) and stores a `UsageRecord`. The UI shows cost per message, per agent, per run, per map, and per user per month. Content Understanding and search costs, including searches on the internet, are estimated per document/query with configurable unit prices.
+1. **Live in-app cost meter (estimate).** Every model call returns token usage (input, cached input, input written to the cache, output). The backend multiplies this by a **price table** in configuration (per deployment, per 1M tokens, in EUR) and stores a `UsageRecord`. The UI shows cost per message, per agent, per model, per run, per map, and per user per month. Everybody on a map sees its cost; only you see your own month. Content Understanding and search costs, including searches on the internet, are estimated per document/query with configurable unit prices.
 2. **Foundry and Azure Cost Management (actual bill).** Foundry attributes model cost per project, deployment and agent. Actual costs arrive with a delay (hours), so the in-app meter is the real-time estimate and Azure Cost Management is the truth. Application Insights must be connected to the Foundry project for agent cost tracking.
-3. **Hard limits.** Budgets enforced in the app: per run, per map, and per user per month (configurable). When a budget is reached, agent calls are refused with a clear message. Phase 2: an AI Gateway (Azure API Management) in front of the model endpoints for token-per-minute limits and quotas as a second line of defence.
+3. **Hard limits.** Budgets enforced in the app, before every model call and before a document is read:
+
+   | Budget | Default | Set by |
+   |---|---|---|
+   | Per run | €1 | The owner of the map; whoever starts a run can choose less |
+   | Per map | €10 | The owner of the map, under the cost at the top |
+   | Per person per calendar month (UTC) | €10 | The environment (`Cost:UserMonthBudget`) |
+
+   When a budget is reached, the agents stop and the chat says once who can raise it. People can go on without them. A call that has started is finished, so a total can end a few cents above its budget. The top bar warns from 80%. Phase 2: an AI Gateway (Azure API Management) in front of the model endpoints for token-per-minute limits and quotas as a second line of defence.
+
+The prices are in the `Cost` section of `appsettings.json`, typed over from the price list of Azure for Sweden Central:
+
+```jsonc
+"Cost": {
+  "Currency": "EUR",
+  "UserMonthBudget": 10,
+  "InternetSearches": 12.76,   // per 1,000
+  "DocumentSearches": 0.1,     // per 1,000, our own estimate
+  "Prices": {                  // per 1M tokens, or per 1,000 pages
+    "fast-model": { "Input": 0.1094, "CachedInput": 0.0109, "CacheWrite": 0.1367, "Output": 0.5469 },
+    "content-understanding": { "Pages": 4.5577 }
+  }
+}
+```
+
+The app doesn't start when a deployment or service that it uses has no price. Change a price here when Azure changes it, or when the models change.
 
 ### 10.3 Cost-saving design rules
 
@@ -550,9 +581,14 @@ record ChatMessage(
   string Content, IReadOnlyList<string> Mentions, IReadOnlyList<string> LinkedNodeIds,
   string? RunId, string? ClientMessageId, DateTimeOffset CreatedAt,
   IReadOnlyList<HumanQuestion>? Questions,
-  string? DocumentId); // the document that a system message says is ready
+  string? DocumentId, // the document that a system message says is ready
+  decimal? Cost, Checkpoint? Checkpoint);
 
 record HumanQuestion(string Text, IReadOnlyList<string> Options);
+
+// What a run has brought.
+record Checkpoint(RunStatus Status, RunEndReason Reason, int Rounds, RunCounts Counts, decimal Cost, string Currency);
+record RunCounts(int Nodes, int Changes, int Risks, int Accepted); // Risks and Accepted are part of Nodes
 
 record Operation(
   string Id, string TenantId, string MapId, long Seq, Actor Actor,
@@ -567,15 +603,21 @@ record AgentRun(
   string Id, string TenantId, string MapId, RunMode Mode /* Interactive, Autopilot, Background */,
   int RoundsRequested, int RoundsCompleted, decimal Budget, decimal CostSoFar,
   AcceptancePolicy Policy, string? FocusNodeId, RunStatus Status,
-  string StartedBy, DateTimeOffset StartedAt, DateTimeOffset? EndedAt);
+  string StartedBy, DateTimeOffset StartedAt, DateTimeOffset? EndedAt,
+  // Only for "Let the team work":
+  string? Goal, RunEndReason? EndReason, IReadOnlyList<RunRound>? Rounds, RunCounts? Counts);
+
+record RunRound(int Number, string Plan, IReadOnlyList<RunTurn> Turns);
+record RunTurn(string Agent, string Text, int Suggestions, decimal Cost);
 
 record UsageRecord(
   string Id, string TenantId, string MapId, string? RunId, string UserId,
-  string Agent, string Deployment, long InputTokens, long CachedInputTokens, // part of InputTokens
+  string Agent, string Deployment, long InputTokens, long CachedInputTokens, long CacheWriteTokens, // parts of InputTokens
   long OutputTokens, long ReasoningTokens, // part of OutputTokens
   int? Pages, // only for reading documents
   int? Searches, // only for searches on the internet
-  decimal? EstimatedCost, string? Currency, DateTimeOffset Timestamp); // no amount until cost is built
+  int? DocumentSearches,
+  decimal? EstimatedCost, string? Currency, DateTimeOffset Timestamp); // records from before the price table have no amount
 
 record Outcome(string MapId, string Summary, IReadOnlyList<OutcomeItem> KeyIdeas,
   IReadOnlyList<OutcomeItem> Decisions, IReadOnlyList<OutcomeItem> OpenQuestions,
@@ -642,16 +684,17 @@ Client → server: `JoinMap`, `LeaveMap`, `SubmitOperation`, `SendChatMessage`, 
 
 Server → client: `OperationApplied`, `OperationRejected`, `ChatMessagePosted`, `ChatMessageDelta` (streaming), `PresenceChanged` (joined, left, typing, cursor, selection), `RunStatusChanged`, `UsageUpdated`, `DocumentStatusChanged`, `TeamStatusChanged` (whose turn it is), `MapSettingsChanged`.
 
-- A connection is on one map at a time. `JoinMap` returns the current version, who is there, whether the internet may be used, what the agents are doing and what one is writing at that moment; the client then fetches the snapshot, or the operations it missed.
+- A connection is on one map at a time. `JoinMap` returns the current version, who is there, the settings and the cost of the map, the run that is going on, what the agents are doing and what one is writing at that moment; the client then fetches the snapshot, or the operations it missed.
 - `ChatMessageDelta` has the message id, the author, the text and its position in the message. The first one is empty: the agent has started. The complete message follows as `ChatMessagePosted` with the same id, or a delta with `isCancelled`. Pieces are sent at most every 300 ms, because Azure SignalR Service counts messages.
 - Access is checked again for every operation and chat message, because a role can change while somebody is connected.
+- `RunStatusChanged` has the whole run, with its rounds, after every step. `UsageUpdated` has the total of the map.
 - `OperationRejected`, and the result of a resent operation, only go to the sender.
 - The connection closes when the token expires. The client connects again with a new token and catches up by version.
 - Presence is kept in the memory of the API, so it works with one API instance. More instances need shared storage for it.
 
 ### REST API (examples)
 
-`GET /api/config`, `GET /api/agents`, `GET/POST /api/maps`, `GET/PATCH/DELETE /api/maps/{id}`, `GET /api/maps/{id}/snapshot`, `GET /api/maps/{id}/operations?since=`, `GET /api/maps/{id}/messages?before=&count=`, `GET/POST /api/maps/{id}/documents`, `POST /api/maps/{id}/documents/links`, `DELETE /api/maps/{id}/documents/{docId}`, `GET …/{docId}/text`, `GET …/{docId}/file`, `POST …/{docId}/read-again`, `POST …/{docId}/draft`, `GET /api/maps/{id}/runs`, `POST /api/maps/{id}/runs/estimate`, `GET /api/maps/{id}/usage`, `GET /api/maps/{id}/export/{format}`, `GET /api/me/usage`.
+`GET /api/config`, `GET /api/agents`, `GET/POST /api/maps`, `GET/PATCH/DELETE /api/maps/{id}`, `GET /api/maps/{id}/snapshot`, `GET /api/maps/{id}/operations?since=`, `GET /api/maps/{id}/messages?before=&count=`, `GET/POST /api/maps/{id}/documents`, `POST /api/maps/{id}/documents/links`, `DELETE /api/maps/{id}/documents/{docId}`, `GET …/{docId}/text`, `GET …/{docId}/file`, `POST …/{docId}/read-again`, `POST …/{docId}/draft`, `GET /api/maps/{id}/runs`, `GET /api/maps/{id}/runs/estimate?rounds=`, `GET /api/maps/{id}/usage`, `GET /api/maps/{id}/export/{format}`, `GET /api/me/usage`.
 
 Errors are [problem details](https://www.rfc-editor.org/rfc/rfc9457). Operations come in pages of 200, with `hasMore`. A file is uploaded as the body of the request, with its name in `?fileName=`.
 
@@ -897,7 +940,7 @@ Because Claude Code acts with your credentials, its access is limited in three w
 
 - Retention: how long to keep the operation logs of deleted maps?
 - Should humans see each other's private chat with an agent, or is all chat shared? (Default: all shared.)
-- Default budgets (per run / per map / per user per month).
+- Are the calculated costs right? Compare them with Azure Cost Management, mainly the searches on the internet and the writes to the prompt cache ([ADR 0010](docs/adr/0010-runs-and-budgets.md)).
 
 ---
 

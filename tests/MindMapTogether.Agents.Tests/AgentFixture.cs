@@ -4,6 +4,7 @@ using MindMapTogether.Agents.Configuration;
 using MindMapTogether.Agents.Orchestration;
 using MindMapTogether.Agents.Tools;
 using MindMapTogether.Application.Chat;
+using MindMapTogether.Application.Cost;
 using MindMapTogether.Application.Documents;
 using MindMapTogether.Application.Live;
 using MindMapTogether.Application.Maps;
@@ -13,6 +14,8 @@ using MindMapTogether.Application.Tests.InMemory;
 using MindMapTogether.Domain.Chat;
 using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Operations;
+using MindMapTogether.Domain.Runs;
+using MindMapTogether.Domain.Usage;
 
 namespace MindMapTogether.Agents.Tests;
 
@@ -55,6 +58,9 @@ internal sealed class AgentFixture : IDisposable
 
         Engine = new OperationEngine(new MapAuthorization(Store), Store, Store, Store, Time);
         Chat = new ChatService(new MapAuthorization(Store), Store, Time);
+        var prices = new CostOptions();
+        Configuration.GetSection(CostOptions.Section).Bind(prices);
+        Costs = new CostService(Store, Microsoft.Extensions.Options.Options.Create(prices), Time, NullLogger<CostService>.Instance);
     }
 
     public static IConfigurationRoot Configuration { get; } = new ConfigurationBuilder()
@@ -99,25 +105,30 @@ internal sealed class AgentFixture : IDisposable
 
     public ChatService Chat { get; }
 
+    /// <summary>With the real prices.</summary>
+    public CostService Costs { get; }
+
     public InMemoryDocuments Documents { get; } = new();
 
     public ToolServices Tools => new(
         Store, new DocumentLibrary(Documents, Documents, Documents, Documents), Engine, Chat, Notifier,
-        new WebSearcher(Model, Connector, Options, NullLogger<WebSearcher>.Instance), Options, Time);
+        new WebSearcher(Model, Connector, Options, NullLogger<WebSearcher>.Instance), Costs, Options, Time);
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     private AgentDispatcher? _dispatcher;
     private OutcomeKeeper? _keeper;
 
-    private ModelConnector Connector => new(Model, Store, Time, NullLogger<ModelConnector>.Instance);
+    private ModelConnector Connector => new(Model, Costs, Time, NullLogger<ModelConnector>.Instance);
 
-    private RunRecorder Recorder => new(Store, Time);
+    private RunRecorder Recorder => new(Store, Costs, Notifier, Time);
+
+    private GroupChat Group => new(Connector, Tools, NullLogger<GroupChat>.Instance);
 
     public static AgentDefinition Agent(string id) => Registry.All.Single(agent => agent.Id == id);
 
     public RoundRunner CreateRunner() => new(
-        Registry, Connector, Recorder, new SpeakerChooser(Options, NullLogger<SpeakerChooser>.Instance),
+        Registry, Connector, Recorder, new SpeakerChooser(Options, NullLogger<SpeakerChooser>.Instance), Group,
         new RecapWriter(Registry, Connector, Recorder, Store, Tools, NullLogger<RecapWriter>.Instance),
         Store, Tools, NullLogger<RoundRunner>.Instance);
 
@@ -126,16 +137,36 @@ internal sealed class AgentFixture : IDisposable
 
     public async Task<OutcomeKeeper> StartOutcomeKeeperAsync()
     {
-        _keeper = new OutcomeKeeper(
-            CreateOutcomeWriter(), Model, Options.Outcome, Time, NullLogger<OutcomeKeeper>.Instance);
+        _keeper = CreateKeeper();
         await _keeper.StartAsync(Cancel);
         return _keeper;
     }
 
+    private OutcomeKeeper CreateKeeper() => new(
+        CreateOutcomeWriter(), Model, Options.Outcome, Time, NullLogger<OutcomeKeeper>.Instance);
+
+    private AutopilotRunner CreateAutopilot() => new(
+        Registry, Connector, Recorder, new RoundPlanner(Options, NullLogger<RoundPlanner>.Instance), Group,
+        new CheckpointWriter(Connector, Options, NullLogger<CheckpointWriter>.Instance), _keeper ??= CreateKeeper(),
+        Store, Tools, NullLogger<AutopilotRunner>.Instance);
+
+    /// <summary>What people use to start and stop a run. Needs a started dispatcher to do something.</summary>
+    public AutopilotService CreateService(AgentDispatcher dispatcher) => new(
+        new MapAuthorization(Store), Store, Store, Model, Costs, Chat, Notifier, Registry, dispatcher, Options, Time,
+        NullLogger<AutopilotService>.Instance);
+
+    /// <summary>Uses something that costs at least this much, before the test starts.</summary>
+    public async Task SpendAsync(decimal amount, string userId = "alice", string mapId = MapId) =>
+        (await Costs.RecordAsync(Tenant, new UsageRecord(
+            Guid.NewGuid().ToString(), Tenant, mapId, null, userId, "documents", "content-understanding", 0, 0, 0, 0,
+            null, null, Time.GetUtcNow(), Pages: (int)Math.Ceiling(amount * 1_000 / 4.5577m))))
+            .ShouldBeGreaterThanOrEqualTo(amount);
+
     public async Task<AgentDispatcher> StartDispatcherAsync()
     {
         _dispatcher = new AgentDispatcher(
-            CreateRunner(), Model, Activity, Notifier, Options, Time, NullLogger<AgentDispatcher>.Instance);
+            CreateRunner(), CreateAutopilot(), Model, Activity, Notifier, Options, Time,
+            NullLogger<AgentDispatcher>.Instance);
         await _dispatcher.StartAsync(Cancel);
         return _dispatcher;
     }
@@ -218,6 +249,31 @@ internal sealed class RecordingNotifier : IMapNotifier
     private readonly Lock _lock = new();
     private readonly List<object> _events = [];
     private readonly List<TeamStatus> _team = [];
+    private readonly List<AgentRun> _runs = [];
+    private readonly List<UsageChange> _usage = [];
+
+    /// <summary>Every step of a run that people saw.</summary>
+    public IReadOnlyList<AgentRun> Runs
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return [.. _runs];
+            }
+        }
+    }
+
+    public IReadOnlyList<UsageChange> Usage
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return [.. _usage];
+            }
+        }
+    }
 
     /// <summary>What people saw about whose turn it is. Apart from the rest, because it comes with everything.</summary>
     public IReadOnlyList<TeamStatus> Team
@@ -268,11 +324,17 @@ internal sealed class RecordingNotifier : IMapNotifier
         return Task.CompletedTask;
     }
 
-    private Task Add(object item)
+    public Task RunChangedAsync(AgentRun run) => Add(_runs, run);
+
+    public Task UsageChangedAsync(UsageChange change) => Add(_usage, change);
+
+    private Task Add(object item) => Add(_events, item);
+
+    private Task Add<T>(List<T> list, T item)
     {
         lock (_lock)
         {
-            _events.Add(item);
+            list.Add(item);
         }
 
         return Task.CompletedTask;

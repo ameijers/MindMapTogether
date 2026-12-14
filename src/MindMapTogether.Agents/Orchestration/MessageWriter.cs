@@ -6,7 +6,7 @@ namespace MindMapTogether.Agents.Orchestration;
 
 /// <summary>
 /// Shows people what an agent is writing, in pieces of a few words. What it sends is only a preview;
-/// the complete message replaces it.
+/// the complete message replaces it. During a run it only collects the text, for the report.
 /// </summary>
 internal sealed class MessageWriter(
     IMapNotifier notifier, TimeProvider timeProvider, TimeSpan interval, Round round, Actor author)
@@ -49,11 +49,16 @@ internal sealed class MessageWriter(
     }
 
     /// <summary>Takes back what people have seen so far: no message will follow.</summary>
-    public Task CancelAsync() => notifier.MessageDeltaAsync(new MessageDelta(
-        round.TenantId, round.MapId, MessageId, author, 0, string.Empty, IsCancelled: true));
+    public Task CancelAsync() => round.Work is not null ? Task.CompletedTask : notifier.MessageDeltaAsync(
+        new MessageDelta(round.TenantId, round.MapId, MessageId, author, 0, string.Empty, IsCancelled: true));
 
     private async Task SendAsync(string piece)
     {
+        if (round.Work is not null)
+        {
+            return;
+        }
+
         await notifier.MessageDeltaAsync(new MessageDelta(
             round.TenantId, round.MapId, MessageId, author, _sent, piece));
         _sent += piece.Length;

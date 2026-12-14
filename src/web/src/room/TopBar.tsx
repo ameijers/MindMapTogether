@@ -20,6 +20,7 @@ import {
   PanelRightExpandRegular,
 } from '@fluentui/react-icons';
 import { useNavigate } from 'react-router';
+import { CostMeter } from '../cost/CostMeter';
 import { strings } from '../strings';
 import { PhaseStepper } from './PhaseStepper';
 import { useLive, useMapStore, useRoom, useUi } from './RoomContext';
@@ -99,6 +100,7 @@ export function TopBar() {
         <span className={styles.optional}>
           <People />
         </span>
+        <CostMeter />
         <span className={styles.optional}>
           <Tooltip content={strings.common.comingLater} relationship="description">
             <Button appearance="subtle" icon={<ArrowExportRegular />} disabledFocusable>

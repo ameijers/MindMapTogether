@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { Actor, TeamStatus } from '../map/types';
 import { strings } from '../strings';
 import { bob, critic, ghost, node } from '../test/mapFixture';
-import { idleTeam, message, renderInRoom } from '../test/testRoom';
+import { idleTeam, message, renderInRoom, settings } from '../test/testRoom';
 import { ChatPanel } from './ChatPanel';
 
 const explorer: Actor = { kind: 'Agent', id: 'explorer', displayName: 'Explorer' };
@@ -106,12 +106,14 @@ describe('whose turn it is', () => {
         present: [],
         writing: null,
         team: working,
-        webResearchEnabled: true,
+        settings: { ...settings, webResearchEnabled: true },
+        usage: { mapId: 'map', mapCost: 0, currency: 'EUR' },
+        run: null,
       });
     });
 
     expect(room.live.getState().team).toEqual(idleTeam);
-    expect(room.live.getState().webResearchEnabled).toBe(true);
+    expect(room.live.getState().settings.webResearchEnabled).toBe(true);
   });
 });
 

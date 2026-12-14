@@ -24,7 +24,9 @@ public sealed record NewAgentMessage(
     string RunId,
     DateTimeOffset CreatedAt,
     IReadOnlyList<string>? LinkedNodeIds = null,
-    IReadOnlyList<HumanQuestion>? Questions = null);
+    IReadOnlyList<HumanQuestion>? Questions = null,
+    decimal? Cost = null,
+    Checkpoint? Checkpoint = null);
 
 /// <summary>The group chat of a map. Everybody who can read the map can also chat.</summary>
 public sealed class ChatService(IMapAuthorization authorization, IChatRepository messages, TimeProvider timeProvider)
@@ -84,9 +86,24 @@ public sealed class ChatService(IMapAuthorization authorization, IChatRepository
                 message.Id, tenantId, mapId, agent, message.Kind,
                 content.Length > MaxContentLength ? content[..MaxContentLength] : content,
                 Mentions: [], [.. (message.LinkedNodeIds ?? []).Take(MaxLinkedNodes)], message.RunId,
-                ClientMessageId: null, message.CreatedAt, message.Questions),
+                ClientMessageId: null, message.CreatedAt, message.Questions, DocumentId: null, message.Cost,
+                message.Checkpoint),
             cancellationToken);
         return ServiceResult.Ok(new PostedMessage(saved, IsNew: true));
+    }
+
+    /// <summary>The end of a run, when there is no Facilitator to tell about it.</summary>
+    public Task<ChatMessage> PostCheckpointAsync(
+        string tenantId, string mapId, string content, string runId, Checkpoint checkpoint,
+        CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        return messages.AddAsync(
+            tenantId,
+            new ChatMessage(
+                Guid.CreateVersion7(now).ToString(), tenantId, mapId, Application, MessageKind.Checkpoint, content,
+                Mentions: [], LinkedNodeIds: [], runId, ClientMessageId: null, now, Checkpoint: checkpoint),
+            cancellationToken);
     }
 
     /// <summary>A short notice from the application itself.</summary>

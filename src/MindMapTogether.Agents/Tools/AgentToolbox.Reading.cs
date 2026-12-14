@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using MindMapTogether.Agents.Context;
 using MindMapTogether.Domain.Maps;
+using MindMapTogether.Domain.Usage;
 
 namespace MindMapTogether.Agents.Tools;
 
@@ -68,6 +69,13 @@ internal sealed partial class AgentToolbox
 
         var passages = await services.Library.SearchAsync(
             round.TenantId, round.MapId, query, MaxPassages, cancellationToken);
+        var now = services.TimeProvider.GetUtcNow();
+        round.AddCost(agent.Id, await services.Costs.RecordAsync(
+            round.TenantId,
+            new UsageRecord(
+                Guid.CreateVersion7(now).ToString(), round.TenantId, round.MapId, round.RunId, round.UserId, agent.Id,
+                SearchDocuments, InputTokens: 0, CachedInputTokens: 0, OutputTokens: 0, ReasoningTokens: 0,
+                EstimatedCost: null, Currency: null, now, DocumentSearches: 1)));
         return passages.Count == 0
             ? "The documents say nothing about this."
             : round.Untrusted.Wrap(string.Join(

@@ -36,7 +36,8 @@ internal sealed partial class OutcomeWriter(
             || await services.Maps.GetStateAsync(tenantId, mapId, cancellationToken) is not { } state
             || registry.EnabledOn(map).FirstOrDefault(agent => agent.KeepsOutcome) is not { } builder
             || state.Nodes.Values.Count(node => node.IsActive()
-                && node.Status == SuggestionStatus.Accepted && node.Id != state.RootNodeId) < _options.Outcome.MinNodes)
+                && node.Status == SuggestionStatus.Accepted && node.Id != state.RootNodeId) < _options.Outcome.MinNodes
+            || await services.Costs.FindUsedUpAsync(map, userId, cancellationToken) is not null)
         {
             return false;
         }
@@ -44,11 +45,16 @@ internal sealed partial class OutcomeWriter(
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(_options.MaxRoundTime);
         var run = await runs.StartAsync(map, userId, RunMode.Background, cancellationToken);
+        using var round = new Round(run.Id, run.StartedBy, map);
         var status = RunStatus.Failed;
         try
         {
-            await WriteAsync(run, map, state, builder, limit.Token);
+            await WriteAsync(round, state, builder, limit.Token);
             status = RunStatus.Completed;
+        }
+        catch (BudgetUsedUpException)
+        {
+            status = RunStatus.BudgetReached;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -62,16 +68,15 @@ internal sealed partial class OutcomeWriter(
         }
         finally
         {
-            await runs.FinishAsync(run, status);
+            await runs.FinishAsync(run, status, round.Cost);
         }
 
         return true;
     }
 
     private async Task WriteAsync(
-        AgentRun run, Map map, MapState state, AgentDefinition builder, CancellationToken cancellationToken)
+        Round round, MapState state, AgentDefinition builder, CancellationToken cancellationToken)
     {
-        using var round = new Round(run.Id, run.StartedBy, map);
         using var activity = AgentTelemetry.StartAgent(builder, round, state.Phase);
         var isLead = builder.LeadsPhase == state.Phase;
         var result = new TurnResult();
@@ -92,8 +97,8 @@ internal sealed partial class OutcomeWriter(
             .Build();
 
         var history = await messages.GetLatestAsync(
-            map.TenantId, map.Id, before: null, _options.MaxHistoryMessages, cancellationToken);
-        var documents = await services.Library.ListAsync(map.TenantId, map.Id, cancellationToken);
+            round.TenantId, round.MapId, before: null, _options.MaxHistoryMessages, cancellationToken);
+        var documents = await services.Library.ListAsync(round.TenantId, round.MapId, cancellationToken);
         var outline = round.Untrusted.Wrap(MapOutline.OfMap(
             state, round.Aliases, _options.MaxMapTokens, acceptedOnly: true, withBodies: true));
         await client.GetResponseAsync(

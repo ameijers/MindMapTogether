@@ -2,6 +2,7 @@ using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using MindMapTogether.Application.Chat;
+using MindMapTogether.Application.Cost;
 using MindMapTogether.Application.Documents;
 using MindMapTogether.Application.Live;
 using MindMapTogether.Application.Maps;
@@ -11,6 +12,7 @@ using MindMapTogether.Domain.Chat;
 using MindMapTogether.Domain.Documents;
 using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Operations;
+using MindMapTogether.Domain.Runs;
 
 namespace MindMapTogether.Application.Tests.Documents;
 
@@ -23,6 +25,14 @@ internal sealed class DocumentFixture : IMapNotifier
     public Task TeamStatusChangedAsync(TeamStatus status) => Task.CompletedTask;
 
     public Task MapSettingsChangedAsync(Map map) => Task.CompletedTask;
+
+    public Task RunChangedAsync(AgentRun run) => Task.CompletedTask;
+
+    public Task UsageChangedAsync(UsageChange change)
+    {
+        Usage.Add(change);
+        return Task.CompletedTask;
+    }
 
     public const string MapId = "map";
 
@@ -43,9 +53,10 @@ internal sealed class DocumentFixture : IMapNotifier
         Service = new DocumentService(
             authorization, Documents, Documents, Library, Backlog, this, options, TimeProvider.System);
         Maps = new MapService(Store, Store, authorization, Backlog, TimeProvider.System);
+        Costs = new CostService(Store, Options.Create(Prices), TimeProvider.System, NullLogger<CostService>.Instance);
         Worker = new DocumentWorker(
             Backlog, Documents, Documents, Documents, Documents, Documents,
-            new ChatService(authorization, Store, TimeProvider.System), Store, this, options, TimeProvider.System,
+            new ChatService(authorization, Store, TimeProvider.System), Store, Costs, this, options, TimeProvider.System,
             NullLogger<DocumentWorker>.Instance);
     }
 
@@ -64,6 +75,21 @@ internal sealed class DocumentFixture : IMapNotifier
     public MapService Maps { get; }
 
     public DocumentWorker Worker { get; }
+
+    public CostService Costs { get; }
+
+    /// <summary>€1 per page, and nothing for the rest.</summary>
+    public static CostOptions Prices { get; } = new()
+    {
+        Prices =
+        {
+            ["content-understanding"] = new ServicePrice { Pages = 1_000 },
+            ["content-understanding-digital"] = new ServicePrice(),
+            ["embedding-model"] = new ServicePrice(),
+        },
+    };
+
+    public List<UsageChange> Usage { get; } = [];
 
     public List<DocumentChange> Changes { get; } = [];
 

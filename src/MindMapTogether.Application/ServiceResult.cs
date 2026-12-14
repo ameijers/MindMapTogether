@@ -9,7 +9,7 @@ public enum ServiceStatus { Ok, Invalid, Forbidden, NotFound }
 public sealed record ServiceResult<T>(ServiceStatus Status, T? Value, string? Error)
     where T : class;
 
-internal static class ServiceResult
+public static class ServiceResult
 {
     public static ServiceResult<T> Ok<T>(T value)
         where T : class => new(ServiceStatus.Ok, value, null);

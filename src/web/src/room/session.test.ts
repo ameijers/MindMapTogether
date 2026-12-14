@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Presence } from '../map/types';
-import { openTestRoom } from '../test/testRoom';
+import { openTestRoom, settings } from '../test/testRoom';
 
 const person = (userId: string, isOnline = true): Presence => ({
   mapId: 'map',
@@ -37,7 +37,9 @@ describe('who is here', () => {
       present: [person('bob')],
       writing: null,
       team: { activity: 'Idle', speaker: null, next: [], hasNothingToAdd: false },
-      webResearchEnabled: false,
+      settings,
+      usage: { mapId: 'map', mapCost: 0, currency: 'EUR' },
+      run: null,
     });
 
     expect(room.live.getState().others).toEqual([person('carol')]);

@@ -32,6 +32,12 @@ internal sealed class FakeChatModel : IChatModelFactory
     /// <summary>The call that searches the internet.</summary>
     public const string Search = "search";
 
+    /// <summary>The call that plans a round of a run.</summary>
+    public const string Planner = "planner";
+
+    /// <summary>The call that writes the message at the end of a run.</summary>
+    public const string Checkpoint = "checkpoint";
+
     private readonly Lock _lock = new();
     private readonly Dictionary<string, Queue<Step>> _steps = [];
     private readonly List<ModelCall> _calls = [];
@@ -95,6 +101,15 @@ internal sealed class FakeChatModel : IChatModelFactory
         $$"""{"speakers":[{{string.Join(',', speakers.Select(item =>
             $$"""{"agent":"{{item.Agent}}","task":"{{item.Task}}"}"""))}}]}""");
 
+    public static Step Plan(params (string Agent, string Task)[] speakers) => Text(
+        $$"""{"isEnough":false,"reason":"The plan.","speakers":[{{string.Join(',', speakers.Select(item =>
+            $$"""{"agent":"{{item.Agent}}","task":"{{item.Task}}"}"""))}}]}""");
+
+    public static Step Enough(string reason) => Text($$"""{"isEnough":true,"reason":"{{reason}}","speakers":[]}""");
+
+    public static Step Ending(string text, bool isPhaseFinished = false) => Text(
+        $$"""{"text":"{{text}}","isPhaseFinished":{{(isPhaseFinished ? "true" : "false")}}}""");
+
     public FakeChatModel Script(string speaker, params Step[] steps)
     {
         lock (_lock)
@@ -125,6 +140,8 @@ internal sealed class FakeChatModel : IChatModelFactory
         var speaker = start >= 0 ? instructions[(start + role.Length)..].Split('\n')[0].ToLowerInvariant()
             : instructions.Contains("You write a recap", StringComparison.Ordinal) ? Recap
             : instructions.Contains("what you find on the internet", StringComparison.Ordinal) ? Search
+            : instructions.Contains("You plan one round at a time", StringComparison.Ordinal) ? Planner
+            : instructions.Contains("Now the people come back", StringComparison.Ordinal) ? Checkpoint
             : Chooser;
         var call = new ModelCall(speaker, deployment, list, options!);
         lock (_lock)

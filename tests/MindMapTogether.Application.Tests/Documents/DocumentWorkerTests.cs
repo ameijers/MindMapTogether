@@ -47,6 +47,27 @@ public sealed class DocumentWorkerTests
     }
 
     [Fact]
+    public async Task Nothing_is_read_when_the_budget_of_the_map_is_used_up()
+    {
+        _fixture.Documents.PaidPages = 10;
+        await _fixture.UploadAsync(Alice, "first.pdf", "%PDF-1.7 text");
+        await _fixture.WorkAsync();
+        _fixture.Usage[^1].MapCost.ShouldBe(10m);
+
+        await _fixture.UploadAsync(Bob, "second.pdf", "%PDF-1.7 other");
+        await _fixture.WorkAsync();
+
+        _fixture.Changes[^1].Status.ShouldBe(DocumentStatus.Failed);
+        _fixture.Changes[^1].Error.ShouldNotBeNull().ShouldContain("budget of €10.00. alice can raise it");
+        _fixture.Store.Usage.Sum(record => record.Pages).ShouldBe(10);
+
+        await _fixture.Maps.UpdateAsync(Alice, MapId, new Application.Maps.MapUpdate(MapBudget: 100m), Cancel);
+        await _fixture.Service.ReadAgainAsync(Bob, MapId, _fixture.Changes[^1].DocumentId, Cancel);
+        await _fixture.WorkAsync();
+        _fixture.Changes[^1].Status.ShouldBe(DocumentStatus.Ready);
+    }
+
+    [Fact]
     public async Task Link_gets_the_title_and_the_text_of_the_page()
     {
         _fixture.Documents.Website[Url] = new(Encoding.UTF8.GetBytes("Welcome"), "text/html; charset=utf-8");

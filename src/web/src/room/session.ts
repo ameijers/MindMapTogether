@@ -2,7 +2,17 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { Backend, ConnectionStatus } from '../api/backend';
 import { createChatStore, type ChatStore } from '../chat/chatStore';
 import { createMapStore, type MapStore } from '../map/mapStore';
-import type { Actor, MapInfo, MapRole, Presence, TeamStatus } from '../map/types';
+import type {
+  Actor,
+  MapInfo,
+  MapRole,
+  MapSettings,
+  MapUsage,
+  NewRun,
+  Presence,
+  TeamRun,
+  TeamStatus,
+} from '../map/types';
 import { strings } from '../strings';
 import { createActions, type Actions } from './actions';
 import { createUiStore, notify, type UiStore } from './uiStore';
@@ -12,14 +22,23 @@ export interface LiveState {
   readonly role: MapRole;
   /** Everybody else who has this map open. */
   readonly others: readonly Presence[];
+  /** Goes up every time we join the map. What is not sent by itself has to be loaded again then. */
+  readonly joins: number;
   /** Goes up every time the list of documents may have changed. */
   readonly documentsVersion: number;
   readonly team: TeamStatus;
-  /** Whether the agents may search the internet for this map. */
-  readonly webResearchEnabled: boolean;
+  readonly settings: MapSettings;
+  /** Null until we know it. */
+  readonly usage: MapUsage | null;
+  /** The last run of the team that we heard of; see runningOn. */
+  readonly run: TeamRun | null;
 }
 
 const idle: TeamStatus = { activity: 'Idle', speaker: null, next: [], hasNothingToAdd: false };
+
+/** What the team is doing by itself now. */
+export const runningOn = ({ run }: LiveState): TeamRun | null =>
+  run?.status === 'Running' ? run : null;
 
 /** Everything that belongs to one open map. */
 export interface RoomSession {
@@ -31,6 +50,8 @@ export interface RoomSession {
   readonly live: StoreApi<LiveState>;
   readonly actions: Actions;
   readonly setTyping: (isTyping: boolean) => void;
+  readonly startRun: (run: NewRun) => Promise<void>;
+  readonly stopRun: () => Promise<void>;
   readonly start: () => void;
   readonly stop: () => void;
 }
@@ -41,14 +62,18 @@ export function createRoomSession(backend: Backend, info: MapInfo, isWide: boole
     status: 'connecting',
     role: info.myRole,
     others: [],
+    joins: 0,
     documentsVersion: 0,
     team: idle,
-    webResearchEnabled: info.settings.webResearchEnabled,
+    settings: info.settings,
+    usage: null,
+    run: null,
   }));
 
   // News about people can arrive before the answer that says who was there when we joined.
   let early: Presence[] = [];
   let earlyTeam: TeamStatus | null = null;
+  let earlyRun: TeamRun | null = null;
 
   const connection = backend.connect(info.id, {
     onStatus: (status) => {
@@ -56,19 +81,24 @@ export function createRoomSession(backend: Backend, info: MapInfo, isWide: boole
       if (status !== 'connected') {
         early = [];
         earlyTeam = null;
+        earlyRun = null;
       }
     },
     onJoined: (joined) => {
-      live.setState(({ documentsVersion }) => ({
+      live.setState(({ joins, documentsVersion }) => ({
         role: joined.myRole,
         others: early.reduce(withPresence, joined.present),
         // We may have missed something.
+        joins: joins + 1,
         documentsVersion: documentsVersion + 1,
         team: earlyTeam ?? joined.team,
-        webResearchEnabled: joined.webResearchEnabled,
+        settings: joined.settings,
+        usage: joined.usage,
+        run: earlyRun ?? joined.run,
       }));
       early = [];
       earlyTeam = null;
+      earlyRun = null;
       void map.connected();
       void chat.connected(joined.writing);
     },
@@ -98,8 +128,18 @@ export function createRoomSession(backend: Backend, info: MapInfo, isWide: boole
       }
       live.setState({ team });
     },
-    onSettings: ({ webResearchEnabled }) => {
-      live.setState({ webResearchEnabled });
+    onSettings: (settings) => {
+      live.setState({ settings });
+    },
+    onRun: (run) => {
+      if (live.getState().status !== 'connected') {
+        earlyRun = run;
+        return;
+      }
+      live.setState({ run });
+    },
+    onUsage: (usage) => {
+      live.setState({ usage });
     },
     onDocument: () => {
       live.setState(({ documentsVersion }) => ({ documentsVersion: documentsVersion + 1 }));
@@ -135,6 +175,12 @@ export function createRoomSession(backend: Backend, info: MapInfo, isWide: boole
         connection.sendTyping(isTyping);
       }
     },
+    startRun: async (newRun) => {
+      const run = await connection.startRun(newRun);
+      // The first news about it can be here before the answer.
+      live.setState((state) => (state.run?.id === run.id ? {} : { run }));
+    },
+    stopRun: () => connection.stopRun(),
     start: connection.start,
     stop: () => {
       connection.stop();

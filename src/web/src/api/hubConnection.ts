@@ -1,6 +1,6 @@
 import { HubConnectionBuilder, HubConnectionState, LogLevel } from '@microsoft/signalr';
 import { messageOf, OfflineError } from '../map/mapStore';
-import type { ChatMessage, JoinedMap } from '../map/types';
+import type { ChatMessage, JoinedMap, TeamRun } from '../map/types';
 import type { MapConnection, MapEvents } from './backend';
 import type { GetToken } from './httpApi';
 
@@ -43,6 +43,8 @@ export function createHubConnection(
   hub.on('DocumentStatusChanged', events.onDocument);
   hub.on('TeamStatusChanged', events.onTeam);
   hub.on('MapSettingsChanged', events.onSettings);
+  hub.on('RunStatusChanged', events.onRun);
+  hub.on('UsageUpdated', events.onUsage);
 
   /** Changes with every start and stop, so that an attempt of an earlier start knows that it is over. */
   let run = 0;
@@ -125,6 +127,8 @@ export function createHubConnection(
       // Not worth telling anybody when it fails.
       hub.send('Typing', mapId, isTyping).catch(() => undefined);
     },
+    startRun: (newRun) => invoke<TeamRun>('StartRun', mapId, newRun),
+    stopRun: () => invoke('StopRun', mapId),
   };
 }
 

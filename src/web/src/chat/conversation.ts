@@ -37,7 +37,8 @@ export function describeConversation(messages: readonly ChatMessage[], myId: str
       runs.add(runId);
       runEnds.add(id);
     }
-    if (kind !== 'HandRaise') {
+    // The result of a run is not an answer to anybody.
+    if (kind !== 'HandRaise' && kind !== 'Checkpoint') {
       speakers.add(author.id);
       if (runId !== null) {
         runsWithAnswer.add(runId);

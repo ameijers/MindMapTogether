@@ -49,9 +49,13 @@ export function createHttpApi(getToken: GetToken, baseUrl = ''): MapApi {
     deleteMap: async (id) => {
       await request(map(id), 'DELETE');
     },
-    setWebResearch: async (id, isEnabled) => {
-      await request(map(id), 'PATCH', { webResearchEnabled: isEnabled });
+    updateSettings: async (id, change) => {
+      await request(map(id), 'PATCH', change);
     },
+    getMapUsage: (id) => get(`${map(id)}/usage`),
+    getMyUsage: () => get('/me/usage'),
+    listRuns: (id) => get(`${map(id)}/runs`),
+    estimateRun: (id, rounds) => get(`${map(id)}/runs/estimate?rounds=${String(rounds)}`),
     getSnapshot: (id) => get(`${map(id)}/snapshot`),
     getOperations: (id, since) => get(`${map(id)}/operations?since=${String(since)}`),
     getMessages: (id, before) =>

@@ -46,6 +46,11 @@ internal sealed partial class WebSearcher(
                 limit.Token);
             return Read(response.Messages.SelectMany(message => message.Contents).OfType<TextContent>());
         }
+        catch (BudgetUsedUpException)
+        {
+            // The next call of the agent itself ends its turn.
+            return null;
+        }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             // Without the question: telemetry does not say what people are working on.

@@ -3,21 +3,27 @@ import type { AgentInfo } from '../agents/agents';
 import type {
   Actor,
   ChatMessage,
+  CostOverview,
   DocumentChange,
   DocumentList,
   DocumentText,
   JoinedMap,
   MapInfo,
+  MapSettings,
   MapSettingsChange,
+  MapUsage,
   MessageDelta,
   NewChatMessage,
   NewMap,
+  NewRun,
   Operation,
   OperationPage,
   OperationPayload,
   OperationRejection,
   Presence,
+  RunEstimate,
   Snapshot,
+  TeamRun,
   TeamStatus,
 } from '../map/types';
 
@@ -29,7 +35,14 @@ export interface MapApi {
   readonly createMap: (map: NewMap) => Promise<MapInfo>;
   readonly deleteMap: (mapId: string) => Promise<void>;
   /** Only for the owner. */
-  readonly setWebResearch: (mapId: string, isEnabled: boolean) => Promise<void>;
+  readonly updateSettings: (mapId: string, change: Partial<MapSettings>) => Promise<void>;
+  /** What this map has cost. */
+  readonly getMapUsage: (mapId: string) => Promise<CostOverview>;
+  /** What this person has used this month, on all maps together. */
+  readonly getMyUsage: () => Promise<CostOverview>;
+  /** The latest first. */
+  readonly listRuns: (mapId: string) => Promise<readonly TeamRun[]>;
+  readonly estimateRun: (mapId: string, rounds: number) => Promise<RunEstimate>;
   readonly getSnapshot: (mapId: string) => Promise<Snapshot>;
   readonly getOperations: (mapId: string, since: number) => Promise<OperationPage>;
   readonly getMessages: (mapId: string, before?: string) => Promise<readonly ChatMessage[]>;
@@ -66,6 +79,9 @@ export interface MapEvents {
   readonly onDocument: (change: DocumentChange) => void;
   readonly onTeam: (team: TeamStatus) => void;
   readonly onSettings: (change: MapSettingsChange) => void;
+  /** While the team works by itself, and once more when it is ready. */
+  readonly onRun: (run: TeamRun) => void;
+  readonly onUsage: (usage: MapUsage) => void;
 }
 
 /** The live part of the API: one map, for as long as it is open. */
@@ -79,6 +95,8 @@ export interface MapConnection {
   ) => Promise<void>;
   readonly sendMessage: (message: NewChatMessage) => Promise<ChatMessage>;
   readonly sendTyping: (isTyping: boolean) => void;
+  readonly startRun: (run: NewRun) => Promise<TeamRun>;
+  readonly stopRun: () => Promise<void>;
 }
 
 /** Everything outside the browser. The demo page has its own version, without a server. */

@@ -258,14 +258,14 @@ public sealed class MapHubTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task Agent_runs_are_not_available_yet()
+    public async Task Team_cannot_work_without_models()
     {
         var mapId = SharedMap();
         await using var alice = await JoinedAsync(_alice, mapId);
 
         (await Should.ThrowAsync<HubException>(
-                () => alice.Connection.InvokeAsync(nameof(MapHub.StartRun), mapId, Cancel)))
-            .Message.ShouldContain("not available yet");
+                () => alice.Connection.InvokeAsync(nameof(MapHub.StartRun), mapId, new { rounds = 1, budget = 1 }, Cancel)))
+            .Message.ShouldContain("no models are connected");
     }
 
     [Fact]

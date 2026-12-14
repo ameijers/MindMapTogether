@@ -4,6 +4,8 @@ import { agentsOn, useAgents } from '../agents/agents';
 import type { ChatMessage } from '../map/types';
 import { PhaseCheckButton } from '../room/PhaseCheckButton';
 import { useCanEdit, useLive, useMapState, useRoom } from '../room/RoomContext';
+import { runningOn } from '../room/session';
+import { RunLine } from '../runs/RunLine';
 import { strings } from '../strings';
 import { openSuggestions } from '../suggestions/suggestions';
 
@@ -42,6 +44,7 @@ export function TeamLine({ messages, waiting }: TeamLineProps) {
   const { info, me } = useRoom();
   const hasTeam = agentsOn(info, useAgents()).length > 0;
   const team = useLive((live) => live.team);
+  const run = useLive(runningOn);
   const isSomebodyTyping = useLive((live) =>
     live.others.some((other) => other.isTyping && other.userId !== me.id),
   );
@@ -67,6 +70,9 @@ export function TeamLine({ messages, waiting }: TeamLineProps) {
             )
           : null;
 
+  if (run) {
+    return <RunLine run={run} activity={team.activity === 'Working' ? busy : null} />;
+  }
   return (
     <div className={styles.line}>
       <Caption1 className={styles.text} role="status">

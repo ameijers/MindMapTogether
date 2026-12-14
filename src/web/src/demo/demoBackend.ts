@@ -4,6 +4,7 @@ import { predict } from '../map/rules';
 import { fromSnapshot, withChanges, type MapState } from '../map/state';
 import type {
   ChatMessage,
+  CostItem,
   DocumentText,
   MapDocument,
   MapInfo,
@@ -11,11 +12,21 @@ import type {
   Operation,
   OperationChanges,
   OperationPayload,
+  TeamRun,
 } from '../map/types';
 import { ApiError } from '../api/httpApi';
 import { idle, letSpeak, team, type DemoStage } from './demoAgents';
 import { demoFile, demoLink, sampleDocuments } from './demoDocuments';
-import { me, sampleMap, sampleMessages, sampleSnapshot, sam } from './sampleMap';
+import { workTogether } from './demoRun';
+import {
+  me,
+  sampleCosts,
+  sampleMap,
+  sampleMessages,
+  sampleRuns,
+  sampleSnapshot,
+  sam,
+} from './sampleMap';
 
 const answerAfter = 120;
 const readAfter = 2_500;
@@ -26,6 +37,8 @@ interface Room {
   operations: Operation[];
   messages: ChatMessage[];
   documents: DocumentText[];
+  runs: TeamRun[];
+  costs: CostItem[];
 }
 
 /** Does what the server does, in this browser tab and only as far as the demo page needs it. */
@@ -38,6 +51,8 @@ export function createDemoBackend(role: MapRole): Backend {
     messages: ChatMessage[],
     state: MapState,
     documents: DocumentText[] = [],
+    runs: TeamRun[] = [],
+    costs: CostItem[] = [],
   ) {
     rooms.set(info.id, {
       info: { ...info, myRole: role },
@@ -45,9 +60,18 @@ export function createDemoBackend(role: MapRole): Backend {
       operations: [],
       messages,
       documents,
+      runs,
+      costs,
     });
   }
-  open(sampleMap, sampleMessages, fromSnapshot(sampleSnapshot), [...sampleDocuments]);
+  open(
+    sampleMap,
+    sampleMessages,
+    fromSnapshot(sampleSnapshot),
+    [...sampleDocuments],
+    [...sampleRuns],
+    [...sampleCosts],
+  );
 
   function roomOf(mapId: string): Room {
     const room = rooms.get(mapId);
@@ -110,12 +134,8 @@ export function createDemoBackend(role: MapRole): Backend {
     });
   }
 
-  /** Only editors get an answer, as on the server. */
-  function askAgents(mapId: string, agentIds: readonly string[], isNewMap = false) {
-    if (role === 'Viewer') {
-      return;
-    }
-    const stage: DemoStage = {
+  function stageOf(mapId: string): DemoStage {
+    return {
       mapId,
       nextMessageId: () => messageId(roomOf(mapId)),
       tellDelta: (delta) => {
@@ -134,11 +154,16 @@ export function createDemoBackend(role: MapRole): Backend {
           events.onMessage(message);
         });
       },
-      suggest: (agent, label, runId) => {
+      suggest: (agent, label, runId, parentId) => {
         const room = roomOf(mapId);
         const { state } = room;
         const id = crypto.randomUUID();
-        const payload = { kind: 'AddNode', nodeId: id, parentId: state.rootNodeId, label } as const;
+        const payload = {
+          kind: 'AddNode',
+          nodeId: id,
+          parentId: parentId ?? state.rootNodeId,
+          label,
+        } as const;
         const changes = difference(state, predict(state, payload, agent));
         if (changes) {
           const nodes = changes.nodes.map((node) => ({
@@ -151,8 +176,37 @@ export function createDemoBackend(role: MapRole): Backend {
         return id;
       },
     };
-    void letSpeak(stage, agentIds, isNewMap);
   }
+
+  /** Only editors get an answer, as on the server. */
+  function askAgents(mapId: string, agentIds: readonly string[], isNewMap = false) {
+    if (role !== 'Viewer') {
+      void letSpeak(stageOf(mapId), agentIds, isNewMap).then(() => {
+        agentIds.forEach((agent) => {
+          spend(mapId, agent, 0.004);
+        });
+      });
+    }
+  }
+
+  function spend(mapId: string, agent: string, cost: number) {
+    const room = roomOf(mapId);
+    const service = agent === 'critic' || agent === 'builder' ? 'reasoning-model' : 'fast-model';
+    room.costs.push({ agent, service, cost });
+    tell(mapId, (events) => {
+      events.onUsage(usageOf(room));
+    });
+  }
+
+  const usageOf = (room: Room) => ({
+    mapId: room.info.id,
+    mapCost: totalOf(room.costs),
+    currency: 'EUR',
+  });
+
+  const stopped = new Set<string>();
+
+  const currentRun = (room: Room) => room.runs.find(({ status }) => status === 'Running');
 
   function changeDocument(mapId: string, documentId: string, change: Partial<MapDocument>) {
     const room = roomOf(mapId);
@@ -192,6 +246,8 @@ export function createDemoBackend(role: MapRole): Backend {
           createdAt: new Date().toISOString(),
           questions: null,
           documentId: document.id,
+          cost: null,
+          checkpoint: null,
         };
         roomOf(mapId).messages.push(message);
         tell(mapId, (events) => {
@@ -257,13 +313,37 @@ export function createDemoBackend(role: MapRole): Backend {
         await wait();
         rooms.delete(mapId);
       },
-      setWebResearch: async (mapId, webResearchEnabled) => {
+      updateSettings: async (mapId, change) => {
         await wait();
         const room = roomOf(mapId);
-        room.info = { ...room.info, settings: { ...room.info.settings, webResearchEnabled } };
+        const settings = { ...room.info.settings, ...change };
+        room.info = { ...room.info, settings };
         tell(mapId, (events) => {
-          events.onSettings({ mapId, webResearchEnabled });
+          events.onSettings({ mapId, ...settings });
         });
+      },
+      getMapUsage: async (mapId) => {
+        await wait();
+        const { costs, info } = roomOf(mapId);
+        return {
+          total: totalOf(costs),
+          budget: info.settings.mapBudget,
+          currency: 'EUR',
+          items: costs,
+        };
+      },
+      getMyUsage: async () => {
+        await wait();
+        const items = [...rooms.values()].flatMap((room) => room.costs);
+        return { total: totalOf(items), budget: 10, currency: 'EUR', items };
+      },
+      listRuns: async (mapId) => {
+        await wait();
+        return roomOf(mapId).runs;
+      },
+      estimateRun: async (_, rounds) => {
+        await wait();
+        return { low: 0.008 * rounds, high: 0.031 * rounds, currency: 'EUR' };
       },
       getSnapshot: async (mapId) => {
         await wait();
@@ -347,7 +427,9 @@ export function createDemoBackend(role: MapRole): Backend {
             presenceId: 'me',
             writing: null,
             team: idle,
-            webResearchEnabled: roomOf(mapId).info.settings.webResearchEnabled,
+            settings: { mapId, ...roomOf(mapId).info.settings },
+            usage: usageOf(roomOf(mapId)),
+            run: currentRun(roomOf(mapId)) ?? null,
             present: [
               {
                 mapId,
@@ -381,6 +463,8 @@ export function createDemoBackend(role: MapRole): Backend {
           createdAt: new Date().toISOString(),
           questions: null,
           documentId: null,
+          cost: null,
+          checkpoint: null,
         };
         room.messages.push(stored);
         const people = new Set(room.info.members.map((member) => member.userId));
@@ -391,9 +475,54 @@ export function createDemoBackend(role: MapRole): Backend {
         return stored;
       },
       sendTyping: () => undefined,
+      startRun: async (newRun) => {
+        await wait();
+        const room = roomOf(mapId);
+        const { rounds, ...rest } = newRun;
+        const run: TeamRun = {
+          ...rest,
+          mapId,
+          id: crypto.randomUUID(),
+          status: 'Running',
+          endReason: null,
+          roundsCompleted: 0,
+          roundsRequested: rounds,
+          costSoFar: 0,
+          startedBy: me.id,
+          startedAt: new Date().toISOString(),
+          endedAt: null,
+          counts: { nodes: 0, changes: 0, risks: 0, accepted: 0 },
+          rounds: [],
+        };
+        room.runs.unshift(run);
+        void workTogether(
+          stageOf(mapId),
+          run,
+          (changed, cost) => {
+            room.runs = room.runs.map((item) => (item.id === changed.id ? changed : item));
+            tell(mapId, (listener) => {
+              listener.onRun(changed);
+            });
+            if (cost > 0) {
+              spend(mapId, changed.rounds.at(-1)?.turns.at(-1)?.agent ?? 'facilitator', cost);
+            }
+          },
+          () => stopped.has(run.id),
+        );
+        return run;
+      },
+      stopRun: async () => {
+        await wait();
+        const run = currentRun(roomOf(mapId));
+        if (run) {
+          stopped.add(run.id);
+        }
+      },
     }),
   };
 }
+
+const totalOf = (costs: readonly CostItem[]) => costs.reduce((sum, { cost }) => sum + cost, 0);
 
 let messageCount = 0;
 

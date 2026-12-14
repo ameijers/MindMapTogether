@@ -53,6 +53,8 @@ export interface UiState {
   readonly dragged: { readonly nodeId: string; readonly position: Position } | null;
   readonly dropTargetId: string | null;
   readonly rightTab: RightTab;
+  /** Only the suggestions of this run are shown; null for all of them. */
+  readonly reviewedRunId: string | null;
   readonly isLeftOpen: boolean;
   readonly isRightOpen: boolean;
   readonly composer: Composer;
@@ -86,6 +88,7 @@ export function createUiStore(isWide: boolean): UiStore {
     dragged: null,
     dropTargetId: null,
     rightTab: 'chat',
+    reviewedRunId: null,
     isLeftOpen: isWide,
     isRightOpen: isWide,
     composer: { text: '', linkedNodeIds: [] },

@@ -41,12 +41,13 @@ export function InternetSwitch({ isAvailable }: { readonly isAvailable: boolean 
   const { api } = useBackend();
   const { info, live } = useRoom();
   const isOwner = useLive((state) => state.role === 'Owner');
-  const isOn = useLive((state) => state.webResearchEnabled);
+  const isOn = useLive((state) => state.settings.webResearchEnabled);
   const hintId = useId();
   const { mutate, isPending, error } = useMutation({
-    mutationFn: (isEnabled: boolean) => api.setWebResearch(info.id, isEnabled),
-    onSuccess: (_, isEnabled) => {
-      live.setState({ webResearchEnabled: isEnabled });
+    mutationFn: (webResearchEnabled: boolean) =>
+      api.updateSettings(info.id, { webResearchEnabled }),
+    onSuccess: (_, webResearchEnabled) => {
+      live.setState(({ settings }) => ({ settings: { ...settings, webResearchEnabled } }));
     },
   });
 

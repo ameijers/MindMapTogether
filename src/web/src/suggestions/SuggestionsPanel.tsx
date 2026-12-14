@@ -19,7 +19,7 @@ import { useState } from 'react';
 import { ActorAvatar } from '../agents/ActorAvatar';
 import { nodeLook } from '../canvas/nodeLook';
 import { Placeholder } from '../common/Placeholder';
-import { useCanEdit, useMapState, useRoom } from '../room/RoomContext';
+import { useCanEdit, useMapState, useRoom, useUi } from '../room/RoomContext';
 import { strings } from '../strings';
 import { groupByRun, openSuggestions, type Run, type Suggestion } from './suggestions';
 
@@ -115,7 +115,8 @@ export function SuggestionsPanel() {
   const styles = useStyles();
   const state = useMapState();
   const [agentId, setAgentId] = useState(all);
-  const [runId, setRunId] = useState(all);
+  const runId = useUi((ui) => ui.reviewedRunId) ?? all;
+  const { actions } = useRoom();
 
   const suggestions = openSuggestions(state);
   if (suggestions.length === 0) {
@@ -161,7 +162,9 @@ export function SuggestionsPanel() {
           label={strings.suggestions.run}
           options={runOptions}
           value={runId}
-          onChange={setRunId}
+          onChange={(value) => {
+            actions.setUi({ reviewedRunId: value === all ? null : value });
+          }}
         />
       </div>
       <div className={styles.list}>

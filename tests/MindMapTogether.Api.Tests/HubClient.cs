@@ -25,10 +25,16 @@ internal sealed class HubClient : IAsyncDisposable
         On<DocumentStatusResponse>(nameof(IMapClient.DocumentStatusChanged));
         On<MapSettingsResponse>(nameof(IMapClient.MapSettingsChanged));
         connection.On<TeamStatusResponse>(nameof(IMapClient.TeamStatusChanged), Team.Enqueue);
+        connection.On<RunResponse>(nameof(IMapClient.RunStatusChanged), Runs.Enqueue);
+        connection.On<UsageResponse>(nameof(IMapClient.UsageUpdated), Usage.Enqueue);
     }
 
     /// <summary>What the agents were doing. Apart from the rest, because it comes with everything.</summary>
     public ConcurrentQueue<TeamStatusResponse> Team { get; } = new();
+
+    public ConcurrentQueue<RunResponse> Runs { get; } = new();
+
+    public ConcurrentQueue<UsageResponse> Usage { get; } = new();
 
     public HubConnection Connection { get; }
 

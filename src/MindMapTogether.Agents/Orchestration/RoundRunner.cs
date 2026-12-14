@@ -1,18 +1,14 @@
-using Microsoft.Agents.AI;
-using Microsoft.Agents.AI.Workflows;
-using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using MindMapTogether.Agents.Configuration;
 using MindMapTogether.Agents.Context;
 using MindMapTogether.Agents.Tools;
 using MindMapTogether.Application.Chat;
+using MindMapTogether.Application.Cost;
 using MindMapTogether.Application.Live;
 using MindMapTogether.Domain.Chat;
 using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Runs;
-using ChatMessage = Microsoft.Extensions.AI.ChatMessage;
 using MapMessage = MindMapTogether.Domain.Chat.ChatMessage;
-using RunStatus = MindMapTogether.Domain.Runs.RunStatus;
 
 namespace MindMapTogether.Agents.Orchestration;
 
@@ -37,6 +33,9 @@ public enum AgentTriggerKind
 
     /// <summary>Somebody accepted or rejected a suggestion. After the last one, the Facilitator says what is next.</summary>
     SuggestionReviewed,
+
+    /// <summary>Somebody has let the team work. The run itself is with the dispatcher.</summary>
+    TeamStarted,
 }
 
 /// <summary>Why agents should look at a map.</summary>
@@ -56,6 +55,7 @@ internal sealed partial class RoundRunner(
     ModelConnector models,
     RunRecorder runs,
     SpeakerChooser chooser,
+    GroupChat group,
     RecapWriter recaps,
     IChatRepository messages,
     ToolServices services,
@@ -68,8 +68,10 @@ internal sealed partial class RoundRunner(
 
     /// <param name="triggers">All for the same map.</param>
     /// <param name="handled">Ids of messages that earlier rounds have reacted to. This round adds its own.</param>
+    /// <param name="isTeamWorking">In between the rounds of a run: nobody starts with anything new.</param>
     public async Task RunAsync(
-        IReadOnlyList<AgentTrigger> triggers, ISet<string> handled, CancellationToken stoppingToken)
+        IReadOnlyList<AgentTrigger> triggers, ISet<string> handled, CancellationToken stoppingToken,
+        bool isTeamWorking = false)
     {
         var last = triggers[^1];
         var reaction = Reaction.Failed;
@@ -79,7 +81,7 @@ internal sealed partial class RoundRunner(
             map = await services.Maps.GetAsync(last.TenantId, last.MapId, stoppingToken);
             if (map is not null)
             {
-                reaction = await ReactAsync(map, triggers, handled, stoppingToken);
+                reaction = await ReactAsync(map, triggers, handled, isTeamWorking, stoppingToken);
             }
         }
         finally
@@ -98,7 +100,8 @@ internal sealed partial class RoundRunner(
     private enum Reaction { Failed, Done, NothingToAdd }
 
     private async Task<Reaction> ReactAsync(
-        Map map, IReadOnlyList<AgentTrigger> triggers, ISet<string> handled, CancellationToken stoppingToken)
+        Map map, IReadOnlyList<AgentTrigger> triggers, ISet<string> handled, bool isTeamWorking,
+        CancellationToken stoppingToken)
     {
         using var limit = new CancellationTokenSource(_options.MaxRoundTime, services.TimeProvider);
         using var either = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, limit.Token);
@@ -127,7 +130,7 @@ internal sealed partial class RoundRunner(
         var sources = new SourcesOnMap(documents.Count > 0, services.CanSearchWeb(map), services.Web.IsAvailable);
         var isNewPhase = !isNewMap && triggers.Any(trigger => trigger.Kind == AgentTriggerKind.PhaseChanged);
         var hasNewSource = triggers.Any(trigger => trigger.Kind == AgentTriggerKind.InternetSwitchedOn);
-        var lead = order.Speakers.Count == 0 && (isNewPhase || hasNewSource)
+        var lead = order.Speakers.Count == 0 && (isNewPhase || hasNewSource) && !isTeamWorking
             ? LeadThatStarts(state.Phase, agents, sources.Any)
             : null;
         if (!isNewPhase && lead is { NeedsSources: false })
@@ -146,9 +149,20 @@ internal sealed partial class RoundRunner(
             return Reaction.Done;
         }
 
+        var userId = triggers[^1].UserId;
+        if (await services.Costs.FindUsedUpAsync(map, userId, cancellationToken) is { } usedUp)
+        {
+            if (review is null)
+            {
+                await ReportUsedUpAsync(map, history, usedUp);
+            }
+
+            return Reaction.Failed;
+        }
+
         var hasNothingToAdd = false;
 
-        var run = await runs.StartAsync(map, triggers[^1].UserId, RunMode.Interactive, cancellationToken);
+        var run = await runs.StartAsync(map, userId, RunMode.Interactive, cancellationToken);
         using var round = new Round(run.Id, run.StartedBy, map);
         var status = RunStatus.Failed;
         using var activity = AgentTelemetry.Start("agent_round", round, state.Phase);
@@ -181,7 +195,7 @@ internal sealed partial class RoundRunner(
             hasNothingToAdd = turns.Count == 0 && order.LetFacilitatorChoose;
             if (turns.Count > 0)
             {
-                await SpeakAsync(round, state, turns, conversation, cancellationToken);
+                await group.SpeakAsync(round, state, turns, conversation, cancellationToken);
             }
 
             foreach (var agent in order.RaisedHands)
@@ -196,7 +210,7 @@ internal sealed partial class RoundRunner(
             status = RunStatus.Stopped;
             throw;
         }
-        catch (Exception exception)
+        catch (Exception exception) when (round.UsedUp is null)
         {
             // Including a round that took too long.
             LogFailed(exception, map.Id);
@@ -204,14 +218,35 @@ internal sealed partial class RoundRunner(
                 map.TenantId, map.Id, "The agents could not answer. Please try again in a moment.", round.RunId,
                 CancellationToken.None));
         }
+        catch (Exception)
+        {
+            // The budget was used up halfway.
+        }
         finally
         {
-            await runs.FinishAsync(run, status);
+            await runs.FinishAsync(run, round.UsedUp is null ? status : RunStatus.BudgetReached, round.Cost);
+        }
+
+        if (round.UsedUp is { } kind)
+        {
+            await ReportUsedUpAsync(map, history, kind);
+            return Reaction.Failed;
         }
 
         return status != RunStatus.Completed ? Reaction.Failed
             : hasNothingToAdd ? Reaction.NothingToAdd
             : Reaction.Done;
+    }
+
+    /// <summary>Once: who goes on without the agents should not read it below every message.</summary>
+    private async Task ReportUsedUpAsync(Map map, IReadOnlyList<MapMessage> history, BudgetKind kind)
+    {
+        var text = BudgetText.ForAgents(kind, map, services.Costs.Currency);
+        if (history.LastOrDefault(message => message.Author.Kind != ActorKind.Human)?.Content != text)
+        {
+            await services.Notifier.MessagePostedAsync(await services.Chat.PostNoticeAsync(
+                map.TenantId, map.Id, text, runId: null, CancellationToken.None));
+        }
     }
 
     /// <summary>By the Facilitator, or by the app when the Facilitator is switched off.</summary>
@@ -362,108 +397,8 @@ internal sealed partial class RoundRunner(
                 + (lead is null ? null : $" The {lead.Name} has the lead in it."),
             agents, cancellationToken);
         return [.. chosen.Select(item => new SpeakerTurn(
-            item.Agent, item.Task, TurnReason.Message, focus, BranchesFor(round, state, item.Agent, item.Branches)))];
-    }
-
-    /// <summary>Only for many ideas in the phase that is meant for that; otherwise it is a normal turn.</summary>
-    private List<string> BranchesFor(
-        Round round, MapState state, AgentDefinition agent, IReadOnlyList<string> aliases)
-    {
-        if (state.Phase != Phase.Diverge || agent.LeadsPhase != Phase.Diverge)
-        {
-            return [];
-        }
-
-        var branches = aliases.Select(round.Aliases.Find).OfType<string>().Distinct(StringComparer.Ordinal)
-            .Where(id => id != state.RootNodeId && state.FindActiveNode(id) is not null)
-            .Take(_options.MaxParallelBranches).ToList();
-        return branches.Count > 1 ? branches : [];
-    }
-
-    private async Task SpeakAsync(
-        Round round, MapState state, IReadOnlyList<SpeakerTurn> turns, string conversation,
-        CancellationToken cancellationToken)
-    {
-        var clients = new List<IChatClient>();
-        try
-        {
-            var speakers = turns.Select((turn, index) => CreateSpeaker(
-                round, state, turn, [.. turns.Skip(index + 1).Select(next => next.Agent.Actor)], clients)).ToList();
-            var workflow = AgentWorkflowBuilder
-                .CreateGroupChatBuilderWith(agents => new FacilitatorManager(agents, round))
-                .AddParticipants(speakers)
-                .Build();
-
-            await using var run = await InProcessExecution.RunStreamingAsync(
-                workflow, new List<ChatMessage> { new(ChatRole.User, conversation) },
-                cancellationToken: cancellationToken);
-            await run.TrySendMessageAsync(new TurnToken(emitEvents: false));
-            await foreach (var item in run.WatchStreamAsync(cancellationToken))
-            {
-                if (item is WorkflowErrorEvent { Exception: { } exception })
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    throw new InvalidOperationException("The group chat of the agents failed.", exception);
-                }
-            }
-
-            cancellationToken.ThrowIfCancellationRequested();
-        }
-        finally
-        {
-            clients.ForEach(client => client.Dispose());
-        }
-    }
-
-    private TurnAgent CreateSpeaker(
-        Round round, MapState state, SpeakerTurn turn, IReadOnlyList<Actor> next, List<IChatClient> clients)
-    {
-        var branches = turn.BranchIds.Select(state.FindActiveNode).OfType<Node>().ToList();
-        return new TurnAgent(
-            branches.Count > 1
-                ? [.. branches.Select(branch => CreatePart(round, state.Phase, turn, branch, clients))]
-                : [CreatePart(round, state.Phase, turn, branch: null, clients)],
-            services, round, turn, next, logger);
-    }
-
-    private TurnPart CreatePart(
-        Round round, Phase phase, SpeakerTurn turn, Node? branch, List<IChatClient> clients)
-    {
-        var client = new ChatClientBuilder(models.Connect(round, phase, turn.Agent.Deployment, turn.Agent.Id))
-            .UseFunctionInvocation(configure: invoking =>
-                invoking.MaximumIterationsPerRequest = _options.MaxModelCallsPerTurn - 1)
-            .Build();
-        clients.Add(client);
-
-        var result = new TurnResult();
-        var tools = new AgentToolbox(services, round, turn.Agent, result);
-        var agent = new ChatClientAgent(client, new ChatClientAgentOptions
-        {
-            Id = turn.Agent.Id,
-            Name = turn.Agent.Name,
-            Description = turn.Agent.Role,
-            ChatOptions = new ChatOptions
-            {
-                Instructions = turn.Agent.Instructions,
-                MaxOutputTokens = turn.Agent.MaxOutputTokens,
-                Reasoning = turn.Agent.ReasoningEffort is { } effort ? new ReasoningOptions { Effort = effort } : null,
-
-                Tools = tools.Create(name =>
-
-                    // Who works on one of several branches does not speak for the whole agent.
-                    (branch is null || name != AgentToolbox.RaiseHand)
-
-                    // After a review, new suggestions would only start the next one.
-                    && (turn.Reason != TurnReason.SuggestionsReviewed || name == AgentToolbox.SetPhase)),
-            },
-        });
-
-        // Without the texts: telemetry says that an agent was called, not what people wrote.
-        return new TurnPart(
-            agent.AsBuilder()
-                .UseOpenTelemetry(AgentTelemetry.SourceName, telemetry => telemetry.EnableSensitiveData = false)
-                .Build(),
-            result, branch);
+            item.Agent, item.Task, TurnReason.Message, focus,
+            group.BranchesFor(round, state, item.Agent, item.Branches)))];
     }
 
     /// <summary>For an agent that was mentioned after two others.</summary>

@@ -6,13 +6,15 @@ using MindMapTogether.Application.Agents;
 using MindMapTogether.Application.Live;
 using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Operations;
+using MindMapTogether.Domain.Runs;
 
 namespace MindMapTogether.Agents.Orchestration;
 
 /// <summary>
 /// Lets agents work in the background, so that nobody waits for them. A map has one round at a time;
 /// what people say in the meantime goes into the next one. The queue is in memory: what is waiting
-/// when the app stops is lost, and people can simply ask again.
+/// when the app stops is lost, and people can simply ask again. A run of "Let the team work" goes round
+/// by round, and whoever says something in the meantime gets an answer in between.
 /// </summary>
 public sealed partial class AgentDispatcher : BackgroundService
 {
@@ -25,9 +27,11 @@ public sealed partial class AgentDispatcher : BackgroundService
     private readonly Lock _lock = new();
     private readonly Dictionary<MapKey, List<AgentTrigger>> _waiting = [];
     private readonly Dictionary<MapKey, Task> _workers = [];
+    private readonly Dictionary<MapKey, TeamRun> _teams = [];
     private readonly SemaphoreSlim _places;
 
     private readonly RoundRunner _runner;
+    private readonly AutopilotRunner _autopilot;
     private readonly IChatModelFactory _models;
     private readonly IMapActivity _activity;
     private readonly IMapNotifier _notifier;
@@ -37,6 +41,7 @@ public sealed partial class AgentDispatcher : BackgroundService
 
     internal AgentDispatcher(
         RoundRunner runner,
+        AutopilotRunner autopilot,
         IChatModelFactory models,
         IMapActivity activity,
         IMapNotifier notifier,
@@ -45,6 +50,7 @@ public sealed partial class AgentDispatcher : BackgroundService
         ILogger<AgentDispatcher> logger)
     {
         _runner = runner;
+        _autopilot = autopilot;
         _models = models;
         _activity = activity;
         _notifier = notifier;
@@ -60,6 +66,53 @@ public sealed partial class AgentDispatcher : BackgroundService
         if (_models.IsAvailable && !_queue.Writer.TryWrite(trigger))
         {
             LogQueueFull(trigger.MapId);
+        }
+    }
+
+    /// <summary>Returns false when the team is already at work on this map.</summary>
+    internal bool TryStartTeam(AgentRun run)
+    {
+        var key = new MapKey(run.TenantId, run.MapId);
+        lock (_lock)
+        {
+            if (!_teams.TryAdd(key, new TeamRun(run)))
+            {
+                return false;
+            }
+        }
+
+        if (_queue.Writer.TryWrite(new AgentTrigger(run.TenantId, run.MapId, run.StartedBy, AgentTriggerKind.TeamStarted)))
+        {
+            return true;
+        }
+
+        RemoveTeam(key);
+        return false;
+    }
+
+    /// <summary>The run that is going on; null when there is none.</summary>
+    internal AgentRun? FindTeam(string tenantId, string mapId) => TeamOn(new MapKey(tenantId, mapId))?.Run;
+
+    /// <summary>For a run that the app has stopped with halfway. Returns it as it is stored now.</summary>
+    internal async Task<AgentRun> CloseTeamAsync(AgentRun run)
+    {
+        using var team = new TeamRun(run);
+        await _autopilot.InterruptAsync(team);
+        return team.Run;
+    }
+
+    /// <summary>Breaks off what the team is doing. Returns the run; null when there was none.</summary>
+    internal AgentRun? StopTeam(string tenantId, string mapId, string personName)
+    {
+        lock (_lock)
+        {
+            if (!_teams.TryGetValue(new MapKey(tenantId, mapId), out var team))
+            {
+                return null;
+            }
+
+            team.Stop(personName);
+            return team.Run;
         }
     }
 
@@ -92,7 +145,8 @@ public sealed partial class AgentDispatcher : BackgroundService
 
     /// <summary>Whether people expect an answer. If not, the agents look without saying so.</summary>
     private static bool IsExpected(AgentTrigger trigger) =>
-        trigger.Kind is not (AgentTriggerKind.PersonJoined or AgentTriggerKind.SuggestionReviewed);
+        trigger.Kind is not (AgentTriggerKind.PersonJoined or AgentTriggerKind.SuggestionReviewed
+            or AgentTriggerKind.TeamStarted);
 
     public override void Dispose()
     {
@@ -153,11 +207,20 @@ public sealed partial class AgentDispatcher : BackgroundService
         {
             do
             {
-                await WaitForSilenceAsync(key, stoppingToken);
+                // People first: the team goes on when they have their answer.
+                var team = TeamOn(key);
+                var isForPeople = team is null || IsAnybodyWaiting(key);
+                if (isForPeople)
+                {
+                    await WaitForSilenceAsync(key, stoppingToken);
+                }
+
                 await _places.WaitAsync(stoppingToken);
                 try
                 {
-                    await RunRoundAsync(key, handled, stoppingToken);
+                    await (isForPeople
+                        ? RunRoundAsync(key, handled, team is not null, stoppingToken)
+                        : RunTeamAsync(key, team!, stoppingToken));
                 }
                 finally
                 {
@@ -169,6 +232,75 @@ public sealed partial class AgentDispatcher : BackgroundService
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
             // The app is stopping, and nothing new is handed out any more.
+            if (TeamOn(key) is { } team)
+            {
+                await InterruptAsync(key, team);
+            }
+        }
+    }
+
+    /// <summary>One round of a run.</summary>
+    private async Task RunTeamAsync(MapKey key, TeamRun team, CancellationToken stoppingToken)
+    {
+        var goesOn = false;
+        try
+        {
+            goesOn = await _autopilot.WorkAsync(team, stoppingToken);
+        }
+        catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
+        {
+            LogRoundFailed(exception, key.MapId);
+        }
+
+        if (!goesOn)
+        {
+            RemoveTeam(key);
+        }
+    }
+
+    private async Task InterruptAsync(MapKey key, TeamRun team)
+    {
+        try
+        {
+            await _autopilot.InterruptAsync(team);
+        }
+        catch (Exception exception)
+        {
+            LogRoundFailed(exception, key.MapId);
+        }
+
+        RemoveTeam(key);
+    }
+
+    private TeamRun? TeamOn(MapKey key)
+    {
+        lock (_lock)
+        {
+            return _teams.GetValueOrDefault(key);
+        }
+    }
+
+    private void RemoveTeam(MapKey key)
+    {
+        lock (_lock)
+        {
+            if (_teams.Remove(key, out var team))
+            {
+                team.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether somebody needs an answer before the team goes on. What the team takes care of itself is
+    /// forgotten: it sees what people accept, and says at the end what is next.
+    /// </summary>
+    private bool IsAnybodyWaiting(MapKey key)
+    {
+        lock (_lock)
+        {
+            _waiting[key].RemoveAll(trigger => trigger.Kind == AgentTriggerKind.InternetSwitchedOn || !IsExpected(trigger));
+            return _waiting[key].Count > 0;
         }
     }
 
@@ -176,7 +308,7 @@ public sealed partial class AgentDispatcher : BackgroundService
     {
         lock (_lock)
         {
-            if (_waiting[key].Count > 0)
+            if (_waiting[key].Count > 0 || _teams.ContainsKey(key))
             {
                 return false;
             }
@@ -187,7 +319,8 @@ public sealed partial class AgentDispatcher : BackgroundService
         }
     }
 
-    private async Task RunRoundAsync(MapKey key, HashSet<string> handled, CancellationToken stoppingToken)
+    private async Task RunRoundAsync(
+        MapKey key, HashSet<string> handled, bool isTeamWorking, CancellationToken stoppingToken)
     {
         List<AgentTrigger> triggers;
         lock (_lock)
@@ -205,7 +338,7 @@ public sealed partial class AgentDispatcher : BackgroundService
 
         try
         {
-            await _runner.RunAsync(triggers, handled, stoppingToken);
+            await _runner.RunAsync(triggers, handled, stoppingToken, isTeamWorking);
         }
         catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
         {

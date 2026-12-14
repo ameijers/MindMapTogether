@@ -21,7 +21,9 @@ public sealed class PassageSplitterTests
     {
         var passage = Split("# One\n\nShort.\n\n# Two\n\nAlso short.").ShouldHaveSingleItem();
 
-        passage.Section.ShouldBe("One");
+
+        // Otherwise the source would point to the first section only.
+        passage.Section.ShouldBe("One and the sections after it");
         passage.Text.ShouldContain("Also short.");
     }
 

@@ -42,7 +42,7 @@ export interface DemoStage {
   readonly tellTeam: (status: TeamStatus) => void;
   readonly post: (message: ChatMessage) => void;
   /** Returns the id of the new node. */
-  readonly suggest: (agent: Actor, label: string, runId: string) => string;
+  readonly suggest: (agent: Actor, label: string, runId: string, parentId?: string) => string;
   readonly nextMessageId: () => string;
 }
 
@@ -112,6 +112,8 @@ export async function letSpeak(
       createdAt: new Date().toISOString(),
       questions,
       documentId: null,
+      cost: 0.004,
+      checkpoint: null,
     });
   }
   stage.tellTeam(idle);

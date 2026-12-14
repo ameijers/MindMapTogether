@@ -78,6 +78,21 @@ public sealed class MapServiceTests
     }
 
     [Fact]
+    public async Task Budgets_can_be_changed_one_by_one()
+    {
+        var map = await CreateAsync(new NewMap("Map"));
+
+        var updated = (await _service.UpdateAsync(
+            Alice, map.Id, new MapUpdate(MapBudget: 25m), Cancel)).Value.ShouldNotBeNull();
+
+        (updated.Settings.RunBudget, updated.Settings.MapBudget).ShouldBe((1m, 25m));
+        foreach (var update in new[] { new MapUpdate(MapBudget: -1m), new MapUpdate(RunBudget: 1_001m) })
+        {
+            (await _service.UpdateAsync(Alice, map.Id, update, Cancel)).Status.ShouldBe(ServiceStatus.Invalid);
+        }
+    }
+
+    [Fact]
     public async Task Update_is_validated()
     {
         var map = await CreateAsync(new NewMap("Map"));

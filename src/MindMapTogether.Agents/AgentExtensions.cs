@@ -14,7 +14,8 @@ public static class AgentExtensions
 {
     /// <summary>
     /// Adds the agents of the "Agents" section. They need an <see cref="IChatModelFactory"/>, an
-    /// <see cref="IMapNotifier"/> and an <see cref="IMapActivity"/> from elsewhere.
+    /// <see cref="IMapNotifier"/>, an <see cref="IMapActivity"/> and an
+    /// <see cref="Application.Cost.ICostService"/> from elsewhere.
     /// </summary>
     public static TBuilder AddAgents<TBuilder>(this TBuilder builder)
         where TBuilder : IHostApplicationBuilder
@@ -35,9 +36,15 @@ public static class AgentExtensions
         builder.Services.AddSingleton<RunRecorder>();
         builder.Services.AddSingleton<SpeakerChooser>();
         builder.Services.AddSingleton<RecapWriter>();
+        builder.Services.AddSingleton<GroupChat>();
         builder.Services.AddSingleton<RoundRunner>();
+        builder.Services.AddSingleton<RoundPlanner>();
+        builder.Services.AddSingleton<CheckpointWriter>();
+        builder.Services.AddSingleton<AutopilotRunner>();
+        builder.Services.AddSingleton<AutopilotService>();
         builder.Services.AddSingleton(services => new AgentDispatcher(
             services.GetRequiredService<RoundRunner>(),
+            services.GetRequiredService<AutopilotRunner>(),
             services.GetRequiredService<IChatModelFactory>(),
             services.GetRequiredService<IMapActivity>(),
             services.GetRequiredService<IMapNotifier>(),

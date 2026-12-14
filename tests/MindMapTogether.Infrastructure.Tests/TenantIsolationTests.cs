@@ -153,6 +153,80 @@ public sealed class TenantIsolationTests(CosmosFixture cosmos)
     }
 
     [Fact]
+    public async Task Costs_are_added_up_within_one_tenant()
+    {
+        var tenantId = NewTenant();
+        var intruder = NewTenant();
+        var may = new DateTimeOffset(2026, 5, 1, 0, 0, 0, TimeSpan.Zero);
+        await AddAsync(tenantId, "1", "map", Alice.Id, may, cost: 0.25m);
+        await AddAsync(tenantId, "2", "map", Bob.Id, may.AddDays(3), cost: 0.5m);
+        await AddAsync(tenantId, "3", "map", Alice.Id, may.AddMonths(1).AddMilliseconds(-1), cost: null);
+        await AddAsync(tenantId, "4", "other-map", Alice.Id, may.AddHours(5), cost: 0.125m);
+        await AddAsync(tenantId, "5", "map", Alice.Id, may.AddMonths(1), cost: null, agent: "critic");
+        await AddAsync(intruder, "1", "map", Alice.Id, may, cost: 8m);
+
+        var map = await cosmos.Usage.SumForMapAsync(tenantId, "map", Cancel);
+        map.OrderBy(sum => sum.Agent).ShouldBe(
+        [
+            new UsageSum("critic", "fast-model", 0, new UsageAmounts(100, 40, 30, 20, 0, 2, 1)),
+            new UsageSum("explorer", "fast-model", 0.75m, new UsageAmounts(100, 40, 30, 20, 0, 2, 1)),
+        ]);
+
+        // A month starts at its first moment, and ends just before the next one.
+        (await cosmos.Usage.SumForUserAsync(tenantId, Alice.Id, may, may.AddMonths(1), Cancel)).ShouldBe(
+            [new UsageSum("explorer", "fast-model", 0.375m, new UsageAmounts(100, 40, 30, 20, 0, 2, 1))]);
+
+        (await cosmos.Usage.SumForMapAsync(intruder, "map", Cancel)).ShouldHaveSingleItem().Cost.ShouldBe(8m);
+        (await cosmos.Usage.SumForUserAsync(intruder, Alice.Id, may, may.AddMonths(1), Cancel))
+            .ShouldHaveSingleItem().Cost.ShouldBe(8m);
+        (await cosmos.Usage.SumForMapAsync(NewTenant(), "map", Cancel)).ShouldBeEmpty();
+        (await cosmos.Usage.SumForUserAsync(NewTenant(), Alice.Id, may, may.AddMonths(1), Cancel)).ShouldBeEmpty();
+
+        Task AddAsync(
+            string tenant, string id, string mapId, string userId, DateTimeOffset at, decimal? cost,
+            string agent = "explorer") =>
+            cosmos.Usage.AddAsync(
+                tenant,
+                new UsageRecord(
+                    id, tenant, mapId, "run", userId, agent, "fast-model", 100, 40, 20, 5, cost,
+                    cost is null ? null : "EUR", at, Searches: 2, CacheWriteTokens: 30, DocumentSearches: 1),
+                Cancel);
+    }
+
+    [Fact]
+    public async Task Latest_runs_of_one_kind_are_listed_within_one_map_and_tenant()
+    {
+        var tenantId = NewTenant();
+        var intruder = NewTenant();
+        await SaveAsync(tenantId, "map", "run-1", RunMode.Autopilot);
+        await SaveAsync(tenantId, "map", "run-2", RunMode.Interactive);
+        await SaveAsync(tenantId, "map", "run-3", RunMode.Autopilot);
+        await SaveAsync(tenantId, "map", "run-4", RunMode.Autopilot);
+        await SaveAsync(tenantId, "other-map", "run-5", RunMode.Autopilot);
+        await SaveAsync(intruder, "map", "run-6", RunMode.Autopilot);
+
+        (await ListAsync(tenantId, 2)).ShouldBe(["run-4", "run-3"]);
+        (await ListAsync(tenantId, 10)).ShouldBe(["run-4", "run-3", "run-1"]);
+        (await ListAsync(intruder, 10)).ShouldBe(["run-6"]);
+        (await ListAsync(NewTenant(), 10)).ShouldBeEmpty();
+
+        var details = (await cosmos.Runs.GetAsync(tenantId, "map", "run-1", Cancel)).ShouldNotBeNull();
+        details.Rounds.ShouldNotBeNull().ShouldHaveSingleItem().Turns.ShouldBe([new RunTurn("critic", "Text", 2, 0.01m)]);
+        (details.EndReason, details.Counts).ShouldBe((RunEndReason.Enough, new RunCounts(1, 1, 0, 0)));
+
+        async Task<IEnumerable<string>> ListAsync(string tenant, int maxCount) =>
+            (await cosmos.Runs.ListLatestAsync(tenant, "map", RunMode.Autopilot, maxCount, Cancel)).Select(run => run.Id);
+
+        Task SaveAsync(string tenant, string mapId, string id, RunMode mode) => cosmos.Runs.SaveAsync(
+            tenant,
+            new AgentRun(
+                id, tenant, mapId, mode, 3, 1, 1m, 0.25m, AcceptancePolicy.ReviewAtCheckpoint, null,
+                RunStatus.Completed, Alice.Id, DateTimeOffset.UnixEpoch, null, "Goal", RunEndReason.Enough,
+                [new RunRound(1, "Plan", [new RunTurn("critic", "Text", 2, 0.01m)])], new RunCounts(1, 1, 0, 0)),
+            Cancel);
+    }
+
+    [Fact]
     public async Task Maps_with_the_same_id_in_two_tenants_stay_apart()
     {
         var ours = await CreateAsync(cosmos);

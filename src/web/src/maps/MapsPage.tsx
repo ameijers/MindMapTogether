@@ -23,6 +23,7 @@ import { ActorAvatar } from '../agents/ActorAvatar';
 import { useBackend } from '../api/backend';
 import { SignInNeededError } from '../api/hubConnection';
 import { Placeholder } from '../common/Placeholder';
+import { MyUsage } from '../cost/MyUsage';
 import { strings } from '../strings';
 import { MapCard } from './MapCard';
 import { NewMapDialog } from './NewMapDialog';
@@ -170,6 +171,8 @@ export function MapsPage() {
             ))}
           </ul>
         )}
+
+        {maps && <MyUsage />}
       </main>
 
       <NewMapDialog

@@ -56,6 +56,19 @@ public sealed class AgentRuntimeOptions
 
     public TimeSpan MaxRoundTime { get; set; } = TimeSpan.FromMinutes(3);
 
+    /// <summary>Rounds in one run of "Let the team work".</summary>
+    public int MaxRunRounds { get; set; } = 5;
+
+    /// <summary>Agents that work in one round of a run.</summary>
+    public int MaxAgentsPerRunRound { get; set; } = 3;
+
+    /// <summary>Suggestions of all agents in one run. People have to look at every one of them.</summary>
+    public int MaxSuggestionsPerRun { get; set; } = 30;
+
+    public int RunPlanMaxOutputTokens { get; set; } = 1_500;
+
+    public int CheckpointMaxOutputTokens { get; set; } = 1_000;
+
     public int MaxParallelRounds { get; set; } = 4;
 
     public int MaxModelCallsPerTurn { get; set; } = 6;

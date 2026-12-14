@@ -3,9 +3,10 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MindMapTogether.Application.Chat;
+using MindMapTogether.Application.Cost;
 using MindMapTogether.Application.Knowledge;
 using MindMapTogether.Application.Live;
-using MindMapTogether.Application.Usage;
+using MindMapTogether.Application.Maps;
 using MindMapTogether.Domain.Documents;
 using MindMapTogether.Domain.Usage;
 
@@ -14,11 +15,20 @@ namespace MindMapTogether.Application.Documents;
 /// <summary>Reads documents in the background and cleans up after documents that were deleted.</summary>
 public sealed partial class DocumentWorker(
     DocumentBacklog backlog, IDocumentRepository documents, IDocumentStore store, IDocumentReader reader,
-    ILinkReader links, IKnowledgeService knowledge, ChatService chat, IUsageRepository usage, IMapNotifier notifier,
+    ILinkReader links, IKnowledgeService knowledge, ChatService chat, IMapRepository maps, ICostService costs,
+    IMapNotifier notifier,
     IOptions<DocumentOptions> options, TimeProvider timeProvider, ILogger<DocumentWorker> logger) : BackgroundService
 {
     /// <summary>What a usage record has instead of the name of an agent.</summary>
     public const string UsageAgent = "documents";
+
+    private const string EmbeddingService = "embedding-model";
+    private const string ReadingService = "content-understanding";
+    private const string DigitalReadingService = "content-understanding-digital";
+
+    /// <summary>The services that must have a price.</summary>
+    public static IReadOnlyList<string> PaidServices { get; } =
+        [EmbeddingService, ReadingService, DigitalReadingService];
 
     /// <summary>A document that brings the application down each time is not started over and over.</summary>
     private const int MaxAttempts = 3;
@@ -99,6 +109,13 @@ public sealed partial class DocumentWorker(
             return;
         }
 
+        if (await maps.GetAsync(task.TenantId, task.MapId, stoppingToken) is { } map
+            && await costs.FindUsedUpAsync(map, document.AddedBy.Id, stoppingToken) is { } budget)
+        {
+            await FailAsync(document, BudgetText.ForDocument(budget, map, costs.Currency), stoppingToken);
+            return;
+        }
+
         document = document with { Attempts = document.Attempts + 1 };
         if (!await documents.UpdateAsync(task.TenantId, document, stoppingToken))
         {
@@ -167,7 +184,7 @@ public sealed partial class DocumentWorker(
         };
         await store.SaveTextAsync(document.TenantId, document.MapId, document.Id, passages, cancellationToken);
         var tokens = await knowledge.IndexAsync(document.TenantId, document, passages, cancellationToken);
-        await RecordAsync(document, "embedding-model", tokens, pages: null);
+        await RecordAsync(document, EmbeddingService, tokens, pages: null);
         return document;
     }
 
@@ -227,21 +244,23 @@ public sealed partial class DocumentWorker(
     }
 
     /// <summary>What was used is recorded, also when the application is just stopping.</summary>
-    private Task RecordAsync(DocumentInfo document, string service, long tokens, int? pages)
+    private async Task RecordAsync(DocumentInfo document, string service, long tokens, int? pages)
     {
         var now = timeProvider.GetUtcNow();
-        return usage.AddAsync(
+        await costs.RecordAsync(
             document.TenantId,
             new UsageRecord(
                 Guid.CreateVersion7(now).ToString(), document.TenantId, document.MapId, RunId: null,
                 document.AddedBy.Id, UsageAgent, service, tokens, CachedInputTokens: 0, OutputTokens: 0,
-                ReasoningTokens: 0, EstimatedCost: null, Currency: null, now, pages),
-            CancellationToken.None);
+                ReasoningTokens: 0, EstimatedCost: null, Currency: null, now, pages));
+        await notifier.UsageChangedAsync(new UsageChange(
+            document.TenantId, document.MapId,
+            await costs.GetMapCostAsync(document.TenantId, document.MapId, CancellationToken.None), costs.Currency));
     }
 
     /// <summary>A PDF costs much more to read than a file in which the text is stored as text.</summary>
     private static string ServiceOf(DocumentFormat format) =>
-        format == DocumentFormat.Pdf ? "content-understanding" : "content-understanding-digital";
+        format == DocumentFormat.Pdf ? ReadingService : DigitalReadingService;
 
     /// <summary>A link can lead to a file, which is then recognised in the same way as an upload.</summary>
     private static DocumentFormat FormatOf(byte[] content, string? contentType) =>
