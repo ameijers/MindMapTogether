@@ -18,6 +18,15 @@ Object.assign(window, {
 });
 Object.assign(Element.prototype, { scrollIntoView: () => undefined });
 
+// jsdom does no layout, so to Fluent UI everything is invisible. A dialog then gets the focus itself
+// instead of its first field, and is hidden from screen readers after a moment.
+Object.defineProperty(HTMLElement.prototype, 'offsetParent', {
+  get(this: HTMLElement) {
+    return this.parentElement;
+  },
+});
+document.body.getBoundingClientRect = () => new DOMRect(0, 0, 1280, 800);
+
 afterEach(() => {
   cleanup();
 });

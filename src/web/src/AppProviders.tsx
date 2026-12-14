@@ -1,4 +1,4 @@
-import { FluentProvider, useModalAttributes } from '@fluentui/react-components';
+import { FluentProvider, useFocusFinders } from '@fluentui/react-components';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { ApiError } from './api/httpApi';
@@ -17,13 +17,11 @@ function createQueryClient(): QueryClient {
 }
 
 /**
- * Keeps Fluent UI's focus management running, from the start and between two screens. It hides from
- * screen readers what isn't in the open dialog. When it starts together with the first dialog, it can
- * miss that the dialog has the focus, and hides the dialog too. When it stops, it forgets to show the
- * rest of the page again.
+ * Keeps Fluent UI's focus management running between two screens. It stops when no component uses it,
+ * and then forgets that a dialog has hidden the rest of the page from screen readers.
  */
-export function FocusManagement() {
-  useModalAttributes();
+function FocusManagement() {
+  useFocusFinders();
   return null;
 }
 
