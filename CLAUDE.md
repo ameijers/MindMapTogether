@@ -33,6 +33,7 @@ src/
   web/                              React + TypeScript SPA (Vite)
 tests/                              Domain, Application, Infrastructure, Agents and Api tests
 infra/                              Bicep templates
+scripts/                            registering the agents in Foundry
 docs/adr/, docs/agents/             decisions, agent prompt design notes
 docs/setup-entra.md                 app registrations for sign-in
 docs/setup-deploy.md                the Azure environment and deployment

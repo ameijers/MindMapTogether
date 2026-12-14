@@ -77,6 +77,14 @@ In the [Entra admin center](https://entra.microsoft.com): **App registrations** 
 
 Then open the address and sign in.
 
+## 6. Show the agents in Foundry
+
+```bash
+npm run register-agents
+```
+
+The agents run in the app, so the [Foundry portal](https://ai.azure.com) doesn't know them by itself. After this you find them in the project under **Build** → **Agents**, with their traces. Do it again when an agent is added or its role changes.
+
 ## Changing something later
 
 | What | How |

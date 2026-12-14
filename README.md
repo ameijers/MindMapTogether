@@ -686,6 +686,7 @@ Multi-tenancy is mostly a configuration and data-partitioning concern. Rules to 
 - Logging stops for the day at 1 GB (parameter), so that a mistake can't become expensive.
 - Agent Framework / Foundry tracing for model calls, tool calls, latency and token usage; Application Insights connected to the Foundry project.
 - The spans of a round, a turn and a model call carry `tenantId`, `mapId`, `runId`, `agentName` and `phase`. They never contain what people or agents wrote.
+- The agents are registered in the Foundry project as **external agents**: they run in our API, and Foundry shows their traces under Build > Agents. It matches them by `gen_ai.agent.id`, which is the id of the agent in the configuration. `npm run register-agents` does this, once per environment and again when an agent is added or its role changes.
 - The query of a URL is hidden in traces, because the one of the hub holds the access token. Azure Monitor shows it unless told otherwise.
 - Dashboards: active maps, runs per day, cost per agent/model, failed runs, document ingestion failures, p95 agent latency.
 - Alerts: budget nearly reached, ingestion failure rate, agent error rate.
@@ -741,6 +742,7 @@ Multi-tenancy is mostly a configuration and data-partitioning concern. Rules to 
 ├─ CLAUDE.md                      ← working agreements for Claude Code
 ├─ azure.yaml                     ← azd configuration
 ├─ infra/                         ← Bicep templates
+├─ scripts/                       ← registering the agents in Foundry
 ├─ docs/
 │  ├─ adr/                        ← architecture decision records
 │  ├─ agents/                     ← agent prompt design notes

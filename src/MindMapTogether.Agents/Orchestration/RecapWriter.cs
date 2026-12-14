@@ -98,7 +98,7 @@ internal sealed partial class RecapWriter(
             return;
         }
 
-        using var activity = AgentTelemetry.Start("agent_recap", round, state.Phase, facilitator.Id);
+        using var activity = AgentTelemetry.StartAgent(facilitator, round, state.Phase);
         using var client = models.Connect(round, state.Phase, _options.LightDeployment, facilitator.Id);
         var hasDocuments = await services.Knowledge.HasDocumentsAsync(map.TenantId, map.Id, cancellationToken);
         var outline = round.Untrusted.Wrap(MapOutline.OfMap(state, round.Aliases, _options.MaxMapTokens / 2));

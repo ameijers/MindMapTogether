@@ -72,7 +72,7 @@ internal sealed partial class OutcomeWriter(
         AgentRun run, Map map, MapState state, AgentDefinition builder, CancellationToken cancellationToken)
     {
         using var round = new Round(run.Id, run.StartedBy, map);
-        using var activity = AgentTelemetry.Start("outcome_update", round, state.Phase, builder.Id);
+        using var activity = AgentTelemetry.StartAgent(builder, round, state.Phase);
         var isLead = builder.LeadsPhase == state.Phase;
         var result = new TurnResult();
         using var client = new ChatClientBuilder(models.Connect(

@@ -9,6 +9,7 @@
     "test": "npm --prefix src/web test",
     "test:all": "dotnet test && npm --prefix src/web test",
     "lint": "dotnet format --verify-no-changes && npm --prefix src/web run lint && npm --prefix src/web run format:check",
+    "register-agents": "node scripts/register-agents.mjs",
     "format": "dotnet format && npm --prefix src/web run format"
   }
 }

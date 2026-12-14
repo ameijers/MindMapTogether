@@ -36,7 +36,7 @@ Agents join the group chat and suggest changes to the map. The hub has to stay f
 
 ## Alternatives considered
 
-- **Agents hosted by Foundry:** less to run ourselves, but our chat rules, our operation log and streaming to several people would have to be built around it.
+- **Agents hosted by Foundry:** less to run ourselves, but our chat rules, our operation log and streaming to several people would have to be built around it. The agents are registered there as external agents, so that Foundry shows their traces.
 - **Letting a model manage the whole conversation:** more flexible, but slower, more expensive and hard to test.
 - **A queue in Service Bus:** survives a restart. Not worth a service while there is one instance and a lost answer only means asking again.
 

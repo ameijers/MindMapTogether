@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using MindMapTogether.Agents.Orchestration;
 using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Operations;
@@ -52,6 +54,30 @@ public sealed class OutcomeKeeperTests : IDisposable
 
         Model.Calls.ShouldHaveSingleItem().Deployment.ShouldBe("reasoning-model");
         _fixture.Store.Runs.ShouldHaveSingleItem().Status.ShouldBe(RunStatus.Completed);
+    }
+
+    [Fact]
+    public async Task Traces_name_the_agent_in_the_way_that_Foundry_looks_for()
+    {
+        var spans = new ConcurrentQueue<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == AgentTelemetry.SourceName,
+            Sample = (ref _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = spans.Enqueue,
+        };
+        ActivitySource.AddActivityListener(listener);
+        await _fixture.AddNodeAsync("a", "Soup");
+        Model.Script("builder", Text("Nothing"));
+
+        await _fixture.CreateOutcomeWriter().WriteAsync(AgentFixture.Tenant, AgentFixture.MapId, "alice", Cancel);
+
+        // Other tests run at the same time, so look at this run only.
+        var runId = _fixture.Store.Runs.ShouldHaveSingleItem().Id;
+        var span = spans.Single(item => (string?)item.GetTagItem("runId") == runId
+            && (string?)item.GetTagItem("gen_ai.operation.name") == "invoke_agent");
+        span.OperationName.ShouldBe("invoke_agent Builder(builder)");
+        span.GetTagItem("gen_ai.agent.id").ShouldBe("builder");
     }
 
     [Fact]
