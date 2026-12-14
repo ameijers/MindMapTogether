@@ -44,6 +44,6 @@ public sealed class ChatRepositoryTests(CosmosFixture cosmos)
         var time = DateTimeOffset.UnixEpoch.AddMinutes(number);
         return new ChatMessage(
             Guid.CreateVersion7(time).ToString(), _tenantId, "map", author, MessageKind.Message, $"Message {number}",
-            ["bob"], ["node"], null, clientMessageId, time);
+            ["bob"], ["node"], null, clientMessageId, time, [new HumanQuestion("Who is it for?", ["Children", "Adults"])]);
     }
 }

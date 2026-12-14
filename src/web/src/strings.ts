@@ -139,7 +139,7 @@ export const strings = {
     suggestionCount: (count: number) => plural(count, 'open suggestion', 'open suggestions'),
     outcomePlaceholder: 'The result of your map',
     outcomeHint:
-      'Key ideas, decisions, open questions and next steps will be collected here once the agents join.',
+      'Key ideas, decisions, open questions and next steps will be collected here in a later step.',
     activityPlaceholder: 'What the agents do and cost',
     activityHint: 'Agent runs and their costs will show up here.',
   },
@@ -234,14 +234,21 @@ export const strings = {
   chat: {
     label: 'Group chat',
     empty: 'Start the conversation',
-    emptyHint: 'Everybody on this map reads along. The agents will join in a later step.',
+    emptyHint: 'Everybody on this map reads along. Write @ to ask a person or an agent something.',
     placeholder: 'Write a message, @ to mention',
     send: 'Send',
     sending: 'Sending…',
     notSent: 'Not sent.',
     discard: 'Discard',
     older: 'Show older messages',
-    agentsLater: 'The agents cannot answer yet. They join in a later step.',
+    agentsNeedEditor: 'The agents only answer people who can edit this map.',
+    thinking: (name: string) => `${name} is thinking…`,
+    writing: 'is writing…',
+    letSpeak: 'Let them speak',
+    goAhead: (name: string) => `@${name} go ahead.`,
+    questions: 'Questions for you',
+    yourAnswer: 'Your answer',
+    sendAnswers: (count: number) => (count === 1 ? 'Send answer' : 'Send answers'),
     typing: (names: readonly string[]) =>
       names.length === 1
         ? `${names[0] ?? ''} is typing…`
@@ -253,7 +260,7 @@ export const strings = {
     raisedHand: (name: string, about: string | null) =>
       about === null ? `${name} raised a hand` : `${name} raised a hand about “${about}”`,
     acceptAll: (count: number) =>
-      `Accept ${count === 1 ? 'the suggestion' : `all ${String(count)} suggestions`} of this message`,
+      count === 1 ? 'Accept the suggestion' : `Accept all ${String(count)} suggestions`,
     linkedNodes: 'Nodes in this message',
     linkSelected: (label: string) => `Link “${label}”`,
     removeLink: (label: string) => `Remove the link to “${label}”`,
@@ -289,14 +296,5 @@ export const strings = {
       phase: (phase: string) => `Go to the phase ${phase}`,
       other: 'Another change',
     },
-  },
-
-  agents: {
-    facilitator: { name: 'Facilitator', role: 'Leads the session' },
-    explorer: { name: 'Explorer', role: 'Finds new ideas' },
-    researcher: { name: 'Researcher', role: 'Looks for evidence' },
-    critic: { name: 'Critic', role: 'Finds gaps and risks' },
-    structurer: { name: 'Structurer', role: 'Keeps the map tidy' },
-    builder: { name: 'Builder', role: 'Writes the outcome' },
   },
 } as const;

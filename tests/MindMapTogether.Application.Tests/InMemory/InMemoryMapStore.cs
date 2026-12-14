@@ -2,10 +2,12 @@ using System.Text.Json;
 using MindMapTogether.Application.Chat;
 using MindMapTogether.Application.Maps;
 using MindMapTogether.Application.Operations;
+using MindMapTogether.Application.Usage;
 using MindMapTogether.Domain.Chat;
 using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Operations;
 using MindMapTogether.Domain.Runs;
+using MindMapTogether.Domain.Usage;
 
 namespace MindMapTogether.Application.Tests.InMemory;
 
@@ -13,13 +15,15 @@ namespace MindMapTogether.Application.Tests.InMemory;
 /// Keeps everything as JSON, like the real database will. So every read gives new objects, and a
 /// type that does not survive serialisation fails the tests.
 /// </summary>
-internal sealed class InMemoryMapStore : IMapRepository, IOperationRepository, IChatRepository, IRunRepository
+internal sealed class InMemoryMapStore
+    : IMapRepository, IOperationRepository, IChatRepository, IRunRepository, IUsageRepository
 {
     private static readonly JsonSerializerOptions JsonOptions = MapJson.CreateOptions();
 
     private readonly Lock _lock = new();
     private readonly Dictionary<(string TenantId, string MapId), StoredMap> _maps = [];
     private readonly Dictionary<(string TenantId, string MapId, string RunId), string> _runs = [];
+    private readonly List<UsageRecord> _usage = [];
 
     /// <summary>Runs just before an operation is saved, to let a test get in between.</summary>
     public Func<Task>? BeforeAppend { get; set; }
@@ -32,7 +36,35 @@ internal sealed class InMemoryMapStore : IMapRepository, IOperationRepository, I
     public void Add(Map map, MapState state) =>
         _maps.Add((map.TenantId, map.Id), new StoredMap { Map = Serialize(map), State = Serialize(state) });
 
-    public void Save(AgentRun run) => _runs[(run.TenantId, run.MapId, run.Id)] = Serialize(run);
+    public IReadOnlyList<AgentRun> Runs
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return [.. _runs.Values.Select(Deserialize<AgentRun>).OrderBy(run => run.Id, StringComparer.Ordinal)];
+            }
+        }
+    }
+
+    public IReadOnlyList<UsageRecord> Usage
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return [.. _usage];
+            }
+        }
+    }
+
+    public void Save(AgentRun run)
+    {
+        lock (_lock)
+        {
+            _runs[(run.TenantId, run.MapId, run.Id)] = Serialize(run);
+        }
+    }
 
     public async Task<Map?> GetAsync(string tenantId, string mapId, CancellationToken cancellationToken)
     {
@@ -193,7 +225,27 @@ internal sealed class InMemoryMapStore : IMapRepository, IOperationRepository, I
         string tenantId, string mapId, string runId, CancellationToken cancellationToken)
     {
         await Task.Yield();
-        return _runs.TryGetValue((tenantId, mapId, runId), out var json) ? Deserialize<AgentRun>(json) : null;
+        lock (_lock)
+        {
+            return _runs.TryGetValue((tenantId, mapId, runId), out var json) ? Deserialize<AgentRun>(json) : null;
+        }
+    }
+
+    public async Task SaveAsync(string tenantId, AgentRun run, CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        run.TenantId.ShouldBe(tenantId);
+        Save(run);
+    }
+
+    public async Task AddAsync(string tenantId, UsageRecord record, CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        record.TenantId.ShouldBe(tenantId);
+        lock (_lock)
+        {
+            _usage.Add(record);
+        }
     }
 
     private T? Read<T>(string tenantId, string mapId, Func<StoredMap, T> read)

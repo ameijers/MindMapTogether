@@ -13,9 +13,11 @@ public sealed record ChatMessageResponse(
     IReadOnlyList<string> LinkedNodeIds,
     string? RunId,
     string? ClientMessageId,
-    DateTimeOffset CreatedAt)
+    DateTimeOffset CreatedAt,
+    IReadOnlyList<HumanQuestion>? Questions)
 {
     public static ChatMessageResponse From(ChatMessage message) => new(
         message.Id, message.MapId, message.Author, message.Kind, message.Content, message.Mentions,
-        message.LinkedNodeIds, message.RunId, message.ClientMessageId, message.CreatedAt);
+        message.LinkedNodeIds, message.RunId, message.ClientMessageId, message.CreatedAt,
+        message.Questions);
 }

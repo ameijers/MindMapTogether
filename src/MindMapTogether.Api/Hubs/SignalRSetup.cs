@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.Azure.SignalR;
 using MindMapTogether.Api.RateLimiting;
 using MindMapTogether.Application;
+using MindMapTogether.Application.Live;
 
 namespace MindMapTogether.Api.Hubs;
 
@@ -17,6 +18,9 @@ internal static class SignalRSetup
     public static WebApplicationBuilder AddMapHub(this WebApplicationBuilder builder)
     {
         builder.Services.AddSingleton<PresenceTracker>();
+        builder.Services.AddSingleton<IMapActivity>(services => services.GetRequiredService<PresenceTracker>());
+        builder.Services.AddSingleton<HubMapNotifier>();
+        builder.Services.AddSingleton<IMapNotifier>(services => services.GetRequiredService<HubMapNotifier>());
         builder.Services.AddSingleton<IUserIdProvider, UserIdProvider>();
         builder.Services.AddSingleton<HubRateLimitFilter>();
 

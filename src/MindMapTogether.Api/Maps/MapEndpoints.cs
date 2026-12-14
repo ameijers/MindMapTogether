@@ -1,3 +1,4 @@
+using MindMapTogether.Agents.Orchestration;
 using MindMapTogether.Api.Contracts;
 using MindMapTogether.Application;
 using MindMapTogether.Application.Chat;
@@ -18,10 +19,16 @@ internal static class MapEndpoints
             (await service.ListAsync(user, cancellationToken)).Select(map => MapResponse.From(map, user.UserId)));
 
         maps.MapPost("/", async (
-            NewMap request, ICurrentUser user, MapService service, CancellationToken cancellationToken) =>
+            NewMap request, ICurrentUser user, MapService service, AgentDispatcher agents,
+            CancellationToken cancellationToken) =>
             ToResult(
                 await service.CreateAsync(user, request, cancellationToken),
-                map => Results.Created($"/api/maps/{map.Id}", MapResponse.From(map, user.UserId))));
+                map =>
+                {
+                    // The Facilitator starts the conversation while the browser opens the map.
+                    agents.Enqueue(new AgentTrigger(user.TenantId, map.Id, user.UserId));
+                    return Results.Created($"/api/maps/{map.Id}", MapResponse.From(map, user.UserId));
+                }));
 
         maps.MapGet("/{id}", async (
             string id, ICurrentUser user, MapService service, CancellationToken cancellationToken) =>

@@ -57,6 +57,8 @@ public sealed class CosmosFixture : IAsyncLifetime
 
     internal CosmosRunRepository Runs => new(Containers);
 
+    internal CosmosUsageRepository Usage => new(Containers);
+
     public async ValueTask InitializeAsync()
     {
         var options = new CosmosClientOptions();

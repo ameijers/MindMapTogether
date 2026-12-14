@@ -1,10 +1,12 @@
 using MindMapTogether.Application.Chat;
 using MindMapTogether.Application.Maps;
 using MindMapTogether.Application.Operations;
+using MindMapTogether.Application.Usage;
 using MindMapTogether.Domain.Chat;
 using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Operations;
 using MindMapTogether.Domain.Runs;
+using MindMapTogether.Domain.Usage;
 using MindMapTogether.Infrastructure.Cosmos;
 using static MindMapTogether.Infrastructure.Tests.TestMap;
 
@@ -17,7 +19,10 @@ namespace MindMapTogether.Infrastructure.Tests;
 public sealed class TenantIsolationTests(CosmosFixture cosmos)
 {
     private static readonly Type[] Repositories =
-        [typeof(IMapRepository), typeof(IOperationRepository), typeof(IChatRepository), typeof(IRunRepository)];
+    [
+        typeof(IMapRepository), typeof(IOperationRepository), typeof(IChatRepository), typeof(IRunRepository),
+        typeof(IUsageRepository),
+    ];
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -99,19 +104,48 @@ public sealed class TenantIsolationTests(CosmosFixture cosmos)
     }
 
     [Fact]
-    public async Task Runs_of_another_tenant_cannot_be_read()
+    public async Task Runs_of_another_tenant_cannot_be_read_or_changed()
     {
         var tenantId = NewTenant();
         var run = new AgentRun(
             "run-1", tenantId, "map", RunMode.Autopilot, 3, 0, 1m, 0.25m, AcceptancePolicy.AutoAcceptLowRisk, null,
             RunStatus.Running, Alice.Id, DateTimeOffset.UnixEpoch, null);
-        await cosmos.Containers.Runs.CreateItemAsync(
-            new RunDocument(run.Id, tenantId, run.MapId, run), CosmosContainers.MapKey(tenantId, run.MapId),
-            cancellationToken: Cancel);
+        await cosmos.Runs.SaveAsync(tenantId, run, Cancel);
 
         (await cosmos.Runs.GetAsync(tenantId, "map", "run-1", Cancel)).ShouldBe(run);
         (await cosmos.Runs.GetAsync(NewTenant(), "map", "run-1", Cancel)).ShouldBeNull();
         (await cosmos.Runs.GetAsync(tenantId, "other-map", "run-1", Cancel)).ShouldBeNull();
+
+        // Claiming to be another tenant than the one in the run is a bug in the caller.
+        var intruder = NewTenant();
+        await Should.ThrowAsync<ArgumentException>(() => cosmos.Runs.SaveAsync(intruder, run, Cancel));
+
+        // The same id in another tenant is another run.
+        await cosmos.Runs.SaveAsync(intruder, run with { TenantId = intruder, Status = RunStatus.Stopped }, Cancel);
+        (await cosmos.Runs.GetAsync(tenantId, "map", "run-1", Cancel)).ShouldBe(run);
+
+        await cosmos.Runs.SaveAsync(tenantId, run with { Status = RunStatus.Completed }, Cancel);
+        (await cosmos.Runs.GetAsync(tenantId, "map", "run-1", Cancel))
+            .ShouldNotBeNull().Status.ShouldBe(RunStatus.Completed);
+    }
+
+    [Fact]
+    public async Task Usage_is_stored_with_its_own_tenant_only()
+    {
+        var tenantId = NewTenant();
+        var intruder = NewTenant();
+        var record = new UsageRecord(
+            "usage-1", tenantId, "map", "run-1", Alice.Id, Explorer.Id, "fast-model", 100, 40, 20, 5, null, null,
+            DateTimeOffset.UnixEpoch);
+
+        await cosmos.Usage.AddAsync(tenantId, record, Cancel);
+        await Should.ThrowAsync<ArgumentException>(() => cosmos.Usage.AddAsync(intruder, record, Cancel));
+
+        var stored = await cosmos.Containers.Usage.FindAsync<UsageDocument>(
+            "usage-1", CosmosContainers.TenantKey(tenantId), Cancel);
+        stored.ShouldNotBeNull().Resource.Usage.ShouldBe(record);
+        (await cosmos.Containers.Usage.FindAsync<UsageDocument>(
+            "usage-1", CosmosContainers.TenantKey(intruder), Cancel)).ShouldBeNull();
     }
 
     [Fact]

@@ -10,8 +10,10 @@ namespace MindMapTogether.Api.Contracts;
 /// themselves; everything up to it is in the snapshot and the operation log.
 /// </summary>
 /// <param name="PresenceId">Identifies this connection in <see cref="PresenceResponse"/>.</param>
+/// <param name="Writing">What an agent was already writing, as one piece.</param>
 public sealed record JoinedMapResponse(
-    string MapId, long Version, MapRole MyRole, string PresenceId, IReadOnlyList<PresenceResponse> Present);
+    string MapId, long Version, MapRole MyRole, string PresenceId, IReadOnlyList<PresenceResponse> Present,
+    ChatMessageDeltaResponse? Writing);
 
 /// <param name="PresenceId">One per connection: somebody with two browser tabs is there twice.</param>
 /// <param name="IsOnline">False when this connection has left the map.</param>
@@ -28,9 +30,16 @@ public sealed record PresenceResponse(
 public sealed record OperationRejectedResponse(
     string MapId, string? ClientOpId, RejectionReason Reason, string Message);
 
-// The messages below are sent from build step 5 on, when agents and documents are added.
+/// <summary>
+/// A piece of a message that an agent is still writing. The first one is empty: the agent has started.
+/// The complete message follows as ChatMessagePosted, with the same id.
+/// </summary>
+/// <param name="Offset">Position of this piece in the text, to notice that earlier pieces were missed.</param>
+/// <param name="IsCancelled">No message will follow; forget what was received.</param>
+public sealed record ChatMessageDeltaResponse(
+    string MapId, string MessageId, Actor Author, int Offset, string Delta, bool IsCancelled);
 
-public sealed record ChatMessageDeltaResponse(string MapId, string MessageId, string Delta);
+// The messages below are sent from build steps 7 and 8 on.
 
 public sealed record RunStatusResponse(
     string MapId, string RunId, RunStatus Status, int RoundsCompleted, int RoundsRequested, decimal CostSoFar);

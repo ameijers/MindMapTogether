@@ -35,6 +35,7 @@ describe('who is here', () => {
       myRole: 'Owner',
       presenceId: 'me',
       present: [person('bob')],
+      writing: null,
     });
 
     expect(room.live.getState().others).toEqual([person('carol')]);

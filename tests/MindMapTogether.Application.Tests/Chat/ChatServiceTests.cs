@@ -2,6 +2,8 @@ using MindMapTogether.Application.Chat;
 using MindMapTogether.Application.Maps;
 using MindMapTogether.Application.Security;
 using MindMapTogether.Application.Tests.InMemory;
+using MindMapTogether.Domain.Chat;
+using MindMapTogether.Domain.Maps;
 
 namespace MindMapTogether.Application.Tests.Chat;
 
@@ -86,12 +88,60 @@ public sealed class ChatServiceTests : IAsyncLifetime
         (await _chat.GetLatestAsync(Bob, _mapId, null, 10, Cancel)).Status.ShouldBe(ServiceStatus.NotFound);
     }
 
+    [Fact]
+    public async Task Agent_posts_under_the_id_it_started_writing_with()
+    {
+        var posted = (await PostAsAgentAsync("explorer", " Two ideas. ")).Value.ShouldNotBeNull();
+
+        posted.Message.Id.ShouldBe("m1");
+        var message = (await LatestAsync()).ShouldHaveSingleItem();
+        message.Content.ShouldBe("Two ideas.");
+        message.Author.Id.ShouldBe("explorer");
+        message.RunId.ShouldBe("run");
+        message.LinkedNodeIds.ShouldBe(["node"]);
+    }
+
+    [Fact]
+    public async Task Too_long_message_of_an_agent_is_cut()
+    {
+        (await PostAsAgentAsync("explorer", new string('x', ChatService.MaxContentLength + 1)))
+            .Status.ShouldBe(ServiceStatus.Ok);
+
+        (await LatestAsync()).ShouldHaveSingleItem().Content.Length.ShouldBe(ChatService.MaxContentLength);
+    }
+
+    [Fact]
+    public async Task Agent_posts_nothing_when_it_is_empty_or_not_on_the_map()
+    {
+        (await PostAsAgentAsync("explorer", " ")).Status.ShouldBe(ServiceStatus.Invalid);
+        (await PostAsAgentAsync("somebody", "Hello")).Status.ShouldNotBe(ServiceStatus.Ok);
+
+        (await LatestAsync()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Notice_comes_from_the_application()
+    {
+        await _chat.PostNoticeAsync(Alice.TenantId, _mapId, "Something went wrong.", "run", Cancel);
+
+        var message = (await LatestAsync()).ShouldHaveSingleItem();
+        message.Author.Kind.ShouldBe(ActorKind.System);
+        message.Kind.ShouldBe(MessageKind.System);
+        message.RunId.ShouldBe("run");
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(ChatService.MaxPageSize + 1)]
     public async Task Page_size_is_limited(int count) =>
         (await _chat.GetLatestAsync(Alice, _mapId, null, count, Cancel)).Status.ShouldBe(ServiceStatus.Invalid);
 
-    private async Task<IReadOnlyList<Domain.Chat.ChatMessage>> LatestAsync() =>
+    private Task<ServiceResult<PostedMessage>> PostAsAgentAsync(string agentId, string content) =>
+        _chat.PostAsAgentAsync(
+            Alice.TenantId, _mapId, new Actor(ActorKind.Agent, agentId, agentId),
+            new NewAgentMessage("m1", MessageKind.Message, content, "run", TimeProvider.System.GetUtcNow(), ["node"]),
+            Cancel);
+
+    private async Task<IReadOnlyList<ChatMessage>> LatestAsync() =>
         (await _chat.GetLatestAsync(Alice, _mapId, null, 50, Cancel)).Value.ShouldNotBeNull();
 }

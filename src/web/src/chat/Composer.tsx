@@ -13,7 +13,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { ActorAvatar } from '../agents/ActorAvatar';
 import { findNode } from '../map/state';
 import { limits } from '../map/types';
-import { useMapState, useRoom, useUi } from '../room/RoomContext';
+import { useCanEdit, useMapState, useRoom, useUi } from '../room/RoomContext';
 import type { Composer as ComposerState } from '../room/uiStore';
 import { strings } from '../strings';
 import { findQuery, mentionsIn, type Mentionable } from './mentions';
@@ -97,6 +97,7 @@ const useStyles = makeStyles({
 export function Composer({ people }: { readonly people: readonly Mentionable[] }) {
   const styles = useStyles();
   const { ui, chat } = useRoom();
+  const canEdit = useCanEdit();
   const signalTyping = useTypingSignal();
   const state = useMapState();
   const composer = useUi((value) => value.composer);
@@ -262,7 +263,9 @@ export function Composer({ people }: { readonly people: readonly Mentionable[] }
           )}
         </div>
       )}
-      {mentionsAgent && <Caption1 className={styles.hint}>{strings.chat.agentsLater}</Caption1>}
+      {mentionsAgent && !canEdit && (
+        <Caption1 className={styles.hint}>{strings.chat.agentsNeedEditor}</Caption1>
+      )}
       <div className={styles.row}>
         <Textarea
           ref={input}

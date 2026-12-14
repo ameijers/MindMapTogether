@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.SignalR;
+using MindMapTogether.Agents.Orchestration;
 using MindMapTogether.Api.Contracts;
 using MindMapTogether.Api.Security;
 using MindMapTogether.Application;
@@ -16,7 +17,12 @@ namespace MindMapTogether.Api.Hubs;
 /// is checked again for every change and message, because a role can change while somebody is connected.
 /// </summary>
 public sealed class MapHub(
-    MapService maps, ChatService chat, OperationEngine engine, PresenceTracker presence) : Hub<IMapClient>
+    MapService maps,
+    ChatService chat,
+    OperationEngine engine,
+    PresenceTracker presence,
+    HubMapNotifier notifier,
+    AgentDispatcher agents) : Hub<IMapClient>
 {
     public const string Path = "/hubs/map";
 
@@ -42,7 +48,8 @@ public sealed class MapHub(
 
         var state = Require(await maps.GetStateAsync(user, map.Id, Context.ConnectionAborted));
         return new JoinedMapResponse(
-            map.Id, state.Version, map.RoleOf(user.UserId) ?? MapRole.Viewer, me.PresenceId, present);
+            map.Id, state.Version, map.RoleOf(user.UserId) ?? MapRole.Viewer, me.PresenceId, present,
+            notifier.WritingOn(user.TenantId, map.Id));
     }
 
     public async Task LeaveMap(string mapId)
@@ -81,8 +88,7 @@ public sealed class MapHub(
                 await Clients.Caller.OperationApplied(OperationResponse.From(applied.Operation));
                 break;
             case SubmitResult.Applied applied:
-                await Clients.Group(GroupOf(user.TenantId, mapId))
-                    .OperationApplied(OperationResponse.From(applied.Operation));
+                await notifier.OperationAppliedAsync(applied.Operation);
                 break;
             case SubmitResult.Rejected rejected:
                 await Clients.Caller.OperationRejected(new OperationRejectedResponse(
@@ -98,13 +104,13 @@ public sealed class MapHub(
         EnsureJoined(mapId);
 
         var posted = Require(await chat.PostAsync(user, mapId, message, CancellationToken.None));
-        var response = ChatMessageResponse.From(posted.Message);
         if (posted.IsNew)
         {
-            await Clients.Group(GroupOf(user.TenantId, mapId)).ChatMessagePosted(response);
+            await notifier.MessagePostedAsync(posted.Message);
+            agents.Enqueue(new AgentTrigger(user.TenantId, mapId, user.UserId, posted.Message.Id));
         }
 
-        return response;
+        return ChatMessageResponse.From(posted.Message);
     }
 
     public async Task Typing(string mapId, bool isTyping)

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ChatMessage, NewChatMessage } from '../map/types';
+import type { ChatMessage, MessageDelta, NewChatMessage } from '../map/types';
+import { critic } from '../test/mapFixture';
 import { message } from '../test/testRoom';
 import { createChatStore, messagePageSize } from './chatStore';
 
@@ -15,6 +16,67 @@ function create(pages: readonly (readonly ChatMessage[])[]) {
   const chat = createChatStore({ send, fetchMessages });
   return { chat, send, fetchMessages, ids: () => chat.getState().messages.map((item) => item.id) };
 }
+
+const piece = (
+  offset: number,
+  delta: string,
+  change: Partial<MessageDelta> = {},
+): MessageDelta => ({
+  mapId: 'map',
+  messageId: '0100',
+  author: critic,
+  offset,
+  delta,
+  isCancelled: false,
+  ...change,
+});
+
+describe('a message that an agent is writing', () => {
+  async function write(...pieces: MessageDelta[]) {
+    const created = create([[], []]);
+    await created.chat.connected();
+    pieces.forEach(created.chat.receiveDelta);
+    return { ...created, texts: () => created.chat.getState().unfinished.map(({ text }) => text) };
+  }
+
+  it('grows piece by piece, until the complete one takes its place', async () => {
+    const { chat, ids, texts } = await write(piece(0, ''));
+    expect(texts()).toEqual(['']);
+
+    chat.receiveDelta(piece(0, 'Too '));
+    chat.receiveDelta(piece(4, 'low'));
+    expect(texts()).toEqual(['Too low']);
+
+    chat.receive(message('0100', { content: 'Too low.' }));
+    chat.receiveDelta(piece(7, '.'));
+    expect(texts()).toEqual([]);
+    expect(ids()).toEqual(['0100']);
+  });
+
+  it('disappears when no message will follow', async () => {
+    const { texts } = await write(piece(0, 'Too'), piece(0, '', { isCancelled: true }));
+
+    expect(texts()).toEqual([]);
+  });
+
+  it('never shows a text with a hole in it', async () => {
+    const { texts } = await write(piece(0, 'Too '), piece(8, 'for this'));
+
+    expect(texts()).toEqual(['Too ']);
+  });
+
+  it('continues from what the server says after a reconnect', async () => {
+    const { chat, texts } = await write(piece(0, 'Too '));
+
+    const connecting = chat.connected(piece(0, 'Too low'));
+    chat.receiveDelta(piece(7, ' for this'));
+    await connecting;
+    expect(texts()).toEqual(['Too low for this']);
+
+    await chat.connected(null);
+    expect(texts()).toEqual([]);
+  });
+});
 
 describe('chatStore', () => {
   it('loads older messages page by page', async () => {

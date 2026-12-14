@@ -57,9 +57,13 @@ describe('edgesOf', () => {
     expect(edges.map((edge) => edge.id).sort()).toEqual(
       ['branch-a', 'branch-a1', 'branch-b', 'branch-g', 'link'].sort(),
     );
-    // Only a suggestion has the colour of its agent.
-    expect(edges.find((edge) => edge.id === 'branch-g')?.data).not.toMatchObject({ color: null });
-    expect(edges.find((edge) => edge.id === 'branch-b')?.data).toMatchObject({ color: null });
+    // Only a suggestion gets the colour of its agent.
+    expect(edges.find((edge) => edge.id === 'branch-g')?.data).toMatchObject({
+      suggestedBy: { id: 'critic' },
+    });
+    expect(edges.find((edge) => edge.id === 'branch-b')?.data).toMatchObject({
+      suggestedBy: null,
+    });
   });
 
   it('leaves out a link to a node that is folded away', () => {

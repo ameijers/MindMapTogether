@@ -1,5 +1,6 @@
 using MindMapTogether.Application.Security;
 using MindMapTogether.Domain.Chat;
+using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Operations;
 
 namespace MindMapTogether.Application.Chat;
@@ -14,6 +15,17 @@ public sealed record NewChatMessage(
 /// <param name="IsNew">False when the message had been sent before.</param>
 public sealed record PostedMessage(ChatMessage Message, bool IsNew);
 
+/// <param name="Id">Chosen when the agent starts writing, so it also identifies the pieces sent before the message.</param>
+/// <param name="CreatedAt">When the agent started writing.</param>
+public sealed record NewAgentMessage(
+    string Id,
+    MessageKind Kind,
+    string Content,
+    string RunId,
+    DateTimeOffset CreatedAt,
+    IReadOnlyList<string>? LinkedNodeIds = null,
+    IReadOnlyList<HumanQuestion>? Questions = null);
+
 /// <summary>The group chat of a map. Everybody who can read the map can also chat.</summary>
 public sealed class ChatService(IMapAuthorization authorization, IChatRepository messages, TimeProvider timeProvider)
 {
@@ -21,6 +33,8 @@ public sealed class ChatService(IMapAuthorization authorization, IChatRepository
     public const int MaxMentions = 20;
     public const int MaxLinkedNodes = 100;
     public const int MaxPageSize = 100;
+
+    private static readonly Actor Application = new(ActorKind.System, "system", "MindMapTogether");
 
     public async Task<ServiceResult<PostedMessage>> PostAsync(
         ICurrentUser user, string mapId, NewChatMessage message, CancellationToken cancellationToken)
@@ -45,6 +59,47 @@ public sealed class ChatService(IMapAuthorization authorization, IChatRepository
 
         var saved = await messages.AddAsync(user.TenantId, candidate, cancellationToken);
         return ServiceResult.Ok(new PostedMessage(saved, saved.Id == candidate.Id));
+    }
+
+    /// <summary>Posts as an agent. Refused when the agent is switched off for this map.</summary>
+    public async Task<ServiceResult<PostedMessage>> PostAsAgentAsync(
+        string tenantId, string mapId, Actor agent, NewAgentMessage message, CancellationToken cancellationToken)
+    {
+        var decision = await authorization.CheckAsync(tenantId, mapId, agent, MapAccess.Read, cancellationToken);
+        if (ServiceResult.Refuse<PostedMessage>(decision) is { } refusal)
+        {
+            return refusal;
+        }
+
+        var content = message.Content.Trim();
+        if (content.Length == 0)
+        {
+            return ServiceResult.Invalid<PostedMessage>("A message cannot be empty.");
+        }
+
+        // A model does not count characters, so a text that is too long is cut instead of lost.
+        var saved = await messages.AddAsync(
+            tenantId,
+            new ChatMessage(
+                message.Id, tenantId, mapId, agent, message.Kind,
+                content.Length > MaxContentLength ? content[..MaxContentLength] : content,
+                Mentions: [], [.. (message.LinkedNodeIds ?? []).Take(MaxLinkedNodes)], message.RunId,
+                ClientMessageId: null, message.CreatedAt, message.Questions),
+            cancellationToken);
+        return ServiceResult.Ok(new PostedMessage(saved, IsNew: true));
+    }
+
+    /// <summary>A short notice from the application itself.</summary>
+    public Task<ChatMessage> PostNoticeAsync(
+        string tenantId, string mapId, string content, string? runId, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        return messages.AddAsync(
+            tenantId,
+            new ChatMessage(
+                Guid.CreateVersion7(now).ToString(), tenantId, mapId, Application, MessageKind.System, content,
+                Mentions: [], LinkedNodeIds: [], runId, ClientMessageId: null, now),
+            cancellationToken);
     }
 
     public async Task<ServiceResult<IReadOnlyList<ChatMessage>>> GetLatestAsync(

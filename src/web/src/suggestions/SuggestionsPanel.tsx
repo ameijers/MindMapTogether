@@ -17,7 +17,6 @@ import {
 } from '@fluentui/react-icons';
 import { useState } from 'react';
 import { ActorAvatar } from '../agents/ActorAvatar';
-import { lookOf } from '../agents/agents';
 import { nodeLook } from '../canvas/nodeLook';
 import { Placeholder } from '../common/Placeholder';
 import { useCanEdit, useMapState, useRoom } from '../room/RoomContext';
@@ -138,7 +137,7 @@ export function SuggestionsPanel() {
     { value: all, text: strings.suggestions.allAgents },
     ...[...new Map(suggestions.map(({ agent }) => [agent.id, agent])).values()].map((agent) => ({
       value: agent.id,
-      text: lookOf(agent).name,
+      text: agent.displayName,
     })),
   ];
   const shown = runs

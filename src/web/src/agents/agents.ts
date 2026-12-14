@@ -9,14 +9,19 @@ import {
   SparkleRegular,
   type FluentIcon,
 } from '@fluentui/react-icons';
-import type { Actor } from '../map/types';
-import { strings } from '../strings';
+import { createContext, use } from 'react';
+import type { Actor, MapInfo } from '../map/types';
 
-export interface AgentLook {
+/** An agent that can be used now. Which ones there are is configured on the server. */
+export interface AgentInfo {
   readonly id: string;
   readonly name: string;
   readonly role: string;
-  readonly icon: FluentIcon;
+  /** One of the names in "colors" below. */
+  readonly color: string;
+}
+
+interface AgentColors {
   readonly avatarColor: AvatarProps['color'];
   /** For lines and borders. */
   readonly line: string;
@@ -24,76 +29,102 @@ export interface AgentLook {
   readonly text: string;
 }
 
-/** The team of README section 5.1. Build step 5 replaces this list by one from the API. */
-export const agents: readonly AgentLook[] = [
-  {
-    id: 'facilitator',
-    ...strings.agents.facilitator,
-    icon: CompassNorthwestRegular,
-    avatarColor: 'blue',
-    line: tokens.colorPaletteBlueBorderActive,
-    tint: tokens.colorPaletteBlueBackground2,
-    text: tokens.colorPaletteBlueForeground2,
-  },
-  {
-    id: 'explorer',
-    ...strings.agents.explorer,
-    icon: LightbulbRegular,
-    avatarColor: 'teal',
-    line: tokens.colorPaletteTealBorderActive,
-    tint: tokens.colorPaletteTealBackground2,
-    text: tokens.colorPaletteTealForeground2,
-  },
-  {
-    id: 'researcher',
-    ...strings.agents.researcher,
-    icon: BookSearchRegular,
-    avatarColor: 'purple',
-    line: tokens.colorPalettePurpleBorderActive,
-    tint: tokens.colorPalettePurpleBackground2,
-    text: tokens.colorPalettePurpleForeground2,
-  },
-  {
-    id: 'critic',
-    ...strings.agents.critic,
-    icon: ScalesRegular,
-    avatarColor: 'cranberry',
-    line: tokens.colorPaletteCranberryBorderActive,
-    tint: tokens.colorPaletteCranberryBackground2,
-    text: tokens.colorPaletteCranberryForeground2,
-  },
-  {
-    id: 'structurer',
-    ...strings.agents.structurer,
-    icon: OrganizationRegular,
-    avatarColor: 'brass',
-    line: tokens.colorPaletteBrassBorderActive,
-    tint: tokens.colorPaletteBrassBackground2,
-    text: tokens.colorPaletteBrassForeground2,
-  },
-  {
-    id: 'builder',
-    ...strings.agents.builder,
-    icon: ClipboardTaskListLtrRegular,
-    avatarColor: 'forest',
-    line: tokens.colorPaletteForestBorderActive,
-    tint: tokens.colorPaletteForestBackground2,
-    text: tokens.colorPaletteForestForeground2,
-  },
-];
+export interface AgentLook extends AgentColors {
+  readonly icon: FluentIcon;
+}
 
-/** Also works for an agent that this list does not know yet. */
-export function lookOf(agent: Pick<Actor, 'id' | 'displayName'>): AgentLook {
-  return (
-    agents.find((item) => item.id === agent.id) ?? {
-      id: agent.id,
-      name: agent.displayName,
-      role: '',
-      icon: SparkleRegular,
-      avatarColor: 'steel',
-      line: tokens.colorPaletteSteelBorderActive,
-      tint: tokens.colorPaletteSteelBackground2,
-      text: tokens.colorPaletteSteelForeground2,
-    }
-  );
+const otherColors: AgentColors = {
+  avatarColor: 'steel',
+  line: tokens.colorPaletteSteelBorderActive,
+  tint: tokens.colorPaletteSteelBackground2,
+  text: tokens.colorPaletteSteelForeground2,
+};
+
+const colors = new Map<string, AgentColors>([
+  [
+    'blue',
+    {
+      avatarColor: 'blue',
+      line: tokens.colorPaletteBlueBorderActive,
+      tint: tokens.colorPaletteBlueBackground2,
+      text: tokens.colorPaletteBlueForeground2,
+    },
+  ],
+  [
+    'teal',
+    {
+      avatarColor: 'teal',
+      line: tokens.colorPaletteTealBorderActive,
+      tint: tokens.colorPaletteTealBackground2,
+      text: tokens.colorPaletteTealForeground2,
+    },
+  ],
+  [
+    'purple',
+    {
+      avatarColor: 'purple',
+      line: tokens.colorPalettePurpleBorderActive,
+      tint: tokens.colorPalettePurpleBackground2,
+      text: tokens.colorPalettePurpleForeground2,
+    },
+  ],
+  [
+    'cranberry',
+    {
+      avatarColor: 'cranberry',
+      line: tokens.colorPaletteCranberryBorderActive,
+      tint: tokens.colorPaletteCranberryBackground2,
+      text: tokens.colorPaletteCranberryForeground2,
+    },
+  ],
+  [
+    'brass',
+    {
+      avatarColor: 'brass',
+      line: tokens.colorPaletteBrassBorderActive,
+      tint: tokens.colorPaletteBrassBackground2,
+      text: tokens.colorPaletteBrassForeground2,
+    },
+  ],
+  [
+    'forest',
+    {
+      avatarColor: 'forest',
+      line: tokens.colorPaletteForestBorderActive,
+      tint: tokens.colorPaletteForestBackground2,
+      text: tokens.colorPaletteForestForeground2,
+    },
+  ],
+]);
+
+/** An agent without an icon of its own gets a general one. */
+const icons = new Map<string, FluentIcon>([
+  ['facilitator', CompassNorthwestRegular],
+  ['explorer', LightbulbRegular],
+  ['researcher', BookSearchRegular],
+  ['critic', ScalesRegular],
+  ['structurer', OrganizationRegular],
+  ['builder', ClipboardTaskListLtrRegular],
+]);
+
+/** The agents of this app; empty as long as they are not known, or when the server has no models. */
+export const AgentsContext = createContext<readonly AgentInfo[]>([]);
+
+export function useAgents(): readonly AgentInfo[] {
+  return use(AgentsContext);
+}
+
+/** Also works for an agent that does not exist any more, but has left something on the map. */
+export function useLookOf(): (agent: Pick<Actor, 'id'>) => AgentLook {
+  const agents = useAgents();
+  return ({ id }) => ({
+    icon: icons.get(id) ?? SparkleRegular,
+    ...(colors.get(agents.find((agent) => agent.id === id)?.color ?? '') ?? otherColors),
+  });
+}
+
+/** The agents that take part in this map. */
+export function agentsOn(info: MapInfo, agents: readonly AgentInfo[]): readonly AgentInfo[] {
+  const enabled = new Set(info.settings.enabledAgents);
+  return agents.filter((agent) => enabled.has(agent.id));
 }

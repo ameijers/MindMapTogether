@@ -1,6 +1,6 @@
 import { Button, Caption1, Checkbox, makeStyles, tokens } from '@fluentui/react-components';
 import type { ReactNode } from 'react';
-import { agents } from '../agents/agents';
+import { useAgents } from '../agents/agents';
 import { nodeTypes } from '../map/types';
 import { strings } from '../strings';
 import { useRoom, useUi } from './RoomContext';
@@ -35,6 +35,7 @@ export function FilterPanel() {
   const styles = useStyles();
   const { actions } = useRoom();
   const filters = useUi((ui) => ui.filters);
+  const agents = useAgents();
 
   function change(part: Partial<Filters>) {
     actions.setUi({ filters: { ...filters, ...part } });
@@ -71,18 +72,20 @@ export function FilterPanel() {
           }}
         />
       </Group>
-      <Group title={strings.left.agents}>
-        {agents.map(({ id, name }) => (
-          <Checkbox
-            key={id}
-            label={name}
-            checked={!filters.hiddenAgents.has(id)}
-            onChange={() => {
-              change({ hiddenAgents: toggled(filters.hiddenAgents, id) });
-            }}
-          />
-        ))}
-      </Group>
+      {agents.length > 0 && (
+        <Group title={strings.left.agents}>
+          {agents.map(({ id, name }) => (
+            <Checkbox
+              key={id}
+              label={name}
+              checked={!filters.hiddenAgents.has(id)}
+              onChange={() => {
+                change({ hiddenAgents: toggled(filters.hiddenAgents, id) });
+              }}
+            />
+          ))}
+        </Group>
+      )}
       <Button
         size="small"
         disabled={filters === noFilters}

@@ -3,12 +3,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { vi } from 'vitest';
+import { AgentsContext } from '../agents/agents';
 import { BackendContext, type Backend, type MapApi, type MapEvents } from '../api/backend';
 import type { ChatMessage, MapInfo, MapRole, OperationPayload, Snapshot } from '../map/types';
 import { RoomContext } from '../room/RoomContext';
 import { createRoomSession } from '../room/session';
 import { lightTheme } from '../theme/themes';
-import { alice, bob, snapshot } from './mapFixture';
+import { alice, bob, snapshot, team } from './mapFixture';
 
 export const mapInfo: MapInfo = {
   id: 'map',
@@ -22,7 +23,7 @@ export const mapInfo: MapInfo = {
     { userId: alice.id, displayName: alice.displayName, role: 'Owner' },
     { userId: bob.id, displayName: bob.displayName, role: 'Editor' },
   ],
-  settings: { enabledAgents: [] },
+  settings: { enabledAgents: team.map((agent) => agent.id) },
   createdAt: '2026-01-01T10:00:00Z',
   updatedAt: '2026-01-01T10:00:00Z',
 };
@@ -39,6 +40,7 @@ export function message(id: string, change: Partial<ChatMessage> = {}): ChatMess
     runId: null,
     clientMessageId: null,
     createdAt: '2026-01-01T10:00:00Z',
+    questions: null,
     ...change,
   };
 }
@@ -57,6 +59,7 @@ export function fakeBackend(api: Partial<MapApi> = {}) {
     signIn: vi.fn(),
     signOut: vi.fn(),
     api: {
+      listAgents: () => Promise.resolve(team),
       listMaps: () => Promise.resolve([mapInfo]),
       getMap: () => Promise.resolve(mapInfo),
       createMap: () => Promise.resolve(mapInfo),
@@ -117,6 +120,7 @@ export async function openTestRoom({ map, messages = [], role = 'Owner', api }: 
     myRole: role,
     presenceId: 'me',
     present: [],
+    writing: null,
   });
   await vi.waitUntil(() => room.map.getState().view !== null && !room.chat.getState().isLoading);
   return { room, ...server };
@@ -135,6 +139,11 @@ export function renderApp(content: ReactNode, backend: Backend) {
 
 export async function renderInRoom(content: ReactNode, options: RoomContent = {}) {
   const opened = await openTestRoom(options);
-  renderApp(<RoomContext value={opened.room}>{content}</RoomContext>, opened.backend);
+  renderApp(
+    <AgentsContext value={team}>
+      <RoomContext value={opened.room}>{content}</RoomContext>
+    </AgentsContext>,
+    opened.backend,
+  );
   return opened;
 }

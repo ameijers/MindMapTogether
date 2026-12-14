@@ -115,6 +115,102 @@ describe('messages', () => {
   });
 });
 
+describe('agents', () => {
+  const questions = [
+    { text: 'Who is it for?', options: ['Commuters', 'Tourists'] },
+    { text: 'When does it open?', options: [] },
+  ];
+
+  it('shows that an agent is thinking, and then what it writes', async () => {
+    const { events } = await renderInRoom(<ChatPanel />);
+    const tell = (offset: number, delta: string) => {
+      act(() => {
+        events().onMessageDelta({
+          mapId: 'map',
+          messageId: '9',
+          author: critic,
+          offset,
+          delta,
+          isCancelled: false,
+        });
+      });
+    };
+
+    tell(0, '');
+    expect(screen.getByText(strings.chat.thinking('Critic'))).toBeInTheDocument();
+
+    tell(0, 'The price is');
+    expect(screen.queryByText(strings.chat.thinking('Critic'))).not.toBeInTheDocument();
+    expect(screen.getByText('The price is').closest('li')).toHaveAttribute('aria-busy', 'true');
+
+    act(() => {
+      events().onMessage(message('9', { author: critic, content: 'The price is too low.' }));
+    });
+    expect(screen.queryByText('The price is')).not.toBeInTheDocument();
+    expect(screen.getByText('The price is too low.')).toBeInTheDocument();
+  });
+
+  it('sends the answers to all questions at once', async () => {
+    const { sendMessage } = await renderInRoom(<ChatPanel />, {
+      messages: [message('1', { author: critic, questions })],
+    });
+    const send = screen.getByRole('button', { name: strings.chat.sendAnswers(2) });
+
+    await userEvent.click(send);
+    expect(sendMessage).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Commuters' }));
+    expect(screen.getByRole('textbox', { name: 'Who is it for?' })).toHaveValue('Commuters');
+    await userEvent.type(screen.getByRole('textbox', { name: 'When does it open?' }), 'In May');
+    await userEvent.click(send);
+
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        content: '- Who is it for? **Commuters**\n- When does it open? **In May**',
+        mentions: [],
+      }),
+    );
+    // Answered, so only the questions stay.
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Commuters' })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('list', { name: strings.chat.questions })).toBeInTheDocument();
+  });
+
+  it('lets an agent with a raised hand speak', async () => {
+    const { sendMessage } = await renderInRoom(<ChatPanel />, {
+      map,
+      messages: [message('1', { author: critic, kind: 'HandRaise', linkedNodeIds: ['Pricing'] })],
+    });
+
+    await userEvent.click(screen.getByRole('button', { name: strings.chat.letSpeak }));
+
+    expect(sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ mentions: ['critic'], linkedNodeIds: ['Pricing'] }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: strings.chat.letSpeak })).not.toBeInTheDocument();
+    });
+  });
+
+  it('asks nothing of somebody who may only read', async () => {
+    await renderInRoom(<ChatPanel />, {
+      role: 'Viewer',
+      messages: [
+        message('1', { author: critic, kind: 'HandRaise' }),
+        message('2', { author: critic, questions, runId: 'run' }),
+      ],
+    });
+
+    expect(screen.getByText('Who is it for?')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Commuters' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: strings.chat.letSpeak })).not.toBeInTheDocument();
+
+    await userEvent.type(input(), '@Critic why?');
+    expect(screen.getByText(strings.chat.agentsNeedEditor)).toBeInTheDocument();
+  });
+});
+
 describe('writing a message', () => {
   it('suggests people and agents after an @', async () => {
     const { sendMessage } = await renderInRoom(<ChatPanel />, { map });
@@ -125,14 +221,13 @@ describe('writing a message', () => {
     expect(all.map((option) => option.textContent)).toContainEqual(
       expect.stringMatching(/^.*Bob$/),
     );
-    expect(all).toHaveLength(7);
+    expect(all).toHaveLength(4);
 
     await user.type(input(), 'cr');
     expect(screen.getAllByRole('option')).toHaveLength(1);
     await user.keyboard('{Enter}');
     expect(input()).toHaveValue('Hi @Critic ');
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
-    expect(screen.getByText(strings.chat.agentsLater)).toBeInTheDocument();
 
     await user.type(input(), 'and @bo{ArrowDown}{Tab}what do you think?{Enter}');
     expect(sendMessage).toHaveBeenCalledWith(

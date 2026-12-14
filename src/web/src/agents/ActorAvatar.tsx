@@ -1,6 +1,6 @@
 import { Avatar, type AvatarProps } from '@fluentui/react-components';
 import type { Actor } from '../map/types';
-import { lookOf } from './agents';
+import { useLookOf } from './agents';
 
 interface ActorAvatarProps {
   readonly actor: Actor;
@@ -10,11 +10,12 @@ interface ActorAvatarProps {
 
 /** Agents have an icon in a square, people their initials in a circle. */
 export function ActorAvatar({ actor, size = 28, badge }: ActorAvatarProps) {
+  const lookOf = useLookOf();
   if (actor.kind === 'Agent') {
-    const { icon: Icon, avatarColor, name } = lookOf(actor);
+    const { icon: Icon, avatarColor } = lookOf(actor);
     return (
       <Avatar
-        aria-label={name}
+        aria-label={actor.displayName}
         color={avatarColor}
         icon={<Icon />}
         shape="square"

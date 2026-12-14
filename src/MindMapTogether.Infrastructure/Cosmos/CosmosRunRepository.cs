@@ -17,4 +17,16 @@ internal sealed class CosmosRunRepository(CosmosContainers containers) : IRunRep
             runId, CosmosContainers.MapKey(tenantId, mapId), cancellationToken);
         return response?.Resource.Run;
     }
+
+    public async Task SaveAsync(string tenantId, AgentRun run, CancellationToken cancellationToken)
+    {
+        if (run.TenantId != tenantId)
+        {
+            throw new ArgumentException("The run must belong to this tenant.", nameof(run));
+        }
+
+        await containers.Runs.UpsertItemAsync(
+            new RunDocument(run.Id, tenantId, run.MapId, run), CosmosContainers.MapKey(tenantId, run.MapId),
+            cancellationToken: cancellationToken);
+    }
 }

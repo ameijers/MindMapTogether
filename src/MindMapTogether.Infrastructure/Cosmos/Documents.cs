@@ -2,6 +2,7 @@ using MindMapTogether.Domain.Chat;
 using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Operations;
 using MindMapTogether.Domain.Runs;
+using MindMapTogether.Domain.Usage;
 
 namespace MindMapTogether.Infrastructure.Cosmos;
 
@@ -75,5 +76,7 @@ internal sealed record ChatMessageDocument(
 {
     public const string TypeName = "message";
 }
+
+internal sealed record UsageDocument(string Id, string TenantId, string MapId, UsageRecord Usage);
 
 internal sealed record RunDocument(string Id, string TenantId, string MapId, AgentRun Run);

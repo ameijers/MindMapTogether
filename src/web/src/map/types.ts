@@ -189,6 +189,24 @@ export interface OperationRejection {
   readonly message: string;
 }
 
+/** A question of an agent, with answers to choose from when there are any. */
+export interface HumanQuestion {
+  readonly text: string;
+  readonly options: readonly string[];
+}
+
+/** A piece of a message that an agent is still writing. The first piece has no text. */
+export interface MessageDelta {
+  readonly mapId: string;
+  readonly messageId: string;
+  readonly author: Actor;
+  /** Where this piece belongs in the text. */
+  readonly offset: number;
+  readonly delta: string;
+  /** No message will follow. */
+  readonly isCancelled: boolean;
+}
+
 export interface ChatMessage {
   readonly id: string;
   readonly mapId: string;
@@ -200,6 +218,7 @@ export interface ChatMessage {
   readonly runId: string | null;
   readonly clientMessageId: string | null;
   readonly createdAt: string;
+  readonly questions: readonly HumanQuestion[] | null;
 }
 
 export interface NewChatMessage {
@@ -224,6 +243,8 @@ export interface JoinedMap {
   readonly myRole: MapRole;
   readonly presenceId: string;
   readonly present: readonly Presence[];
+  /** What an agent was already writing, as one piece. */
+  readonly writing: MessageDelta | null;
 }
 
 export interface MapMember {

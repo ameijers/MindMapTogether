@@ -1,5 +1,5 @@
 import type { Element, ElementContent, Root } from 'hast';
-import { agents } from '../agents/agents';
+import { agentsOn, type AgentInfo } from '../agents/agents';
 import type { Actor, MapInfo } from '../map/types';
 
 /** Somebody who can be addressed in a message. */
@@ -9,21 +9,21 @@ export interface Mentionable {
   readonly role: string;
 }
 
-export function mentionablesOf(info: MapInfo): readonly Mentionable[] {
-  const enabled = new Set(info.settings.enabledAgents);
+export function mentionablesOf(
+  info: MapInfo,
+  agents: readonly AgentInfo[],
+): readonly Mentionable[] {
   return [
     ...info.members.map(({ userId, displayName }) => ({
       actor: { kind: 'Human' as const, id: userId, displayName },
       name: displayName,
       role: '',
     })),
-    ...agents
-      .filter((agent) => enabled.size === 0 || enabled.has(agent.id))
-      .map(({ id, name, role }) => ({
-        actor: { kind: 'Agent' as const, id, displayName: name },
-        name,
-        role,
-      })),
+    ...agentsOn(info, agents).map(({ id, name, role }) => ({
+      actor: { kind: 'Agent' as const, id, displayName: name },
+      name,
+      role,
+    })),
   ];
 }
 

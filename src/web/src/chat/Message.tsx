@@ -16,7 +16,7 @@ import {
 } from '@fluentui/react-icons';
 import { memo, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
 import { ActorAvatar } from '../agents/ActorAvatar';
-import { lookOf } from '../agents/agents';
+import { useAgents, useLookOf } from '../agents/agents';
 import { timeOf } from '../common/time';
 import { findNode } from '../map/state';
 import type { ChatMessage } from '../map/types';
@@ -26,6 +26,7 @@ import { openSuggestions } from '../suggestions/suggestions';
 import { Markdown } from './Markdown';
 import type { Mentionable } from './mentions';
 import { useMessageStyles } from './messageStyles';
+import { Questions } from './Questions';
 
 const thin = tokens.strokeWidthThin;
 
@@ -112,6 +113,9 @@ const useStyles = makeStyles({
     fontSize: tokens.fontSizeBase300,
     lineHeight: tokens.lineHeightBase300,
   },
+  handActions: {
+    padding: `0 ${tokens.spacingHorizontalM} ${tokens.spacingVerticalS} 34px`,
+  },
   chips: {
     display: 'flex',
     flexWrap: 'wrap',
@@ -141,6 +145,10 @@ interface MessageProps {
   readonly isContinued: boolean;
   /** Somebody just asked to see this one. */
   readonly isShown: boolean;
+  /** Nobody has reacted yet to this question or raised hand. */
+  readonly isWaiting: boolean;
+  /** The last message of its run. */
+  readonly isRunEnd: boolean;
   readonly people: readonly Mentionable[];
 }
 
@@ -148,14 +156,17 @@ export const Message = memo(function Message({
   message,
   isContinued,
   isShown,
+  isWaiting,
+  isRunEnd,
   people,
 }: MessageProps) {
   const styles = useStyles();
   const { actions } = useRoom();
   const shared = useMessageStyles();
-  const { author, kind, content, linkedNodeIds, createdAt } = message;
+  const { author, kind, content, linkedNodeIds, createdAt, questions } = message;
+  const lookOf = useLookOf();
   const agent = author.kind === 'Agent' ? lookOf(author) : null;
-  const name = agent?.name ?? author.displayName;
+  const name = author.displayName;
   const hasLinks = linkedNodeIds.length > 0;
 
   const item: HTMLAttributes<HTMLLIElement> & Record<`data-${string}`, string> = {
@@ -177,7 +188,10 @@ export const Message = memo(function Message({
     <>
       <Markdown text={content} people={people} />
       <LinkedNodes nodeIds={linkedNodeIds} />
-      <AcceptAll runId={message.runId} />
+      {isRunEnd && <AcceptAll runId={message.runId} />}
+      {questions && questions.length > 0 && (
+        <Questions questions={questions} isWaiting={isWaiting} />
+      )}
     </>
   );
 
@@ -192,7 +206,7 @@ export const Message = memo(function Message({
     case 'HandRaise':
       return (
         <li {...item} className={mergeClasses(styles.hand, isShown && styles.shown)}>
-          <HandRaise name={name} nodeId={linkedNodeIds[0]}>
+          <HandRaise message={message} isWaiting={isWaiting}>
             {body}
           </HandRaise>
         </li>
@@ -257,15 +271,21 @@ export const Message = memo(function Message({
 });
 
 interface HandRaiseProps {
-  readonly name: string;
-  /** What it is about. */
-  readonly nodeId: string | undefined;
+  readonly message: ChatMessage;
+  readonly isWaiting: boolean;
   readonly children: ReactNode;
 }
 
 /** An agent that wants to say something without interrupting: one line, until somebody opens it. */
-function HandRaise({ name, nodeId, children }: HandRaiseProps) {
+function HandRaise({ message, isWaiting, children }: HandRaiseProps) {
   const styles = useStyles();
+  const { chat } = useRoom();
+  const canEdit = useCanEdit();
+  const { author, linkedNodeIds } = message;
+  const name = author.displayName;
+  // What it is about.
+  const nodeId = linkedNodeIds[0];
+  const canSpeak = useAgents().some((agent) => agent.id === author.id);
   const [isOpen, setIsOpen] = useState(false);
   const subject = useMapStore(({ view }) =>
     view && nodeId !== undefined ? (findNode(view, nodeId)?.label ?? null) : null,
@@ -285,6 +305,22 @@ function HandRaise({ name, nodeId, children }: HandRaiseProps) {
         {isOpen ? <ChevronDownRegular aria-hidden /> : <ChevronRightRegular aria-hidden />}
       </button>
       {isOpen && <div className={styles.handContent}>{children}</div>}
+      {isWaiting && canEdit && canSpeak && (
+        <div className={styles.handActions}>
+          <Button
+            size="small"
+            onClick={() => {
+              chat.send({
+                content: strings.chat.goAhead(name),
+                mentions: [author.id],
+                linkedNodeIds,
+              });
+            }}
+          >
+            {strings.chat.letSpeak}
+          </Button>
+        </div>
+      )}
     </>
   );
 }
@@ -313,7 +349,7 @@ function LinkedNodes({ nodeIds }: { readonly nodeIds: readonly string[] }) {
   );
 }
 
-/** An agent's message and its suggestions belong to the same run. */
+/** The messages and the suggestions of agents that answered together belong to the same run. */
 function AcceptAll({ runId }: { readonly runId: string | null }) {
   const styles = useStyles();
   const { actions } = useRoom();

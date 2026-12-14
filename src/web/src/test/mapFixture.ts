@@ -1,3 +1,4 @@
+import type { AgentInfo } from '../agents/agents';
 import { fromSnapshot, type MapState } from '../map/state';
 import type {
   Actor,
@@ -12,6 +13,13 @@ import type {
 export const alice: Actor = { kind: 'Human', id: 'alice', displayName: 'Alice' };
 export const bob: Actor = { kind: 'Human', id: 'bob', displayName: 'Bob' };
 export const critic: Actor = { kind: 'Agent', id: 'critic', displayName: 'Critic' };
+
+/** The agents that the tests know. */
+export const team: readonly AgentInfo[] = [
+  { id: 'facilitator', name: 'Facilitator', role: 'Leads', color: 'blue' },
+  { id: 'explorer', name: 'Explorer', role: 'Finds ideas', color: 'teal' },
+  { id: 'critic', name: 'Critic', role: 'Finds gaps', color: 'cranberry' },
+];
 
 const timestamp = '2026-01-01T10:00:00Z';
 

@@ -1,9 +1,11 @@
 import { createContext, use } from 'react';
+import type { AgentInfo } from '../agents/agents';
 import type {
   Actor,
   ChatMessage,
   JoinedMap,
   MapInfo,
+  MessageDelta,
   NewChatMessage,
   NewMap,
   Operation,
@@ -16,6 +18,7 @@ import type {
 
 /** The REST part of the API (README section 14). */
 export interface MapApi {
+  readonly listAgents: () => Promise<readonly AgentInfo[]>;
   readonly listMaps: () => Promise<readonly MapInfo[]>;
   readonly getMap: (mapId: string) => Promise<MapInfo>;
   readonly createMap: (map: NewMap) => Promise<MapInfo>;
@@ -42,6 +45,7 @@ export interface MapEvents {
   readonly onOperation: (operation: Operation) => void;
   readonly onRejected: (rejection: OperationRejection) => void;
   readonly onMessage: (message: ChatMessage) => void;
+  readonly onMessageDelta: (delta: MessageDelta) => void;
   readonly onPresence: (presence: Presence) => void;
 }
 

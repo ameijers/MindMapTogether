@@ -15,7 +15,7 @@ export type GetToken = () => Promise<string>;
 
 export function createHttpApi(getToken: GetToken, baseUrl = ''): MapApi {
   async function request(path: string, method = 'GET', body?: unknown): Promise<Response> {
-    const response = await fetch(`${baseUrl}/api/maps${path}`, {
+    const response = await fetch(`${baseUrl}/api${path}`, {
       method,
       headers: {
         authorization: `Bearer ${await getToken()}`,
@@ -34,12 +34,13 @@ export function createHttpApi(getToken: GetToken, baseUrl = ''): MapApi {
     return (await (await request(path)).json()) as T;
   }
 
-  const map = (id: string) => `/${encodeURIComponent(id)}`;
+  const map = (id: string) => `/maps/${encodeURIComponent(id)}`;
 
   return {
-    listMaps: () => get(''),
+    listAgents: () => get('/agents'),
+    listMaps: () => get('/maps'),
     getMap: (id) => get(map(id)),
-    createMap: async (newMap) => (await (await request('', 'POST', newMap)).json()) as MapInfo,
+    createMap: async (newMap) => (await (await request('/maps', 'POST', newMap)).json()) as MapInfo,
     deleteMap: async (id) => {
       await request(map(id), 'DELETE');
     },

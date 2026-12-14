@@ -1,0 +1,102 @@
+using System.Text;
+using MindMapTogether.Domain.Maps;
+
+namespace MindMapTogether.Agents.Context;
+
+/// <summary>Writes a map, or one branch of it, as text for a model.</summary>
+internal static class MapOutline
+{
+    private const int MaxBodyLength = 300;
+
+    /// <summary>The complete tree and its cross-links. What doesn't fit is left out, deepest levels first.</summary>
+    public static string OfMap(MapState state, NodeAliases aliases, int maxTokens)
+    {
+        var (tree, tokensLeft) = Write(
+            state, state.Nodes[state.RootNodeId], aliases, maxTokens, int.MaxValue, withBodies: false);
+
+        var text = new StringBuilder(tree);
+        foreach (var edge in state.Edges.Values.Where(edge => edge.IsActive()).OrderBy(edge => edge.Id, StringComparer.Ordinal))
+        {
+            var line = $"\nLink: {aliases.Of(edge.FromId)} {edge.Relation} {aliases.Of(edge.ToId)}{Suggested(edge.Status, edge.CreatedBy)}";
+            tokensLeft -= UntrustedText.Tokens(line);
+            if (tokensLeft < 0)
+            {
+                break;
+            }
+
+            text.Append(line);
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>One branch, with the explanation of every node.</summary>
+    public static string OfBranch(MapState state, Node node, NodeAliases aliases, int maxTokens, int depth) =>
+        Write(state, node, aliases, maxTokens, depth, withBodies: true).Text;
+
+    /// <summary>One node on one line.</summary>
+    public static string Line(Node node, NodeAliases aliases, bool withBody)
+    {
+        var body = withBody && node.Body is { Length: > 0 } text ? $": {Shorten(UntrustedText.OneLine(text))}" : null;
+        return $"{aliases.Of(node.Id)} [{node.Type}] {UntrustedText.OneLine(node.Label)}"
+            + $"{Suggested(node.Status, node.CreatedBy)}{body}";
+    }
+
+    private static (string Text, int TokensLeft) Write(
+        MapState state, Node start, NodeAliases aliases, int maxTokens, int maxDepth, bool withBodies)
+    {
+        var childrenOf = state.Nodes.Values
+            .Where(node => node.IsActive() && node.ParentId is not null)
+            .OrderBy(node => node.Order).ThenBy(node => node.Id, StringComparer.Ordinal)
+            .ToLookup(node => node.ParentId!, StringComparer.Ordinal);
+
+        // Level by level, so that a budget that is too small costs details and not whole branches.
+        var lines = new Dictionary<string, string>(StringComparer.Ordinal);
+        var queue = new Queue<(Node Node, int Depth)>([(start, 0)]);
+        var tokensLeft = maxTokens;
+        while (queue.TryDequeue(out var item))
+        {
+            var line = $"{new string(' ', item.Depth * 2)}- {Line(item.Node, aliases, withBodies)}";
+            tokensLeft -= UntrustedText.Tokens(line);
+            if (tokensLeft < 0 && lines.Count > 0)
+            {
+                break;
+            }
+
+            lines.Add(item.Node.Id, line);
+            if (item.Depth < maxDepth)
+            {
+                foreach (var child in childrenOf[item.Node.Id])
+                {
+                    queue.Enqueue((child, item.Depth + 1));
+                }
+            }
+        }
+
+        var text = new StringBuilder();
+        var stack = new Stack<Node>([start]);
+        while (stack.TryPop(out var node))
+        {
+            var children = childrenOf[node.Id].ToList();
+            var shown = children.Where(child => lines.ContainsKey(child.Id)).ToList();
+            text.Append(text.Length > 0 ? "\n" : null).Append(lines[node.Id]);
+            if (shown.Count < children.Count)
+            {
+                text.Append(" (").Append(children.Count - shown.Count).Append(" more below)");
+            }
+
+            foreach (var child in shown.AsEnumerable().Reverse())
+            {
+                stack.Push(child);
+            }
+        }
+
+        return (text.ToString(), Math.Max(tokensLeft, 0));
+    }
+
+    private static string? Suggested(SuggestionStatus status, Actor by) =>
+        status == SuggestionStatus.Proposed ? $" (suggested by {UntrustedText.OneLine(by.DisplayName)}, not accepted yet)" : null;
+
+    private static string Shorten(string text) =>
+        text.Length <= MaxBodyLength ? text : $"{text[..MaxBodyLength]}…";
+}

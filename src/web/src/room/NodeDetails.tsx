@@ -19,13 +19,12 @@ import {
 import { ChatRegular, DismissRegular } from '@fluentui/react-icons';
 import { useState, type ReactNode } from 'react';
 import { ActorAvatar } from '../agents/ActorAvatar';
-import { agents, lookOf } from '../agents/agents';
+import { agentsOn, useAgents, useLookOf } from '../agents/agents';
 import { timeAgo, timeOf } from '../common/time';
 import {
   limits,
   nodeTypes,
   priorities,
-  type Actor,
   type MapNode,
   type NodeType,
   type Operation,
@@ -138,7 +137,7 @@ export function NodeDetails({ node }: { readonly node: MapNode }) {
       </header>
       <div className={styles.content}>
         <Caption1 className={styles.muted}>
-          {strings.statuses[node.status]} · {strings.details.createdBy(nameOf(node.createdBy))}
+          {strings.statuses[node.status]} · {strings.details.createdBy(node.createdBy.displayName)}
         </Caption1>
         <AskAgent node={node} />
         <div className={styles.row}>
@@ -206,10 +205,6 @@ export function NodeDetails({ node }: { readonly node: MapNode }) {
 
 const noPriority = 'None';
 
-function nameOf(actor: Actor): string {
-  return actor.kind === 'Agent' ? lookOf(actor).name : actor.displayName;
-}
-
 function Section({ title, children }: { readonly title: string; readonly children: ReactNode }) {
   const styles = useStyles();
   return (
@@ -221,8 +216,12 @@ function Section({ title, children }: { readonly title: string; readonly childre
 }
 
 function AskAgent({ node }: { readonly node: MapNode }) {
-  const { actions } = useRoom();
-  return (
+  const { info, actions } = useRoom();
+  const lookOf = useLookOf();
+  const canEdit = useCanEdit();
+  const agents = agentsOn(info, useAgents()).map((agent) => ({ ...agent, ...lookOf(agent) }));
+  // Agents do not react to somebody who may only read.
+  return canEdit && agents.length > 0 ? (
     <Menu>
       <MenuTrigger disableButtonEnhancement>
         <Button icon={<ChatRegular />}>{strings.details.ask}</Button>
@@ -244,7 +243,7 @@ function AskAgent({ node }: { readonly node: MapNode }) {
         </MenuList>
       </MenuPopover>
     </Menu>
-  );
+  ) : null;
 }
 
 /** Saves when somebody leaves the box, like every other change on the map. */
@@ -306,7 +305,7 @@ function History({ nodeId }: { readonly nodeId: string }) {
           <li key={operation.id} className={styles.event}>
             <ActorAvatar actor={operation.actor} size={20} />
             <span className={styles.eventText}>
-              {nameOf(operation.actor)} {describe(operation)}
+              {operation.actor.displayName} {describe(operation)}
             </span>
             <span className={styles.muted} title={timeOf(operation.timestamp)}>
               {timeAgo(operation.timestamp)}

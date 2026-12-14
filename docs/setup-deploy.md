@@ -128,6 +128,8 @@ To stop deploying, remove that variable.
 | `FlagMustBeSetForRestore` | A Foundry resource with this name was deleted recently. Restore or purge it in the portal |
 | The app doesn't start after `azd deploy` | The portal shows why: container app → **Log stream**. Often one of the three ids in step 2 |
 | Microsoft says the redirect URI doesn't match | Step 5 was skipped. The address must match exactly |
+| The app works, but there are no agents to mention | `Foundry__Endpoint` is empty in the container app |
+| A message says that an agent could not answer | The logs in Application Insights have the reason. Often a missing role, or too many model calls in one minute |
 | 403 from a service right after `azd provision` | New roles can take some minutes to work |
 
 ## Remove everything

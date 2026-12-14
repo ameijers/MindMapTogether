@@ -8,15 +8,15 @@ import {
   type EdgeProps,
 } from '@xyflow/react';
 import { memo, type ReactElement } from 'react';
-import { lookOf } from '../agents/agents';
-import type { MapLink } from '../map/types';
+import { useLookOf, type AgentLook } from '../agents/agents';
+import type { Actor, MapLink } from '../map/types';
 import { useCanEdit, useRoom, useUi } from '../room/RoomContext';
 import { strings } from '../strings';
 import { aroundPath } from './aroundPath';
 
 /** The line between a node and its parent. A suggestion has the colour of its agent. */
 export type BranchEdgeType = Edge<
-  { readonly color: string | null; readonly isMain: boolean; readonly isDimmed: boolean },
+  { readonly suggestedBy: Actor | null; readonly isMain: boolean; readonly isDimmed: boolean },
   'branch'
 >;
 
@@ -58,15 +58,17 @@ const useStyles = makeStyles({
 
 export const BranchEdge = memo(function BranchEdge({ data, ...places }: EdgeProps<BranchEdgeType>) {
   const [path] = getBezierPath(places);
+  const lookOf = useLookOf();
+  const color = data?.suggestedBy ? lookOf(data.suggestedBy).line : null;
   return (
     <BaseEdge
       path={path}
       interactionWidth={0}
       style={{
-        stroke: data?.color ?? tokens.colorNeutralStroke1Pressed,
+        stroke: color ?? tokens.colorNeutralStroke1Pressed,
         strokeWidth: data?.isMain ? 2.5 : 1.5,
         strokeLinecap: 'round',
-        strokeDasharray: data?.color ? '5 5' : undefined,
+        strokeDasharray: color ? '5 5' : undefined,
         opacity: data?.isDimmed ? dimmed : 1,
       }}
     />
@@ -78,6 +80,7 @@ export const LinkEdge = memo(function LinkEdge({ data, ...places }: EdgeProps<Li
   const styles = useStyles();
   const { actions } = useRoom();
   const canEdit = useCanEdit();
+  const lookOf = useLookOf();
   const link = data?.link;
   const isSelected = useUi((ui) => link !== undefined && ui.selectedLinkId === link.id);
   if (!link) {
@@ -96,7 +99,7 @@ export const LinkEdge = memo(function LinkEdge({ data, ...places }: EdgeProps<Li
         path={path}
         interactionWidth={16}
         style={{
-          stroke: colorOf(link, isSelected),
+          stroke: colorOf(link, isSelected, lookOf(link.createdBy)),
           strokeWidth: isSelected ? 2 : 1.25,
           strokeDasharray: isGhost ? '2 5' : '6 4',
           opacity,
@@ -159,9 +162,9 @@ function withDirection(link: MapLink, isToTheRight: boolean): string {
   return isToTheRight ? `${text} →` : `← ${text}`;
 }
 
-function colorOf(link: MapLink, isSelected: boolean): string {
+function colorOf(link: MapLink, isSelected: boolean, creator: AgentLook): string {
   if (link.status === 'Proposed') {
-    return lookOf(link.createdBy).line;
+    return creator.line;
   }
   if (link.relation === 'Contradicts') {
     return tokens.colorPaletteRedBorderActive;

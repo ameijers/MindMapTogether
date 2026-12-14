@@ -1,3 +1,6 @@
+using MindMapTogether.Agents;
+using MindMapTogether.Agents.Orchestration;
+using MindMapTogether.Api.Agents;
 using MindMapTogether.Api.Hubs;
 using MindMapTogether.Api.Maps;
 using MindMapTogether.Api.RateLimiting;
@@ -10,6 +13,7 @@ using MindMapTogether.Application.Operations;
 using MindMapTogether.Application.Security;
 using MindMapTogether.Infrastructure;
 using MindMapTogether.ServiceDefaults;
+using OpenTelemetry.Trace;
 
 const long MaxRequestBytes = 1024 * 1024;
 
@@ -20,6 +24,7 @@ builder.AddInfrastructure();
 builder.AddEntraSignIn();
 builder.AddUserRateLimits();
 builder.AddMapHub();
+builder.AddAgents();
 builder.AddWebApp();
 
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = MaxRequestBytes);
@@ -35,6 +40,8 @@ builder.Services.AddSingleton<OperationEngine>();
 builder.Services.AddSingleton<MapService>();
 builder.Services.AddSingleton<ChatService>();
 
+builder.Services.ConfigureOpenTelemetryTracerProvider(tracing => tracing.AddSource(AgentTelemetry.SourceName));
+
 var app = builder.Build();
 
 app.UseExceptionHandler();
@@ -47,6 +54,7 @@ app.UseRateLimiter();
 app.MapDefaultEndpoints();
 app.MapConfigEndpoint();
 app.MapMapEndpoints();
+app.MapAgentEndpoint();
 app.MapMapHub();
 app.MapWebApp();
 

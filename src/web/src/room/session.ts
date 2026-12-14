@@ -50,7 +50,7 @@ export function createRoomSession(backend: Backend, info: MapInfo, isWide: boole
       live.setState({ role: joined.myRole, others: early.reduce(withPresence, joined.present) });
       early = [];
       void map.connected();
-      void chat.connected();
+      void chat.connected(joined.writing);
     },
     onOperation: (operation) => {
       map.receive(operation);
@@ -60,6 +60,9 @@ export function createRoomSession(backend: Backend, info: MapInfo, isWide: boole
     },
     onMessage: (message) => {
       chat.receive(message);
+    },
+    onMessageDelta: (delta) => {
+      chat.receiveDelta(delta);
     },
     onPresence: (presence) => {
       if (live.getState().status !== 'connected') {

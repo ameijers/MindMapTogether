@@ -8,6 +8,7 @@ import type {
   ProposedChange,
   Snapshot,
 } from '../map/types';
+import { team } from './demoAgents';
 
 const mapId = 'demo';
 export const me: Actor = { kind: 'Human', id: 'you', displayName: 'Robin Peters' };
@@ -33,7 +34,7 @@ export const sampleMap: MapInfo = {
     { userId: me.id, displayName: me.displayName, role: 'Owner' },
     { userId: sam.id, displayName: sam.displayName, role: 'Editor' },
   ],
-  settings: { enabledAgents: [] },
+  settings: { enabledAgents: team.map((agent) => agent.id) },
   createdAt: minutesAgo(3_000),
   updatedAt: minutesAgo(4),
 };
@@ -214,6 +215,7 @@ function message(
     runId,
     clientMessageId: null,
     createdAt: minutesAgo(minutes),
+    questions: null,
   };
 }
 

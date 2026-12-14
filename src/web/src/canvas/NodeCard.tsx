@@ -13,7 +13,7 @@ import {
 } from '@fluentui/react-icons';
 import type { CSSProperties } from 'react';
 import { ActorAvatar } from '../agents/ActorAvatar';
-import { lookOf } from '../agents/agents';
+import { useLookOf } from '../agents/agents';
 import { clampLines } from '../common/clamp';
 import { nodeWidth } from '../map/layoutMap';
 import { useCanEdit, useRoom, useUi } from '../room/RoomContext';
@@ -193,6 +193,7 @@ export function NodeCard({ data }: NodeCardProps) {
   const isDraft = useUi((ui) => ui.draft?.nodeId === node.id);
   const isEditing = useUi((ui) => ui.editingNodeId === node.id);
 
+  const lookOf = useLookOf();
   const { icon: Icon, color, line } = nodeLook[node.type];
   const isGhost = node.status === 'Proposed';
   const agent = isGhost ? lookOf(node.createdBy) : null;
@@ -261,7 +262,10 @@ export function NodeCard({ data }: NodeCardProps) {
       <Badges data={data} />
       {agent && (
         <>
-          <span className={styles.avatar} title={strings.canvas.suggestedBy(agent.name)}>
+          <span
+            className={styles.avatar}
+            title={strings.canvas.suggestedBy(node.createdBy.displayName)}
+          >
             <ActorAvatar actor={node.createdBy} size={20} />
           </span>
           {!isEditing && <GhostActions nodeId={node.id} />}

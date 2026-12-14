@@ -38,6 +38,7 @@ export function createHubConnection(
   hub.on('OperationApplied', events.onOperation);
   hub.on('OperationRejected', events.onRejected);
   hub.on('ChatMessagePosted', events.onMessage);
+  hub.on('ChatMessageDelta', events.onMessageDelta);
   hub.on('PresenceChanged', events.onPresence);
 
   /** Changes with every start and stop, so that an attempt of an earlier start knows that it is over. */

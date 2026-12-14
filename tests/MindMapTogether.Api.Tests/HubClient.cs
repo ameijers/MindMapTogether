@@ -19,6 +19,7 @@ internal sealed class HubClient : IAsyncDisposable
         On<OperationResponse>(nameof(IMapClient.OperationApplied));
         On<OperationRejectedResponse>(nameof(IMapClient.OperationRejected));
         On<ChatMessageResponse>(nameof(IMapClient.ChatMessagePosted));
+        On<ChatMessageDeltaResponse>(nameof(IMapClient.ChatMessageDelta));
         On<PresenceResponse>(nameof(IMapClient.PresenceChanged));
     }
 
@@ -44,11 +45,13 @@ internal sealed class HubClient : IAsyncDisposable
             nameof(MapHub.SendChatMessage), mapId, new { clientMessageId, content }, Cancel);
 
     /// <summary>Waits for the next event, which must be of this type. So an unexpected event fails the test.</summary>
-    public async Task<T> NextAsync<T>()
+    public async Task<T> NextAsync<T>() => (await NextAsync()).ShouldBeOfType<T>();
+
+    public async Task<object> NextAsync()
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
         timeout.CancelAfter(Timeout);
-        return (await _events.Reader.ReadAsync(timeout.Token)).ShouldBeOfType<T>();
+        return await _events.Reader.ReadAsync(timeout.Token);
     }
 
     /// <summary>

@@ -1,5 +1,4 @@
 import type { Placed } from '../map/layout';
-import { lookOf } from '../agents/agents';
 import { activeLinks, type MapState } from '../map/state';
 import type { Position as Point } from '../map/types';
 import type { BranchEdgeType, LinkEdgeType } from './edges';
@@ -81,7 +80,7 @@ export function edgesOf(
         sourceHandle: isLeft ? 'left' : 'right',
         targetHandle: isLeft ? 'right' : 'left',
         data: {
-          color: node.status === 'Proposed' ? lookOf(node.createdBy).line : null,
+          suggestedBy: node.status === 'Proposed' ? node.createdBy : null,
           isMain: parent.id === state.rootNodeId,
           isDimmed: isDimmed(place.id),
         },

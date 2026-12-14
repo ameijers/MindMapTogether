@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using Azure.Monitor.OpenTelemetry.AspNetCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http.Connections;
@@ -9,10 +10,12 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MindMapTogether.Api.Hubs;
 using MindMapTogether.Application;
+using MindMapTogether.Application.Agents;
 using MindMapTogether.Application.Chat;
 using MindMapTogether.Application.Maps;
 using MindMapTogether.Application.Operations;
 using MindMapTogether.Application.Tests.InMemory;
+using MindMapTogether.Application.Usage;
 using MindMapTogether.Domain.Maps;
 
 namespace MindMapTogether.Api.Tests;
@@ -31,9 +34,19 @@ public sealed class ApiFactory : WebApplicationFactory<MapHub>
         // Nothing listens here. The dummy key matters: without one, the client would sign in to
         // Azure with the account of whoever runs the tests.
         ["ConnectionStrings:cosmos"] = "AccountEndpoint=https://localhost:1/;AccountKey=AAAA",
+
+        // Tests never call real models, also when the user secrets of a developer have an endpoint.
+        ["Foundry:Endpoint"] = "",
+
+        // The same for telemetry and SignalR: what tests do stays on this computer.
+        ["APPLICATIONINSIGHTS_CONNECTION_STRING"] = "",
+        ["Azure:SignalR:Endpoint"] = "",
     };
 
     public bool UsesDatabase { get; init; }
+
+    /// <summary>Without one, the API runs without agents.</summary>
+    internal IChatModelFactory? Models { get; init; }
 
     internal InMemoryMapStore Store { get; } = new();
 
@@ -92,7 +105,13 @@ public sealed class ApiFactory : WebApplicationFactory<MapHub>
         builder.ConfigureLogging(logging => logging.ClearProviders());
         builder.ConfigureTestServices(services =>
         {
+            services.PostConfigure<AzureMonitorOptions>(options => options.Credential = null);
             services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, TestTokens.TrustTestKey);
+            if (Models is not null)
+            {
+                services.AddSingleton(Models);
+            }
+
             if (UsesDatabase)
             {
                 return;
@@ -102,6 +121,7 @@ public sealed class ApiFactory : WebApplicationFactory<MapHub>
             services.AddSingleton<IOperationRepository>(Store);
             services.AddSingleton<IChatRepository>(Store);
             services.AddSingleton<IRunRepository>(Store);
+            services.AddSingleton<IUsageRepository>(Store);
         });
     }
 }

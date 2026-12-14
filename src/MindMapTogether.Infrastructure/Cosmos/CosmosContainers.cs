@@ -22,6 +22,9 @@ internal sealed class CosmosContainers(CosmosClient client, CosmosOptions option
     /// <summary>Partition key /tenantId, /mapId.</summary>
     public Container Runs => client.GetContainer(options.Database, RunsName);
 
+    /// <summary>Partition key /tenantId.</summary>
+    public Container Usage => client.GetContainer(options.Database, UsageName);
+
     public static PartitionKey TenantKey(string tenantId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);

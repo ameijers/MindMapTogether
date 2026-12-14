@@ -9,6 +9,7 @@ import type {
   OperationChanges,
   OperationPayload,
 } from '../map/types';
+import { letSpeak, team, type DemoStage } from './demoAgents';
 import { me, sampleMap, sampleMessages, sampleSnapshot, sam } from './sampleMap';
 
 const answerAfter = 120;
@@ -45,7 +46,7 @@ export function createDemoBackend(role: MapRole): Backend {
   }
 
   function apply(room: Room, clientOpId: string, payload: OperationPayload) {
-    const { state, info } = room;
+    const { info } = room;
     const changes = calculate(room, payload);
     if (!changes) {
       tell(info.id, (events) => {
@@ -59,6 +60,16 @@ export function createDemoBackend(role: MapRole): Backend {
       return;
     }
 
+    record(room, payload, changes, { clientOpId });
+  }
+
+  function record(
+    room: Room,
+    payload: OperationPayload,
+    changes: OperationChanges,
+    details: Partial<Operation>,
+  ) {
+    const { state, info } = room;
     const operation: Operation = {
       id: crypto.randomUUID(),
       mapId: info.id,
@@ -68,9 +79,10 @@ export function createDemoBackend(role: MapRole): Backend {
       payload,
       status: 'Accepted',
       runId: null,
-      clientOpId,
+      clientOpId: null,
       timestamp: new Date().toISOString(),
       changes,
+      ...details,
     };
     room.operations.push(operation);
     room.state = withChanges(state, operation.seq, changes);
@@ -80,6 +92,45 @@ export function createDemoBackend(role: MapRole): Backend {
     });
   }
 
+  /** Only editors get an answer, as on the server. */
+  function askAgents(mapId: string, agentIds: readonly string[], isNewMap = false) {
+    if (role === 'Viewer') {
+      return;
+    }
+    const stage: DemoStage = {
+      mapId,
+      nextMessageId: () => messageId(roomOf(mapId)),
+      tellDelta: (delta) => {
+        tell(mapId, (events) => {
+          events.onMessageDelta(delta);
+        });
+      },
+      post: (message) => {
+        roomOf(mapId).messages.push(message);
+        tell(mapId, (events) => {
+          events.onMessage(message);
+        });
+      },
+      suggest: (agent, label, runId) => {
+        const room = roomOf(mapId);
+        const { state } = room;
+        const id = crypto.randomUUID();
+        const payload = { kind: 'AddNode', nodeId: id, parentId: state.rootNodeId, label } as const;
+        const changes = difference(state, predict(state, payload, agent));
+        if (changes) {
+          const nodes = changes.nodes.map((node) => ({
+            ...node,
+            status: 'Proposed' as const,
+            runId,
+          }));
+          record(room, payload, { ...changes, nodes }, { actor: agent, status: 'Proposed', runId });
+        }
+        return id;
+      },
+    };
+    void letSpeak(stage, agentIds, isNewMap);
+  }
+
   const wait = () => new Promise((resolve) => setTimeout(resolve, answerAfter));
 
   return {
@@ -87,6 +138,7 @@ export function createDemoBackend(role: MapRole): Backend {
     signIn: () => undefined,
     signOut: () => undefined,
     api: {
+      listAgents: () => Promise.resolve(team),
       listMaps: async () => {
         await wait();
         return [...rooms.values()].map((room) => room.info);
@@ -115,6 +167,7 @@ export function createDemoBackend(role: MapRole): Backend {
             outcome: { mapId: id, summary: '', updatedAt: now },
           }),
         );
+        askAgents(id, ['facilitator'], true);
         return roomOf(id).info;
       },
       deleteMap: async (mapId) => {
@@ -154,6 +207,7 @@ export function createDemoBackend(role: MapRole): Backend {
             version: roomOf(mapId).state.version,
             myRole: role,
             presenceId: 'me',
+            writing: null,
             present: [
               {
                 mapId,
@@ -176,22 +230,36 @@ export function createDemoBackend(role: MapRole): Backend {
       },
       sendMessage: async (message) => {
         await wait();
-        const { messages } = roomOf(mapId);
+        const room = roomOf(mapId);
         const stored: ChatMessage = {
           ...message,
-          id: `z${String(messages.length).padStart(6, '0')}`,
+          id: messageId(room),
           mapId,
           author: me,
           kind: 'Message',
           runId: null,
           createdAt: new Date().toISOString(),
+          questions: null,
         };
-        messages.push(stored);
+        room.messages.push(stored);
+        const people = new Set(room.info.members.map((member) => member.userId));
+        const agents = message.mentions.filter((id) => !people.has(id)).slice(0, 2);
+        if (agents.length > 0 || message.mentions.length === 0) {
+          askAgents(mapId, agents.length > 0 ? agents : ['facilitator']);
+        }
         return stored;
       },
       sendTyping: () => undefined,
     }),
   };
+}
+
+let messageCount = 0;
+
+/** Comes after everything that is there, as with the real ids. */
+function messageId(room: Room): string {
+  messageCount += 1;
+  return `z${String(room.messages.length + messageCount).padStart(6, '0')}`;
 }
 
 /** What an operation changes, or null when it changes nothing. */

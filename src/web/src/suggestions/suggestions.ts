@@ -1,4 +1,3 @@
-import { lookOf } from '../agents/agents';
 import { nodeIdsOf } from '../map/rules';
 import { activeLinks, childrenOf, findNode, openChanges, type MapState } from '../map/state';
 import type { Actor, NodeType, OperationPayload } from '../map/types';
@@ -136,7 +135,7 @@ export function groupByRun(suggestions: readonly Suggestion[]): readonly Run[] {
     id,
     name: strings.suggestions.runName(
       index + 1,
-      [...new Set(items.map((item) => lookOf(item.agent).name))].join(', '),
+      [...new Set(items.map((item) => item.agent.displayName))].join(', '),
     ),
     suggestions: items,
   }));

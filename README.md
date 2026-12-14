@@ -117,8 +117,9 @@ Language: **English** (UI and agents). Internationalisation is a later option; k
 - Agents have a name, colour and avatar (Facilitator, Explorer, Researcher, Critic, Structurer, Builder).
 - `@mentions` to address a specific agent or human.
 - Message kinds: normal message, **hand raise** (collapsed one-liner from an agent: "Critic has a concern about *Pricing*"; expand to read), **summary** (periodic recap by the Facilitator), **checkpoint** (end of an autopilot run), **system** (joins, phase changes, document processed).
-- Agent messages stream token by token.
-- Agent messages that changed the map include links to the affected nodes and an "Accept all from this message" action.
+- Agent messages appear while they are written, with "Explorer is thinking…" before that.
+- A raised hand has a button that lets the agent speak. Questions of an agent have answers to click and are sent together.
+- Agent messages that changed the map include links to the affected nodes and an "Accept all" action. When two agents answered, it is below the last one.
 
 ### 3.4 Key user flows
 
@@ -174,26 +175,31 @@ Agents interact with the map only through tools. All write tools create **propos
 | `get_map_summary` | Compact text representation of the map (titles, types, hierarchy, statuses), limited to a token budget | All |
 | `get_subtree(nodeId, depth)` | Full detail of a branch | All |
 | `search_nodes(query)` | Find existing nodes (avoid duplicates) | All |
-| `propose_node(parentId, label, body, type, sources?)` | Propose a new node | Explorer, Researcher, Critic, Facilitator |
+| `propose_nodes(nodes[])` | Propose new nodes, each with a parent, label, body, type and later sources. Several in one call, because small models rarely call a tool more than once at a time | Explorer, Researcher, Critic, Facilitator |
 | `propose_update(nodeId, changes)` | Propose a change to a node | Structurer, Researcher |
 | `propose_move(nodeId, newParentId)` | Propose re-parenting | Structurer |
 | `propose_merge(nodeIds[], mergedLabel)` | Propose merging duplicates | Structurer |
 | `propose_link(fromId, toId, relation)` | Propose a cross-link | Structurer, Critic, Researcher |
 | `set_priority(nodeId, priority)` | Propose a priority | Structurer |
 | `search_documents(query)` | Retrieve passages from the map's knowledge base with citations | Researcher (others may request it via the Facilitator) |
-| `post_message(text, linkedNodeIds?)` | Post to the group chat | All |
 | `raise_hand(summary)` | Post a collapsed hand raise instead of a full message | All except Facilitator |
-| `ask_humans(question, options?)` | Ask the group a question, optionally with quick-reply options | Facilitator |
+| `ask_humans(questions[])` | Ask the group one to three questions in one message, each optionally with quick-reply options | Facilitator |
 | `update_outcome(section, content)` | Update a section of the Outcome | Builder |
 | `set_phase(phase)` | Propose a phase change (humans confirm) | Facilitator |
 
+There is no tool for posting in the chat: what an agent writes as its answer is its message. That makes it possible to show the text while it is being written. Nodes proposed in the same turn are linked to the message.
+
+The Facilitator and the Explorer exist now, with the tools they need. The other agents and their tools follow in later build steps.
+
 ### 5.3 Orchestration
 
-- Pattern: **group chat with a manager**. The Facilitator acts as the manager that picks the next speaker (Agent Framework group-chat / Magentic-style orchestration). Use the Agent Framework's built-in orchestration patterns; check the current docs for the exact API.
+- Pattern: **group chat with a manager**. The Facilitator acts as the manager that picks the next speaker (Agent Framework group-chat / Magentic-style orchestration). It uses the built-in group chat of the Agent Framework with our own manager.
+- A model only picks the speaker when nobody was mentioned; the rules of §6.1 are code. That choice runs on the fast model, because it is made for most messages.
+- Agents run in the background in the API, one round per map at a time. See [ADR 0006](docs/adr/0006-agent-runtime.md).
 - Parallelism: during Diverge, the Facilitator may run several Explorer calls concurrently on different branches.
 - Context: agents never receive the full map by default. They get `get_map_summary` (budgeted) plus the relevant subtree and the last N chat messages. This keeps cost down and quality up.
 - Every agent call is tagged with `mapId`, `runId`, `agentName` and `phase` for tracing and cost attribution.
-- Agents must be robust to concurrent human edits: a proposal that refers to a node deleted meanwhile is discarded with a system note.
+- Agents must be robust to concurrent human edits: a proposal that refers to a node deleted meanwhile is refused, and the agent hears why.
 
 ### 5.4 Agent behaviour rules (system-prompt level)
 
@@ -212,7 +218,8 @@ Agents interact with the map only through tools. All write tools create **propos
 
 Agents are full members of the group. To keep the chat readable with up to 4 humans and 6 agents:
 
-- **Addressing:** an agent replies when it is `@mentioned`, or when the Facilitator gives it the turn.
+- **Addressing:** an agent replies when it is `@mentioned`, or when the Facilitator gives it the turn. If a message only mentions people, the agents stay out of it. Otherwise the Facilitator picks itself, another agent, two agents or nobody.
+- **Who can ask:** Owners and Editors. Messages of Viewers don't start agents, because that costs money and changes the map.
 - **Reply cap:** after each human message, at most **2 agents** reply with a full message. Others that have something to add post a **hand raise** (collapsed).
 - **Cooldown:** an agent doesn't speak twice in a row without a human message in between (except during autopilot).
 - **Summaries:** the Facilitator posts a short recap every ~10 messages or when a new human joins.
@@ -300,7 +307,17 @@ Each agent is mapped to a Foundry model **deployment** in configuration, so mode
 
 ```jsonc
 "Agents": {
-  "Facilitator": { "Deployment": "reasoning-model", "MaxOutputTokens": 1500 },
+  "Facilitator": {
+    "DisplayName": "Facilitator",
+    "Role": "Guides the conversation and the phases",  // shown to people, and used to pick a speaker
+    "Color": "blue",                                   // a colour name of the web app
+    "PromptFile": "facilitator.md",                    // in src/MindMapTogether.Agents/Prompts
+    "Deployment": "reasoning-model",
+    "MaxOutputTokens": 1500,                           // per model call, including its thinking
+    "ReasoningEffort": "Low",
+    "Tools": ["get_map_summary", "propose_nodes", "ask_humans"]
+  },
+  // The others have the same settings.
   "Explorer":    { "Deployment": "fast-model",      "MaxOutputTokens": 1200 },
   "Researcher":  { "Deployment": "fast-model",      "MaxOutputTokens": 1500 },
   "Critic":      { "Deployment": "reasoning-model", "MaxOutputTokens": 1200 },
@@ -309,7 +326,9 @@ Each agent is mapped to a Foundry model **deployment** in configuration, so mode
 }
 ```
 
-Only **Foundry models** are used for now. The concrete model choices are made when the Foundry project is provisioned.
+The key is the id of the agent. The app doesn't start with an unknown tool, a missing prompt or a missing setting. `AgentRuntime` has the limits for all agents together, such as the number of model calls per turn and how much of the chat and the map an agent gets.
+
+Only **Foundry models** are used for now. `GET /api/agents` tells the web app which agents there are; without a Foundry address there are none, and the rest of the app works.
 
 ### 10.2 Three layers of cost tracking
 
@@ -503,7 +522,10 @@ record SourceRef(SourceKind Kind /* Document, Web */, string DocumentId, string 
 record ChatMessage(
   string Id, string TenantId, string MapId, Actor Author, MessageKind Kind, // Message, HandRaise, Summary, Checkpoint, System
   string Content, IReadOnlyList<string> Mentions, IReadOnlyList<string> LinkedNodeIds,
-  string? RunId, string? ClientMessageId, DateTimeOffset CreatedAt);
+  string? RunId, string? ClientMessageId, DateTimeOffset CreatedAt,
+  IReadOnlyList<HumanQuestion>? Questions);
+
+record HumanQuestion(string Text, IReadOnlyList<string> Options);
 
 record Operation(
   string Id, string TenantId, string MapId, long Seq, Actor Actor,
@@ -522,8 +544,9 @@ record AgentRun(
 
 record UsageRecord(
   string Id, string TenantId, string MapId, string? RunId, string UserId,
-  string Agent, string Deployment, int InputTokens, int CachedInputTokens,
-  int OutputTokens, decimal EstimatedCost, string Currency, DateTimeOffset Timestamp);
+  string Agent, string Deployment, long InputTokens, long CachedInputTokens, // part of InputTokens
+  long OutputTokens, long ReasoningTokens, // part of OutputTokens
+  decimal? EstimatedCost, string? Currency, DateTimeOffset Timestamp); // no amount until cost is built
 
 record Outcome(string MapId, string Summary, IReadOnlyList<OutcomeItem> KeyIdeas,
   IReadOnlyList<OutcomeItem> Decisions, IReadOnlyList<OutcomeItem> OpenQuestions,
@@ -577,7 +600,8 @@ Client → server: `JoinMap`, `LeaveMap`, `SubmitOperation`, `SendChatMessage`, 
 
 Server → client: `OperationApplied`, `OperationRejected`, `ChatMessagePosted`, `ChatMessageDelta` (streaming), `PresenceChanged` (joined, left, typing, cursor, selection), `RunStatusChanged`, `UsageUpdated`, `DocumentStatusChanged`.
 
-- A connection is on one map at a time. `JoinMap` returns the current version and who is there; the client then fetches the snapshot, or the operations it missed.
+- A connection is on one map at a time. `JoinMap` returns the current version, who is there and what an agent is writing at that moment; the client then fetches the snapshot, or the operations it missed.
+- `ChatMessageDelta` has the message id, the author, the text and its position in the message. The first one is empty: the agent has started. The complete message follows as `ChatMessagePosted` with the same id, or a delta with `isCancelled`. Pieces are sent at most every 300 ms, because Azure SignalR Service counts messages.
 - Access is checked again for every operation and chat message, because a role can change while somebody is connected.
 - `OperationRejected`, and the result of a resent operation, only go to the sender.
 - The connection closes when the token expires. The client connects again with a new token and catches up by version.
@@ -585,7 +609,7 @@ Server → client: `OperationApplied`, `OperationRejected`, `ChatMessagePosted`,
 
 ### REST API (examples)
 
-`GET /api/config`, `GET/POST /api/maps`, `GET/PATCH/DELETE /api/maps/{id}`, `GET /api/maps/{id}/snapshot`, `GET /api/maps/{id}/operations?since=`, `GET /api/maps/{id}/messages?before=&count=`, `POST /api/maps/{id}/documents`, `DELETE /api/maps/{id}/documents/{docId}`, `GET /api/maps/{id}/runs`, `POST /api/maps/{id}/runs/estimate`, `GET /api/maps/{id}/usage`, `GET /api/maps/{id}/export/{format}`, `GET /api/me/usage`.
+`GET /api/config`, `GET /api/agents`, `GET/POST /api/maps`, `GET/PATCH/DELETE /api/maps/{id}`, `GET /api/maps/{id}/snapshot`, `GET /api/maps/{id}/operations?since=`, `GET /api/maps/{id}/messages?before=&count=`, `POST /api/maps/{id}/documents`, `DELETE /api/maps/{id}/documents/{docId}`, `GET /api/maps/{id}/runs`, `POST /api/maps/{id}/runs/estimate`, `GET /api/maps/{id}/usage`, `GET /api/maps/{id}/export/{format}`, `GET /api/me/usage`.
 
 Errors are [problem details](https://www.rfc-editor.org/rfc/rfc9457). Operations come in pages of 200, with `hasMore`.
 
@@ -639,7 +663,8 @@ Multi-tenancy is mostly a configuration and data-partitioning concern. Rules to 
 - `/alive` says whether the process answers; Container Apps restarts it if not. `/health` with all checks is only open in development.
 - Logging stops for the day at 1 GB (parameter), so that a mistake can't become expensive.
 - Agent Framework / Foundry tracing for model calls, tool calls, latency and token usage; Application Insights connected to the Foundry project.
-- Every span carries `tenantId`, `mapId`, `runId`, `agentName`, `phase`.
+- The spans of a round, a turn and a model call carry `tenantId`, `mapId`, `runId`, `agentName` and `phase`. They never contain what people or agents wrote.
+- The query of a URL is hidden in traces, because the one of the hub holds the access token. Azure Monitor shows it unless told otherwise.
 - Dashboards: active maps, runs per day, cost per agent/model, failed runs, document ingestion failures, p95 agent latency.
 - Alerts: budget nearly reached, ingestion failure rate, agent error rate.
 
@@ -744,6 +769,12 @@ The web app runs on http://localhost:5173. The port is fixed because it is in th
 **Demo page:** http://localhost:5173/demo.html, also without the rest of the app through `npm --prefix src/web run dev`. Run only one of the two: Vite refuses to start twice for one project. The page shows a sample map with ghosts, hand raises and a checkpoint, with the real components and a stand-in for the server in the browser. It needs no API, sign-in or Azure, and isn't part of the production build. `demo.html?role=Viewer` shows the map as a viewer sees it.
 
 Local development uses the Cosmos DB emulator and Azurite. Foundry models, Content Understanding and AI Search have no local emulator: local runs use a **dev Azure environment** (provisioned with `azd provision`) through `DefaultAzureCredential` (your Azure CLI login). A `FakeChatModel` is available for tests and offline UI work.
+
+The agents need the models of the dev environment. Tell the API once where they are. Without this setting the app runs without agents:
+
+```bash
+dotnet user-secrets set Foundry:Endpoint <FOUNDRY_ENDPOINT from azd env get-values> --project src/MindMapTogether.Api
+```
 
 SignalR runs inside the API. To use Azure SignalR Service instead, set its endpoint:
 

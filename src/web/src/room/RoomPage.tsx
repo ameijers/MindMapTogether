@@ -2,6 +2,7 @@ import { Button } from '@fluentui/react-components';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
+import { AgentsContext } from '../agents/agents';
 import { useBackend } from '../api/backend';
 import { ApiError } from '../api/httpApi';
 import { SignInNeededError } from '../api/hubConnection';
@@ -64,6 +65,12 @@ export function RoomPage() {
 function OpenRoom({ info }: { readonly info: MapInfo }) {
   const backend = useBackend();
   const isWide = useIsWide();
+  // Without an answer the room works too: then there is nobody to ask.
+  const { data: agents = [] } = useQuery({
+    queryKey: ['agents'],
+    queryFn: backend.api.listAgents,
+    staleTime: Infinity,
+  });
   // One session for as long as the room is open.
   const [session] = useState(() => createRoomSession(backend, info, isWide));
 
@@ -73,8 +80,10 @@ function OpenRoom({ info }: { readonly info: MapInfo }) {
   }, [session]);
 
   return (
-    <RoomContext value={session}>
-      <Room />
-    </RoomContext>
+    <AgentsContext value={agents}>
+      <RoomContext value={session}>
+        <Room />
+      </RoomContext>
+    </AgentsContext>
   );
 }
