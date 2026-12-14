@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { vi } from 'vitest';
+import { FocusManagement } from '../AppProviders';
 import { AgentsContext } from '../agents/agents';
 import { BackendContext, type Backend, type MapApi, type MapEvents } from '../api/backend';
 import type { ChatMessage, MapInfo, MapRole, OperationPayload, Snapshot } from '../map/types';
@@ -130,6 +131,7 @@ export function renderApp(content: ReactNode, backend: Backend) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <FluentProvider theme={lightTheme}>
+      <FocusManagement />
       <QueryClientProvider client={queryClient}>
         <BackendContext value={backend}>{content}</BackendContext>
       </QueryClientProvider>
