@@ -69,18 +69,33 @@ internal sealed class DocumentReader : IDocumentReader
 
         return result.Contents.OfType<DocumentContent>().FirstOrDefault() is { Markdown: { } markdown } document
             ? ToText(format, markdown, [.. (document.Pages ?? []).Select(page => new PageStart(
-                page.PageNumber, page.Spans?.Count > 0 ? page.Spans.Min(span => span.Offset) : null))])
+                page.PageNumber, page.Spans?.Count > 0 ? page.Spans.Min(span => span.Offset) : null))],
+                format == DocumentFormat.PowerPoint ? SlideNumbers.WithText(content) : [])
             : throw new DocumentProblemException("There is no text in this document.");
     }
 
     /// <param name="Offset">Where the page starts in the text; null when there is nothing on it.</param>
     internal sealed record PageStart(int Number, int? Offset);
 
-    internal DocumentText ToText(DocumentFormat format, string markdown, IReadOnlyList<PageStart> pages)
+    /// <param name="slideNumbers">The slides that have text, according to the file itself.</param>
+    internal DocumentText ToText(
+        DocumentFormat format, string markdown, IReadOnlyList<PageStart> pages, IReadOnlyList<int> slideNumbers)
     {
-        var paid = format == DocumentFormat.Word
-            ? (markdown.Length + DocumentOptions.CharactersPerPage - 1) / DocumentOptions.CharactersPerPage
+        var paid = format != DocumentFormat.Pdf
+            ? Math.Max(1, (markdown.Length + DocumentOptions.CharactersPerPage - 1) / DocumentOptions.CharactersPerPage)
             : Math.Max(pages.Count, 1);
+
+        // For slides the service only says where they end.
+        if (format == DocumentFormat.PowerPoint && pages.Count == 0)
+        {
+            var slides = markdown.Split(ServiceMarkdown.PageBreak);
+            // No number is better than a wrong one.
+            var areClear = slides.Length == slideNumbers.Count;
+            return new DocumentText(
+                [.. slides.Take(_options.MaxPages).Select((text, i) =>
+                    new DocumentPage(areClear ? slideNumbers[i] : null, ServiceMarkdown.Clean(text)))],
+                IsTruncated: slides.Length > _options.MaxPages, PaidPages: paid);
+        }
 
         // The service also counts pages in a Word file, but people would not find those page numbers.
         if (format == DocumentFormat.Word || pages.Count == 0)

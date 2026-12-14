@@ -268,7 +268,7 @@ Users can let the agents work on their own for a limited number of rounds.
 - **Who:** Owners and Editors add and delete documents. Viewers can read and download them.
 - **Pipeline,** in the background in the API:
   1. The file goes to **Azure Blob Storage**, under `tenantId/mapId/documentId`.
-  2. **Azure Content Understanding** turns PDF, Word and PowerPoint into Markdown with tables and page numbers, also when they are scans. Pictures and charts aren't described. Other types need no service.
+  2. **Azure Content Understanding** turns PDF, Word and PowerPoint into Markdown with tables and page numbers, also when they are scans. Pictures, charts and speaker notes aren't read. Other types need no service.
   3. Our code cuts the text into passages at headings and pages. `embedding-model` makes them searchable by meaning.
   4. They go into **Azure AI Search** (Foundry IQ), with `tenantId`, `mapId`, `documentId`, page and section.
   5. The Documents panel shows the status: uploading → reading → ready or failed, with the reason and "Try again". After a restart the work goes on when somebody opens the map.

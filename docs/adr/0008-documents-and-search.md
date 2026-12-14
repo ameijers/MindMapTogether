@@ -15,7 +15,7 @@ The Researcher needs something to look in. People add files and links to a map; 
 
 **3. The search API directly, not a Foundry IQ knowledge base on top of it.** That layer chooses between sources and rewrites questions. With one source per map it only adds cost. It stays possible behind `IKnowledgeService`.
 
-**4. Content Understanding reads PDF, Word and PowerPoint** with `prebuilt-layout`, which gives Markdown with page numbers and tables, also for scans. Markdown, text and web pages need no service. Pictures and charts aren't described.
+**4. Content Understanding reads PDF, Word and PowerPoint** with `prebuilt-layout`, which gives Markdown with page numbers and tables, also for scans. Markdown, text and web pages need no service. Pictures, charts and speaker notes aren't read. For slides the service gives no numbers and skips the ones without text, so we take the numbers from the file itself, and show none when the two don't agree.
 
 **5. Our own code cuts the text into passages,** at headings and never over the end of a page. So the page number of a source is always right, and the preview can mark exactly the passage that an agent used.
 

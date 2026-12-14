@@ -9,6 +9,8 @@ namespace MindMapTogether.Infrastructure.Reading;
 /// </summary>
 internal static partial class ServiceMarkdown
 {
+    public const string PageBreak = "<!-- PageBreak -->";
+
     public static string Clean(string markdown)
     {
         var text = Comment().Replace(markdown, string.Empty);

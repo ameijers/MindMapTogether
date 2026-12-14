@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using Microsoft.Extensions.Options;
 using MindMapTogether.Application.Documents;
@@ -99,7 +100,7 @@ public sealed class DocumentReaderTests
         int At(string text) => markdown.IndexOf(text, StringComparison.Ordinal);
 
         var text = _reader.ToText(
-            DocumentFormat.Pdf, markdown, [new(1, 0), new(2, At("Second")), new(3, At("Third"))]);
+            DocumentFormat.Pdf, markdown, [new(1, 0), new(2, At("Second")), new(3, At("Third"))], []);
 
         text.Pages.Select(page => (page.Number, page.Markdown.Trim())).ShouldBe([(1, "# One 🚀"), (2, "Second page")]);
         text.IsTruncated.ShouldBeTrue();
@@ -109,11 +110,75 @@ public sealed class DocumentReaderTests
     [Fact]
     public void Word_has_no_page_numbers()
     {
-        var text = _reader.ToText(DocumentFormat.Word, new string('x', 3_001), [new(1, 0), new(2, 3_000)]);
+        var text = _reader.ToText(DocumentFormat.Word, new string('x', 3_001), [new(1, 0), new(2, 3_000)], []);
 
         text.Pages.ShouldHaveSingleItem().Number.ShouldBeNull();
         text.PaidPages.ShouldBe(2);
         text.IsTruncated.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Slides_get_the_numbers_of_the_file()
+    {
+        const string markdown = "First\n\n<!-- PageBreak -->\n\nThird";
+
+        _reader.ToText(DocumentFormat.PowerPoint, markdown, [], [1, 3]).Pages
+            .Select(page => (page.Number, page.Markdown.Trim())).ShouldBe([(1, "First"), (3, "Third")]);
+
+        // The file and the service do not agree.
+        _reader.ToText(DocumentFormat.PowerPoint, markdown, [], [1, 2, 3]).Pages
+            .Select(page => page.Number).ShouldBe([null, null]);
+
+        var cut = _reader.ToText(DocumentFormat.PowerPoint, $"{markdown}<!-- PageBreak -->Fourth", [], [1, 3, 4]);
+        cut.Pages.Count.ShouldBe(2);
+        cut.IsTruncated.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Slides_without_text_are_skipped_and_the_order_is_that_of_the_presentation()
+    {
+        const string slide = "<p:sld xmlns:p='p' xmlns:a='a'><a:t>{0}</a:t></p:sld>";
+        var file = Zip(
+            ("ppt/presentation.xml",
+                "<p:presentation xmlns:p='p' xmlns:r='r'><p:sldId id='256' r:id='r2'/><p:sldId id='257' r:id='r1'/>"
+                + "<p:sldId id='258' r:id='r3'/></p:presentation>"),
+            ("ppt/_rels/presentation.xml.rels",
+                "<Relationships><Relationship Id='r1' Target='slides/slide1.xml'/>"
+                + "<Relationship Id='r2' Target='/ppt/slides/slide2.xml'/><Relationship Id='r3' Target='slides/slide3.xml'/>"
+                + "</Relationships>"),
+            ("ppt/slides/slide1.xml", slide.Replace("{0}", " ", StringComparison.Ordinal)),
+            ("ppt/slides/slide2.xml", slide),
+            ("ppt/slides/slide3.xml", slide));
+
+        SlideNumbers.WithText(file).ShouldBe([1, 3]);
+    }
+
+    [Fact]
+    public void Strange_presentations_have_no_slide_numbers()
+    {
+        const string rels = "ppt/_rels/presentation.xml.rels";
+        const string presentation = "<p xmlns:r='r'><sldId id='1' r:id='r1'/></p>";
+
+        SlideNumbers.WithText("no zip"u8.ToArray()).ShouldBeEmpty();
+        SlideNumbers.WithText(Zip((rels, "<a/>"))).ShouldBeEmpty();
+        SlideNumbers.WithText(Zip((rels, "<a/>"), ("ppt/presentation.xml", presentation))).ShouldBeEmpty();
+        SlideNumbers.WithText(Zip((rels, "<!DOCTYPE a [<!ENTITY b 'c'>]><a>&b;</a>"), ("ppt/presentation.xml", presentation)))
+            .ShouldBeEmpty();
+    }
+
+    private static byte[] Zip(params (string Name, string Text)[] parts)
+    {
+        using var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, text) in parts)
+            {
+                using var writer = new StreamWriter(archive.CreateEntry(name).Open());
+                writer.Write(text);
+            }
+        }
+
+        return stream.ToArray();
     }
 
     [Fact]
