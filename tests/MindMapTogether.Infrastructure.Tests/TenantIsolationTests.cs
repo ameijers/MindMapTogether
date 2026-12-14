@@ -140,7 +140,7 @@ public sealed class TenantIsolationTests(CosmosFixture cosmos)
         var intruder = NewTenant();
         var record = new UsageRecord(
             "usage-1", tenantId, "map", "run-1", Alice.Id, Explorer.Id, "fast-model", 100, 40, 20, 5, null, null,
-            DateTimeOffset.UnixEpoch);
+            DateTimeOffset.UnixEpoch, Searches: 2);
 
         await cosmos.Usage.AddAsync(tenantId, record, Cancel);
         await Should.ThrowAsync<ArgumentException>(() => cosmos.Usage.AddAsync(intruder, record, Cancel));

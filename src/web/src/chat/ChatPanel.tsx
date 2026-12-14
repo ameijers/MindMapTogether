@@ -11,6 +11,7 @@ import { describeConversation } from './conversation';
 import { mentionablesOf } from './mentions';
 import { Message } from './Message';
 import { OutgoingMessageItem } from './OutgoingMessageItem';
+import { TeamLine } from './TeamLine';
 import { UnfinishedMessageItem } from './UnfinishedMessageItem';
 
 const useStyles = makeStyles({
@@ -157,6 +158,7 @@ export function ChatPanel() {
         </ol>
       </div>
       <Typing />
+      <TeamLine messages={messages} waiting={waiting} />
       <Composer people={others} />
     </>
   );

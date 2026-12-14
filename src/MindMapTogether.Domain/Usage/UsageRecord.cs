@@ -1,11 +1,12 @@
 namespace MindMapTogether.Domain.Usage;
 
-/// <summary>What one call to a paid service used: the tokens of a model, or the pages that were read.</summary>
+/// <summary>What one call to a paid service used: the tokens of a model, pages that were read, or searches.</summary>
 /// <param name="UserId">The person whose message or run led to the call.</param>
 /// <param name="CachedInputTokens">Part of the input tokens.</param>
 /// <param name="ReasoningTokens">Part of the output tokens.</param>
 /// <param name="Pages">Pages of a document that were read; null for a model call.</param>
 /// <param name="EstimatedCost">Null when it has not been calculated (build step 8).</param>
+/// <param name="Searches">Searches on the internet that the model did in this call; null when there were none.</param>
 public sealed record UsageRecord(
     string Id,
     string TenantId,
@@ -21,4 +22,5 @@ public sealed record UsageRecord(
     decimal? EstimatedCost,
     string? Currency,
     DateTimeOffset Timestamp,
-    int? Pages = null);
+    int? Pages = null,
+    int? Searches = null);

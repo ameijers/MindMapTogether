@@ -1,5 +1,6 @@
 using System.Net.Mime;
 using Microsoft.Extensions.Options;
+using MindMapTogether.Agents.Configuration;
 using MindMapTogether.Agents.Orchestration;
 using MindMapTogether.Api.Contracts;
 using MindMapTogether.Api.RateLimiting;
@@ -38,11 +39,12 @@ internal static class DocumentEndpoints
         var documents = app.MapGroup("/api/maps/{mapId}/documents");
 
         documents.MapGet("/", async (
-            string mapId, ICurrentUser user, DocumentService service, CancellationToken cancellationToken) =>
+            string mapId, ICurrentUser user, DocumentService service, IChatModelFactory models,
+            AgentRuntimeOptions agents, CancellationToken cancellationToken) =>
             ApiResults.From(
                 await service.ListAsync(user, mapId, cancellationToken),
                 found => Results.Ok(new DocumentListResponse(
-                    service.IsAvailable, options.MaxFileMegabytes, options.MaxDocumentsPerMap, options.MaxPages,
+                    service.IsAvailable, models.IsAvailable && agents.AllowWebSearch, options.MaxFileMegabytes, options.MaxDocumentsPerMap, options.MaxPages,
                     [.. found.Select(DocumentResponse.From)]))));
 
         // The file itself is the body, so nothing has to be kept on disk.

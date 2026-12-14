@@ -42,7 +42,7 @@ internal sealed class AgentFixture : IDisposable
                     [
                         new MapMember(Alice.Id, Alice.DisplayName, MapRole.Owner),
                         new MapMember(Bob.Id, Bob.DisplayName, MapRole.Editor),
-                        new MapMember(Victor.Id, Victor.DisplayName, MapRole.Viewer),
+                        new MapMember(Victor.Id, "Victor Will Jansen", MapRole.Viewer),
                     ],
                     new MapSettings(
                         1m, 10m, false, AcceptancePolicy.ReviewAtCheckpoint,
@@ -83,6 +83,7 @@ internal sealed class AgentFixture : IDisposable
         LightDeployment = "fast-model",
         Pause = TimeSpan.FromMilliseconds(1),
         PhasePause = TimeSpan.FromMilliseconds(1),
+        ReviewPause = TimeSpan.FromMilliseconds(1),
         MaxWaitForTyping = TimeSpan.FromSeconds(30),
         StreamInterval = TimeSpan.Zero,
         Outcome =
@@ -101,7 +102,8 @@ internal sealed class AgentFixture : IDisposable
     public InMemoryDocuments Documents { get; } = new();
 
     public ToolServices Tools => new(
-        Store, new DocumentLibrary(Documents, Documents, Documents, Documents), Engine, Chat, Notifier, Options, Time);
+        Store, new DocumentLibrary(Documents, Documents, Documents, Documents), Engine, Chat, Notifier,
+        new WebSearcher(Model, Connector, Options, NullLogger<WebSearcher>.Instance), Options, Time);
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -133,7 +135,7 @@ internal sealed class AgentFixture : IDisposable
     public async Task<AgentDispatcher> StartDispatcherAsync()
     {
         _dispatcher = new AgentDispatcher(
-            CreateRunner(), Model, Activity, Options, Time, NullLogger<AgentDispatcher>.Instance);
+            CreateRunner(), Model, Activity, Notifier, Options, Time, NullLogger<AgentDispatcher>.Instance);
         await _dispatcher.StartAsync(Cancel);
         return _dispatcher;
     }
@@ -151,6 +153,10 @@ internal sealed class AgentFixture : IDisposable
     /// <summary>Puts a document on the map that has already been read. Its id is its title in lower case.</summary>
     public void AddDocument(string title, string text, string tenantId = Tenant) =>
         Documents.AddReady(tenantId, MapId, title, text, title.ToLowerInvariant());
+
+    /// <summary>What the owner does with "Use the internet".</summary>
+    public async Task SwitchInternetAsync(bool isOn) => (await Store.UpdateAsync(
+        Tenant, MapId, new MapUpdate(WebResearchEnabled: isOn), Time.GetUtcNow(), Cancel)).ShouldNotBeNull();
 
     /// <summary>Something else than a message happens.</summary>
     public Task TriggerAsync(AgentTriggerKind kind, Actor person) => CreateRunner().RunAsync(
@@ -211,6 +217,19 @@ internal sealed class RecordingNotifier : IMapNotifier
 {
     private readonly Lock _lock = new();
     private readonly List<object> _events = [];
+    private readonly List<TeamStatus> _team = [];
+
+    /// <summary>What people saw about whose turn it is. Apart from the rest, because it comes with everything.</summary>
+    public IReadOnlyList<TeamStatus> Team
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return [.. _team];
+            }
+        }
+    }
 
     public IReadOnlyList<object> Events
     {
@@ -236,6 +255,18 @@ internal sealed class RecordingNotifier : IMapNotifier
     public Task MessageDeltaAsync(MessageDelta delta) => Add(delta);
 
     public Task DocumentChangedAsync(DocumentChange change) => Add(change);
+
+    public Task MapSettingsChangedAsync(Map map) => Add(map);
+
+    public Task TeamStatusChangedAsync(TeamStatus status)
+    {
+        lock (_lock)
+        {
+            _team.Add(status);
+        }
+
+        return Task.CompletedTask;
+    }
 
     private Task Add(object item)
     {

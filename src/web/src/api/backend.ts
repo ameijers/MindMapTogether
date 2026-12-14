@@ -8,6 +8,7 @@ import type {
   DocumentText,
   JoinedMap,
   MapInfo,
+  MapSettingsChange,
   MessageDelta,
   NewChatMessage,
   NewMap,
@@ -17,6 +18,7 @@ import type {
   OperationRejection,
   Presence,
   Snapshot,
+  TeamStatus,
 } from '../map/types';
 
 /** The REST part of the API (README section 14). */
@@ -26,6 +28,8 @@ export interface MapApi {
   readonly getMap: (mapId: string) => Promise<MapInfo>;
   readonly createMap: (map: NewMap) => Promise<MapInfo>;
   readonly deleteMap: (mapId: string) => Promise<void>;
+  /** Only for the owner. */
+  readonly setWebResearch: (mapId: string, isEnabled: boolean) => Promise<void>;
   readonly getSnapshot: (mapId: string) => Promise<Snapshot>;
   readonly getOperations: (mapId: string, since: number) => Promise<OperationPage>;
   readonly getMessages: (mapId: string, before?: string) => Promise<readonly ChatMessage[]>;
@@ -60,6 +64,8 @@ export interface MapEvents {
   readonly onMessageDelta: (delta: MessageDelta) => void;
   readonly onPresence: (presence: Presence) => void;
   readonly onDocument: (change: DocumentChange) => void;
+  readonly onTeam: (team: TeamStatus) => void;
+  readonly onSettings: (change: MapSettingsChange) => void;
 }
 
 /** The live part of the API: one map, for as long as it is open. */

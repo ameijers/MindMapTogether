@@ -101,7 +101,7 @@ internal sealed partial class OutcomeWriter(
                 new ChatMessage(
                     ChatRole.User,
                     $"""
-                    {Situation.Describe(round, state, history, documents, _options)}
+                    {Situation.Describe(round, state, history, documents, services)}
 
                     The map as it is now:
                     {outline}
@@ -118,7 +118,7 @@ internal sealed partial class OutcomeWriter(
                 MaxOutputTokens = isLead ? builder.MaxOutputTokens : _options.Outcome.MaxOutputTokens,
                 Reasoning = new ReasoningOptions { Effort = isLead ? builder.ReasoningEffort : ReasoningEffort.Low },
                 Tools = new AgentToolbox(services, round, builder, result)
-                    .Create(except: [.. builder.Tools.Where(tool => tool != AgentToolbox.UpdateOutcome)]),
+                    .Create(tool => tool == AgentToolbox.UpdateOutcome),
             },
             cancellationToken);
     }

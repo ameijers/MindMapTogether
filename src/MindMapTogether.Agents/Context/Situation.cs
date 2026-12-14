@@ -1,5 +1,5 @@
-using MindMapTogether.Agents.Configuration;
 using MindMapTogether.Agents.Orchestration;
+using MindMapTogether.Agents.Tools;
 using MindMapTogether.Domain.Chat;
 using MindMapTogether.Domain.Documents;
 using MindMapTogether.Domain.Maps;
@@ -14,7 +14,7 @@ internal static class Situation
         MapState state,
         IReadOnlyList<ChatMessage> history,
         IReadOnlyList<DocumentInfo> documents,
-        AgentRuntimeOptions options)
+        ToolServices services)
     {
         var map = round.Map;
         var people = string.Join(", ", map.Members.Select(member => UntrustedText.OneLine(member.DisplayName)));
@@ -26,11 +26,18 @@ internal static class Situation
             {round.Untrusted.Wrap($"Title: {UntrustedText.OneLine(map.Title)}\nGoal: {goal}\nPeople: {people}")}
             The outcome should be: {map.OutcomeType}.
             {DescribeDocuments(round, documents)}
+            {DescribeInternet(map, services)}
 
             The last part of the conversation, oldest message first:
-            {round.Untrusted.Wrap(Transcript.Write(history, state, round.Aliases, options.MaxHistoryTokens))}
+            {round.Untrusted.Wrap(Transcript.Write(history, state, round.Aliases, services.Options.MaxHistoryTokens))}
             """;
     }
+
+    /// <summary>Also when it is off: people ask for it, and should hear how they can get it.</summary>
+    private static string DescribeInternet(Map map, ToolServices services) =>
+        services.CanSearchWeb(map) ? "The internet is switched on for this map: it is a source for the Researcher and the Explorer."
+        : services.Web.IsAvailable ? "The internet is switched off for this map. The owner can switch it on with \"Use the internet\" in the Documents panel."
+        : "The agents cannot search the internet.";
 
     private static string DescribeDocuments(Round round, IReadOnlyList<DocumentInfo> documents) =>
         documents.Count == 0

@@ -158,7 +158,7 @@ public sealed class TeamToolTests : IDisposable
         var tools = await CreateAsync("researcher");
 
         (await tools.SearchDocumentsAsync("Secret", Cancel)).ShouldBe(
-            "This map has no documents, so there is nothing to base evidence on.");
+            "This map has no documents to search in.");
     }
 
     [Fact]

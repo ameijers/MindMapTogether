@@ -5,6 +5,7 @@ using MindMapTogether.Agents.Tests;
 using MindMapTogether.Api.Agents;
 using MindMapTogether.Api.Contracts;
 using MindMapTogether.Api.Hubs;
+using MindMapTogether.Application.Live;
 using MindMapTogether.Domain.Chat;
 using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Operations;
@@ -90,7 +91,9 @@ public sealed class AgentTests : IAsyncDisposable
         var start = await alice.NextAsync<ChatMessageDeltaResponse>();
 
         await using var bob = await HubClient.ConnectAsync(_factory.HubOf("bob"));
-        (await bob.JoinAsync(mapId)).Writing.ShouldNotBeNull().MessageId.ShouldBe(start.MessageId);
+        var joined = await bob.JoinAsync(mapId);
+        joined.Writing.ShouldNotBeNull().MessageId.ShouldBe(start.MessageId);
+        (joined.Team.Activity, joined.Team.Speaker?.Id).ShouldBe((TeamActivity.Working, "explorer"));
 
         mayFinish.SetResult();
         while (await bob.NextAsync() is not ChatMessageResponse)
@@ -98,6 +101,50 @@ public sealed class AgentTests : IAsyncDisposable
         }
 
         (await bob.JoinAsync(mapId)).Writing.ShouldBeNull();
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
+        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        while (alice.Team.LastOrDefault()?.Activity != TeamActivity.Idle)
+        {
+            await Task.Delay(20, timeout.Token);
+        }
+
+        alice.Team.Select(team => team.Activity)
+            .ShouldBe([TeamActivity.Waiting, TeamActivity.Working, TeamActivity.Idle]);
+        (await bob.JoinAsync(mapId)).Team.Activity.ShouldBe(TeamActivity.Idle);
+    }
+
+    [Fact]
+    public async Task Everybody_hears_when_the_owner_switches_the_internet_on()
+    {
+        var mapId = _factory.AddMap(members: [("alice", MapRole.Owner), ("bob", MapRole.Editor)]);
+        await using var bob = await HubClient.ConnectAsync(_factory.HubOf("bob"));
+        (await bob.JoinAsync(mapId)).WebResearchEnabled.ShouldBeFalse();
+        using var owner = _factory.ClientOf("alice");
+        using var editor = _factory.ClientOf("bob");
+
+        (await SwitchAsync(editor, true)).ShouldBe(HttpStatusCode.Forbidden);
+        await bob.ShouldHaveNoEventsAsync();
+
+        (await SwitchAsync(owner, true)).ShouldBe(HttpStatusCode.OK);
+        (await bob.NextAsync<MapSettingsResponse>()).WebResearchEnabled.ShouldBeTrue();
+        var notice = await bob.NextAsync<ChatMessageResponse>();
+        notice.Kind.ShouldBe(MessageKind.System);
+        notice.Content.ShouldContain("can leave the EU");
+
+        (await SwitchAsync(owner, true)).ShouldBe(HttpStatusCode.OK);
+        await bob.ShouldHaveNoEventsAsync();
+        (await bob.JoinAsync(mapId)).WebResearchEnabled.ShouldBeTrue();
+
+        (await SwitchAsync(owner, false)).ShouldBe(HttpStatusCode.OK);
+        (await bob.NextAsync<MapSettingsResponse>()).WebResearchEnabled.ShouldBeFalse();
+
+        async Task<HttpStatusCode> SwitchAsync(HttpClient client, bool isOn)
+        {
+            using var response = await client.PatchAsJsonAsync(
+                $"/api/maps/{mapId}", new { webResearchEnabled = isOn }, Cancel);
+            return response.StatusCode;
+        }
     }
 
     [Fact]
@@ -136,6 +183,7 @@ public sealed class AgentTests : IAsyncDisposable
         await alice.SubmitAsync(mapId, "c1", new SetPhasePayload(Phase.Challenge));
 
         (await alice.NextAsync<OperationResponse>()).Changes.Phase.ShouldBe(Phase.Challenge);
+        (await alice.NextAsync<ChatMessageResponse>()).Author.Id.ShouldBe("facilitator");
         object next = await alice.NextAsync<ChatMessageDeltaResponse>();
         while (next is ChatMessageDeltaResponse)
         {
@@ -158,7 +206,8 @@ public sealed class AgentTests : IAsyncDisposable
         await alice.JoinAsync(mapId);
         await alice.SubmitAsync(mapId, "c1", new AddNodePayload("a", "root", "Soup"));
         await alice.SubmitAsync(mapId, "c2", new SetPhasePayload(Phase.Converge));
-        await MessageAsync(alice);
+        (await MessageAsync(alice)).Author.Id.ShouldBe("facilitator");
+        (await MessageAsync(alice)).Author.Id.ShouldBe("structurer");
 
         await alice.SubmitAsync(mapId, "c3", new DeleteNodePayload("a"));
 

@@ -71,6 +71,25 @@ public sealed class AgentRuntimeOptions
     /// <summary>How much of a document the Facilitator gets to see for a first draft.</summary>
     public int MaxDocumentTokens { get; set; } = 6_000;
 
+    /// <summary>
+    /// The pause after somebody has accepted or rejected a suggestion. The Facilitator only reacts
+    /// when all of them have been reviewed.
+    /// </summary>
+    public TimeSpan ReviewPause { get; set; } = TimeSpan.FromSeconds(4);
+
+    /// <summary>
+    /// Whether maps can use the internet at all. Off when the web search of Foundry is blocked in the
+    /// subscription, or when no question may leave the region.
+    /// </summary>
+    public bool AllowWebSearch { get; set; } = true;
+
+    /// <summary>Questions to the internet in one round, for all agents together. Each of them costs money.</summary>
+    public int MaxWebSearchesPerRound { get; set; } = 4;
+
+    public TimeSpan MaxWebSearchTime { get; set; } = TimeSpan.FromSeconds(45);
+
+    public int WebSearchMaxOutputTokens { get; set; } = 1_500;
+
     /// <summary>Branches that the same agent may work on at the same time.</summary>
     public int MaxParallelBranches { get; set; } = 3;
 

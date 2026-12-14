@@ -1,5 +1,5 @@
 import type { AgentInfo } from '../agents/agents';
-import type { Actor, ChatMessage, HumanQuestion, MessageDelta } from '../map/types';
+import type { Actor, ChatMessage, HumanQuestion, MessageDelta, TeamStatus } from '../map/types';
 
 /** The team of README section 5.1, also those that the app does not have yet. */
 export const team: readonly AgentInfo[] = [
@@ -39,11 +39,19 @@ const answer: Answer = {
 export interface DemoStage {
   readonly mapId: string;
   readonly tellDelta: (delta: MessageDelta) => void;
+  readonly tellTeam: (status: TeamStatus) => void;
   readonly post: (message: ChatMessage) => void;
   /** Returns the id of the new node. */
   readonly suggest: (agent: Actor, label: string, runId: string) => string;
   readonly nextMessageId: () => string;
 }
+
+export const idle: TeamStatus = {
+  activity: 'Idle',
+  speaker: null,
+  next: [],
+  hasNothingToAdd: false,
+};
 
 const wait = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
@@ -55,8 +63,22 @@ export async function letSpeak(
 ): Promise<void> {
   const runId = crypto.randomUUID();
   const { text, ideas, questions } = isNewMap ? welcome : answer;
-  for (const { id, name } of team.filter((agent) => agentIds.includes(agent.id))) {
-    const author: Actor = { kind: 'Agent', id, displayName: name };
+  const speakers = team
+    .filter((agent) => agentIds.includes(agent.id))
+    .map(({ id, name }): Actor => ({ kind: 'Agent', id, displayName: name }));
+  stage.tellTeam({ ...idle, activity: 'Waiting' });
+  await wait(900);
+  if (speakers.length === 1) {
+    stage.tellTeam({ ...idle, activity: 'Choosing' });
+    await wait(900);
+  }
+  for (const [index, author] of speakers.entries()) {
+    stage.tellTeam({
+      ...idle,
+      activity: 'Working',
+      speaker: author,
+      next: speakers.slice(index + 1),
+    });
     const messageId = stage.nextMessageId();
     const tell = (offset: number, delta: string) => {
       stage.tellDelta({
@@ -92,4 +114,5 @@ export async function letSpeak(
       documentId: null,
     });
   }
+  stage.tellTeam(idle);
 }

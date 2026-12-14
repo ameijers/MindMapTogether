@@ -18,8 +18,13 @@ internal sealed record ToolServices(
     OperationEngine Engine,
     ChatService Chat,
     IMapNotifier Notifier,
+    WebSearcher Web,
     AgentRuntimeOptions Options,
-    TimeProvider TimeProvider);
+    TimeProvider TimeProvider)
+{
+    /// <summary>The owner has allowed it, and there is something to search with.</summary>
+    public bool CanSearchWeb(Map map) => map.Settings.WebResearchEnabled && Web.IsAvailable;
+}
 
 /// <summary>
 /// The tools of one agent during one turn (README section 5.2). Changes go through the operation
@@ -32,6 +37,8 @@ internal sealed partial class AgentToolbox(
 {
     public const string RaiseHand = "raise_hand";
     public const string SearchDocuments = "search_documents";
+    public const string SearchWeb = "search_web";
+    public const string SetPhase = "set_phase";
     public const string UpdateOutcome = "update_outcome";
 
     private const string MapIsGone = "The map does not exist any more. Stop.";
@@ -48,17 +55,25 @@ internal sealed partial class AgentToolbox(
         ["propose_link"] = toolbox => toolbox.ProposeLinkAsync,
         ["set_priority"] = toolbox => toolbox.SetPriorityAsync,
         [SearchDocuments] = toolbox => toolbox.SearchDocumentsAsync,
+        [SearchWeb] = toolbox => toolbox.SearchWebAsync,
         [RaiseHand] = toolbox => toolbox.RaiseHandAsync,
         ["ask_humans"] = toolbox => toolbox.AskHumans,
-        ["set_phase"] = toolbox => toolbox.SetPhaseAsync,
+        [SetPhase] = toolbox => toolbox.SetPhaseAsync,
         [UpdateOutcome] = toolbox => toolbox.UpdateOutcomeAsync,
     };
 
     public static IReadOnlyCollection<string> Names => Tools.Keys;
 
-    /// <summary>Only the tools that the configuration gives to this agent.</summary>
-    public IList<AITool> Create(params string[] except) =>
-        [.. agent.Tools.Except(except).Select(name => AIFunctionFactory.Create(Tools[name](this), name))];
+    /// <summary>
+    /// Only the tools that the configuration gives to this agent, and the internet only when the owner
+    /// of the map has allowed it.
+    /// </summary>
+    /// <param name="isUseful">Leaves out what does not belong in this turn.</param>
+    public IList<AITool> Create(Func<string, bool>? isUseful = null) =>
+        [.. agent.Tools
+            .Where(name => (isUseful is null || isUseful(name))
+                && (name != SearchWeb || services.CanSearchWeb(round.Map)))
+            .Select(name => AIFunctionFactory.Create(Tools[name](this), name))];
 
     /// <summary>Handles the items of a list one by one, so that one mistake does not spoil the rest.</summary>
     private async Task<string> ForEachAsync<T>(

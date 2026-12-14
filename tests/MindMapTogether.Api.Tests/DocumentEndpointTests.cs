@@ -162,7 +162,8 @@ public sealed class DocumentEndpointTests : IAsyncDisposable
         _factory.Documents.IsAvailable = false;
         using var alice = _factory.ClientOf("alice");
 
-        (await GetAsync<DocumentListResponse>(alice, _documents)).IsAvailable.ShouldBeFalse();
+        var list = await GetAsync<DocumentListResponse>(alice, _documents);
+        (list.IsAvailable, list.IsInternetAvailable).ShouldBe((false, true), "the internet needs only a model");
         (await StatusAsync(alice, HttpMethod.Post, $"{_documents}?fileName=a.md", "A")).ShouldBe(HttpStatusCode.BadRequest);
     }
 

@@ -30,6 +30,7 @@ public sealed partial class AgentDispatcher : BackgroundService
     private readonly RoundRunner _runner;
     private readonly IChatModelFactory _models;
     private readonly IMapActivity _activity;
+    private readonly IMapNotifier _notifier;
     private readonly AgentRuntimeOptions _options;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<AgentDispatcher> _logger;
@@ -38,6 +39,7 @@ public sealed partial class AgentDispatcher : BackgroundService
         RoundRunner runner,
         IChatModelFactory models,
         IMapActivity activity,
+        IMapNotifier notifier,
         AgentRuntimeOptions options,
         TimeProvider timeProvider,
         ILogger<AgentDispatcher> logger)
@@ -45,6 +47,7 @@ public sealed partial class AgentDispatcher : BackgroundService
         _runner = runner;
         _models = models;
         _activity = activity;
+        _notifier = notifier;
         _options = options;
         _timeProvider = timeProvider;
         _logger = logger;
@@ -60,17 +63,36 @@ public sealed partial class AgentDispatcher : BackgroundService
         }
     }
 
-    /// <summary>Lets the agent that leads the new phase start, when a person has changed the phase.</summary>
+    /// <summary>
+    /// When a person has changed the phase, the agent that leads it starts. When a person has decided
+    /// about a suggestion, the Facilitator may say what is next.
+    /// </summary>
     public void OperationApplied(AppliedOperation applied)
     {
         var operation = applied.Operation;
-        if (applied.Changes.Phase is not null && operation.Payload is not UndoPayload
-            && operation.Actor.Kind == ActorKind.Human)
+        if (operation.Payload is UndoPayload || operation.Actor.Kind != ActorKind.Human)
         {
-            Enqueue(new AgentTrigger(
-                operation.TenantId, operation.MapId, operation.Actor.Id, AgentTriggerKind.PhaseChanged));
+            return;
+        }
+
+        AgentTriggerKind? kind = applied.Changes.Phase is not null ? AgentTriggerKind.PhaseChanged
+            : IsReview(applied) ? AgentTriggerKind.SuggestionReviewed
+            : null;
+        if (kind is { } found)
+        {
+            Enqueue(new AgentTrigger(operation.TenantId, operation.MapId, operation.Actor.Id, found));
         }
     }
+
+    /// <summary>Not when somebody says "not now" to another phase: the advice would come back at once.</summary>
+    private static bool IsReview(AppliedOperation applied) =>
+        applied.Operation.Payload is AcceptSuggestionPayload or RejectSuggestionPayload or AcceptRunPayload or RejectRunPayload
+        && (applied.Changes.Nodes.Count > 0 || applied.Changes.Edges.Count > 0
+            || applied.Changes.ProposedChanges.Any(change => change.After.Payload is not SetPhasePayload));
+
+    /// <summary>Whether people expect an answer. If not, the agents look without saying so.</summary>
+    private static bool IsExpected(AgentTrigger trigger) =>
+        trigger.Kind is not (AgentTriggerKind.PersonJoined or AgentTriggerKind.SuggestionReviewed);
 
     public override void Dispose()
     {
@@ -177,6 +199,7 @@ public sealed partial class AgentDispatcher : BackgroundService
 
         if (triggers.Count == 0)
         {
+            await _notifier.TeamStatusChangedAsync(new TeamStatus(key.TenantId, key.MapId, TeamActivity.Idle));
             return;
         }
 
@@ -194,7 +217,9 @@ public sealed partial class AgentDispatcher : BackgroundService
     /// <summary>Humans first: waits until nobody has said something for a moment and nobody is typing.</summary>
     private async Task WaitForSilenceAsync(MapKey key, CancellationToken stoppingToken)
     {
-        var (count, pause, isNewMap) = Look(key);
+        var (count, pause, isNewMap, isExpected) = Look(key);
+        var isAnnounced = false;
+        await AnnounceAsync();
         if (isNewMap)
         {
             return;
@@ -210,13 +235,23 @@ public sealed partial class AgentDispatcher : BackgroundService
             var latest = Look(key);
             if (latest.Count > count)
             {
-                (count, pause, _) = latest;
+                (count, pause, _, isExpected) = latest;
                 lastMessage = _timeProvider.GetTimestamp();
+                await AnnounceAsync();
+            }
+        }
+
+        async Task AnnounceAsync()
+        {
+            if (isExpected && !isAnnounced)
+            {
+                isAnnounced = true;
+                await _notifier.TeamStatusChangedAsync(new TeamStatus(key.TenantId, key.MapId, TeamActivity.Waiting));
             }
         }
     }
 
-    private (int Count, TimeSpan Pause, bool IsNewMap) Look(MapKey key)
+    private (int Count, TimeSpan Pause, bool IsNewMap, bool IsExpected) Look(MapKey key)
     {
         lock (_lock)
         {
@@ -225,8 +260,9 @@ public sealed partial class AgentDispatcher : BackgroundService
                 waiting.Count,
                 waiting.Any(trigger => trigger.Kind == AgentTriggerKind.PhaseChanged)
                     ? _options.PhasePause
-                    : _options.Pause,
-                waiting.Any(trigger => trigger.Kind == AgentTriggerKind.NewMap));
+                    : waiting.Any(IsExpected) || waiting.Count == 0 ? _options.Pause : _options.ReviewPause,
+                waiting.Any(trigger => trigger.Kind == AgentTriggerKind.NewMap),
+                waiting.Any(IsExpected));
         }
     }
 

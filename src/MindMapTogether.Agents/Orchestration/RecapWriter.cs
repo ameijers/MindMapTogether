@@ -107,7 +107,7 @@ internal sealed partial class RecapWriter(
                 new AiMessage(ChatRole.System, Instructions),
                 new AiMessage(
                     ChatRole.User,
-                    $"{Situation.Describe(round, state, history, documents, _options)}\n\nThe map:\n{outline}\n\n"
+                    $"{Situation.Describe(round, state, history, documents, services)}\n\nThe map:\n{outline}\n\n"
                     + $"The current phase is {state.Phase}.\n\nWrite the recap."),
             ],
             new ChatOptions

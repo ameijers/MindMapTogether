@@ -15,6 +15,11 @@ public interface IMapNotifier
     Task MessageDeltaAsync(MessageDelta delta);
 
     Task DocumentChangedAsync(DocumentChange change);
+
+    Task TeamStatusChangedAsync(TeamStatus status);
+
+    /// <summary>The owner has changed the settings of the map.</summary>
+    Task MapSettingsChangedAsync(Map map);
 }
 
 /// <summary>A document was added, is being read, is ready or was deleted.</summary>

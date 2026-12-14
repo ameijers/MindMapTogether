@@ -1,3 +1,4 @@
+using MindMapTogether.Application.Live;
 using MindMapTogether.Domain.Documents;
 using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Operations;
@@ -11,9 +12,21 @@ namespace MindMapTogether.Api.Contracts;
 /// </summary>
 /// <param name="PresenceId">Identifies this connection in <see cref="PresenceResponse"/>.</param>
 /// <param name="Writing">What an agent was already writing, as one piece.</param>
+/// <param name="Team">What the agents are doing.</param>
+/// <param name="WebResearchEnabled">Whether the agents may search the internet for this map.</param>
 public sealed record JoinedMapResponse(
     string MapId, long Version, MapRole MyRole, string PresenceId, IReadOnlyList<PresenceResponse> Present,
-    ChatMessageDeltaResponse? Writing);
+    ChatMessageDeltaResponse? Writing, TeamStatusResponse Team, bool WebResearchEnabled);
+
+/// <param name="Speaker">Who has the floor, when the activity is Working.</param>
+/// <param name="HasNothingToAdd">The agents have just decided that nobody had to answer.</param>
+public sealed record TeamStatusResponse(
+    string MapId, TeamActivity Activity, Actor? Speaker, IReadOnlyList<Actor> Next, bool HasNothingToAdd)
+{
+    public static TeamStatusResponse Idle(string mapId) => new(mapId, TeamActivity.Idle, null, [], false);
+}
+
+public sealed record MapSettingsResponse(string MapId, bool WebResearchEnabled);
 
 /// <param name="PresenceId">One per connection: somebody with two browser tabs is there twice.</param>
 /// <param name="IsOnline">False when this connection has left the map.</param>

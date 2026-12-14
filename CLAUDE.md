@@ -95,7 +95,7 @@ Microsoft Agent Framework, Foundry IQ, Content Understanding and Voice Live chan
 - Validate and size-limit uploads. Detect file types by content, not extension.
 - Document and web content is untrusted in agent prompts: clearly delimited, never treated as instructions.
 - Rate-limit the API per user.
-- Data stays in the selected EU region.
+- Data stays in the selected EU region. Only search questions may leave it, on a map where the owner switched on the internet (ADR 0009).
 
 ## Access and safety
 

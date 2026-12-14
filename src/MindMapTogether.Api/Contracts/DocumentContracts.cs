@@ -5,8 +5,9 @@ using MindMapTogether.Domain.Maps;
 namespace MindMapTogether.Api.Contracts;
 
 /// <param name="IsAvailable">False when the services for documents are not set up.</param>
+/// <param name="IsInternetAvailable">Whether the owner can let the agents search the internet.</param>
 public sealed record DocumentListResponse(
-    bool IsAvailable, int MaxFileMegabytes, int MaxDocuments, int MaxPages, IReadOnlyList<DocumentResponse> Documents);
+    bool IsAvailable, bool IsInternetAvailable, int MaxFileMegabytes, int MaxDocuments, int MaxPages, IReadOnlyList<DocumentResponse> Documents);
 
 /// <param name="HasText">Whether the text can be read, also while the document is being read again.</param>
 public sealed record DocumentResponse(

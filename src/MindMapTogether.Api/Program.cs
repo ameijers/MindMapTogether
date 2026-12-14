@@ -41,6 +41,7 @@ builder.Services.AddSingleton<IMapAuthorization, MapAuthorization>();
 builder.Services.AddSingleton<OperationEngine>();
 builder.Services.AddSingleton<MapService>();
 builder.Services.AddSingleton<ChatService>();
+builder.Services.AddSingleton<MapAnnouncer>();
 
 builder.Services.ConfigureOpenTelemetryTracerProvider(tracing => tracing.AddSource(AgentTelemetry.SourceName));
 

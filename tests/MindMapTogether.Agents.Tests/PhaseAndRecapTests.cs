@@ -30,21 +30,42 @@ public sealed class PhaseAndRecapTests : IDisposable
         await _fixture.TriggerAsync(AgentTriggerKind.PhaseChanged, AgentFixture.Alice);
 
         Model.Calls.ShouldHaveSingleItem().Input.ShouldContain("you have the lead in it");
-        _fixture.Notifier.Messages.ShouldHaveSingleItem().Author.Id.ShouldBe(agent);
+        var messages = _fixture.Notifier.Messages;
+        messages.Select(message => message.Author.Id).ShouldBe(["facilitator", agent]);
+        messages[0].Content.ShouldStartWith($"**{phase}.**");
+        messages[0].Content.ShouldContain($"The {AgentFixture.Agent(agent).Name} ", customMessage: "who starts");
         _fixture.Store.Runs.ShouldHaveSingleItem().Mode.ShouldBe(RunMode.Interactive);
     }
 
     [Theory]
-    [InlineData(Phase.Seed)]
-    [InlineData(Phase.Ground)]
-    public async Task Nobody_starts_in_a_phase_without_work_for_the_lead(Phase phase)
+    [InlineData(Phase.Seed, "tell me what is fixed")]
+    [InlineData(Phase.Ground, "let the owner switch on \"Use the internet\"")]
+    public async Task Facilitator_says_what_is_needed_when_the_lead_has_nothing_to_do(Phase phase, string advice)
     {
+        // A map starts in Seed, so go there from somewhere else.
+        await SetPhaseAsync(Phase.Shape);
         await SetPhaseAsync(phase);
 
         await _fixture.TriggerAsync(AgentTriggerKind.PhaseChanged, AgentFixture.Alice);
 
-        Model.Calls.ShouldBeEmpty();
-        _fixture.Store.Runs.ShouldBeEmpty();
+        Model.Calls.ShouldBeEmpty("this text is fixed");
+        var message = _fixture.Notifier.Messages.ShouldHaveSingleItem();
+        message.Author.Id.ShouldBe("facilitator");
+        message.Content.ShouldContain(advice);
+        _fixture.Store.Runs.ShouldHaveSingleItem().Status.ShouldBe(RunStatus.Completed);
+    }
+
+    [Fact]
+    public async Task Without_the_Facilitator_the_app_introduces_the_phase()
+    {
+        using var fixture = new AgentFixture("critic");
+        await fixture.ApplyAsync(AgentFixture.Alice, new SetPhasePayload(Phase.Diverge));
+
+        await fixture.TriggerAsync(AgentTriggerKind.PhaseChanged, AgentFixture.Alice);
+
+        var message = fixture.Notifier.Messages.ShouldHaveSingleItem();
+        message.Kind.ShouldBe(MessageKind.System);
+        message.Content.ShouldNotContain("Explorer", customMessage: "nobody leads this phase here");
     }
 
     [Fact]
@@ -57,6 +78,7 @@ public sealed class PhaseAndRecapTests : IDisposable
         await _fixture.TriggerAsync(AgentTriggerKind.PhaseChanged, AgentFixture.Alice);
 
         Model.CallsOf("researcher")[1].ToolResults.ShouldHaveSingleItem().ShouldContain("62% want warm food.");
+        _fixture.Notifier.Messages[0].Content.ShouldContain("The Researcher starts with your documents.");
     }
 
     [Fact]
@@ -149,7 +171,7 @@ public sealed class PhaseAndRecapTests : IDisposable
         await _fixture.TriggerAsync(AgentTriggerKind.PhaseChanged, AgentFixture.Alice);
 
         Model.Calls.Count.ShouldBe(3);
-        var content = _fixture.Notifier.Messages.ShouldHaveSingleItem().Content;
+        var content = _fixture.Notifier.Messages[^1].Content;
         content.ShouldContain("Place");
         content.ShouldContain("Price");
         content.ShouldContain("Time");
@@ -163,7 +185,7 @@ public sealed class PhaseAndRecapTests : IDisposable
         await SetPhaseAsync(Phase.Diverge);
         Model.Script("explorer", Fail(), Text("Fine."));
         await _fixture.TriggerAsync(AgentTriggerKind.PhaseChanged, AgentFixture.Alice);
-        _fixture.Notifier.Messages.ShouldHaveSingleItem().Content.ShouldEndWith("Fine.");
+        _fixture.Notifier.Messages[^1].Content.ShouldEndWith("Fine.");
 
         Model.Script("explorer", Fail(), Fail());
         await _fixture.TriggerAsync(AgentTriggerKind.PhaseChanged, AgentFixture.Alice);

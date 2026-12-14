@@ -34,7 +34,7 @@ export const sampleMap: MapInfo = {
     { userId: me.id, displayName: me.displayName, role: 'Owner' },
     { userId: sam.id, displayName: sam.displayName, role: 'Editor' },
   ],
-  settings: { enabledAgents: team.map((agent) => agent.id) },
+  settings: { enabledAgents: team.map((agent) => agent.id), webResearchEnabled: false },
   createdAt: minutesAgo(3_000),
   updatedAt: minutesAgo(4),
 };

@@ -13,7 +13,7 @@ import type {
   OperationPayload,
 } from '../map/types';
 import { ApiError } from '../api/httpApi';
-import { letSpeak, team, type DemoStage } from './demoAgents';
+import { idle, letSpeak, team, type DemoStage } from './demoAgents';
 import { demoFile, demoLink, sampleDocuments } from './demoDocuments';
 import { me, sampleMap, sampleMessages, sampleSnapshot, sam } from './sampleMap';
 
@@ -121,6 +121,11 @@ export function createDemoBackend(role: MapRole): Backend {
       tellDelta: (delta) => {
         tell(mapId, (events) => {
           events.onMessageDelta(delta);
+        });
+      },
+      tellTeam: (status) => {
+        tell(mapId, (events) => {
+          events.onTeam(status);
         });
       },
       post: (message) => {
@@ -252,6 +257,14 @@ export function createDemoBackend(role: MapRole): Backend {
         await wait();
         rooms.delete(mapId);
       },
+      setWebResearch: async (mapId, webResearchEnabled) => {
+        await wait();
+        const room = roomOf(mapId);
+        room.info = { ...room.info, settings: { ...room.info.settings, webResearchEnabled } };
+        tell(mapId, (events) => {
+          events.onSettings({ mapId, webResearchEnabled });
+        });
+      },
       getSnapshot: async (mapId) => {
         await wait();
         const { state } = roomOf(mapId);
@@ -277,6 +290,7 @@ export function createDemoBackend(role: MapRole): Backend {
         await wait();
         return {
           isAvailable: true,
+          isInternetAvailable: true,
           maxFileMegabytes: 25,
           maxDocuments: 20,
           maxPages: 300,
@@ -332,6 +346,8 @@ export function createDemoBackend(role: MapRole): Backend {
             myRole: role,
             presenceId: 'me',
             writing: null,
+            team: idle,
+            webResearchEnabled: roomOf(mapId).info.settings.webResearchEnabled,
             present: [
               {
                 mapId,

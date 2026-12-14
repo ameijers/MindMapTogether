@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Threading.Channels;
 using Microsoft.AspNetCore.SignalR.Client;
 using MindMapTogether.Api.Contracts;
@@ -22,7 +23,12 @@ internal sealed class HubClient : IAsyncDisposable
         On<ChatMessageDeltaResponse>(nameof(IMapClient.ChatMessageDelta));
         On<PresenceResponse>(nameof(IMapClient.PresenceChanged));
         On<DocumentStatusResponse>(nameof(IMapClient.DocumentStatusChanged));
+        On<MapSettingsResponse>(nameof(IMapClient.MapSettingsChanged));
+        connection.On<TeamStatusResponse>(nameof(IMapClient.TeamStatusChanged), Team.Enqueue);
     }
+
+    /// <summary>What the agents were doing. Apart from the rest, because it comes with everything.</summary>
+    public ConcurrentQueue<TeamStatusResponse> Team { get; } = new();
 
     public HubConnection Connection { get; }
 

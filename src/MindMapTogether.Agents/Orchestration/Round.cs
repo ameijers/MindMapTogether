@@ -41,14 +41,30 @@ internal sealed class Round(string runId, string userId, Map map) : IDisposable
     /// <summary>Set when an agent could not answer. The others then stay silent too.</summary>
     public bool HasFailed { get; set; }
 
+    /// <summary>Who has said something in this round, in order.</summary>
+    public List<AgentDefinition> Spoken { get; } = [];
+
+    private int _webSearches;
+
+    /// <summary>How many of these searches are still allowed in this round. They then count as done.</summary>
+    public int TakeWebSearches(int wanted, int max)
+    {
+        // Agents can work at the same time.
+        var before = Interlocked.Add(ref _webSearches, wanted) - wanted;
+        return Math.Clamp(max - before, 0, wanted);
+    }
+
     public void Dispose() => Gate.Dispose();
 }
 
 /// <summary>Why an agent gets the floor.</summary>
-internal enum TurnReason { Message, NewMap, PhaseChanged, DocumentDraft }
+internal enum TurnReason { Message, NewMap, PhaseChanged, DocumentDraft, InternetSwitchedOn, SuggestionsReviewed }
 
 /// <summary>One agent that gets the floor in a round.</summary>
-/// <param name="Task">What the Facilitator asks for; null when somebody addressed the agent directly.</param>
+/// <param name="Task">
+/// What the Facilitator asks for, or what people did with the suggestions; null when somebody addressed
+/// the agent directly.
+/// </param>
 /// <param name="FocusNodeIds">Nodes the conversation is about.</param>
 /// <param name="BranchIds">
 /// Branches to work on at the same time, with one model call each. Empty for a normal turn.
@@ -78,7 +94,7 @@ internal sealed class TurnResult
 
     public bool HasUpdatedOutcome { get; set; }
 
-    /// <summary>What the model got from the documents in this turn, by the short id that it knows.</summary>
+    /// <summary>What the model found in documents and on the internet in this turn, by the short id that it knows.</summary>
     public Dictionary<string, SourceRef> Passages { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Makes a passage usable as a source, and returns it as the model gets to see it.</summary>

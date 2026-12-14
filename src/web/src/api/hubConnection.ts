@@ -41,6 +41,8 @@ export function createHubConnection(
   hub.on('ChatMessageDelta', events.onMessageDelta);
   hub.on('PresenceChanged', events.onPresence);
   hub.on('DocumentStatusChanged', events.onDocument);
+  hub.on('TeamStatusChanged', events.onTeam);
+  hub.on('MapSettingsChanged', events.onSettings);
 
   /** Changes with every start and stop, so that an attempt of an earlier start knows that it is over. */
   let run = 0;

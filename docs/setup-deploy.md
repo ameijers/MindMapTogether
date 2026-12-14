@@ -97,6 +97,7 @@ The agents run in the app, so the [Foundry portal](https://ai.azure.com) doesn't
 | What | How |
 |---|---|
 | Another model | Change the default of `fastModelDeployment` or `reasoningModelDeployment` in `infra/main.bicep`. The name of the deployment stays the same, so the app doesn't change |
+| Never use the internet, on any map | Set `AllowWebSearch` to `false` under `AgentRuntime` in `src/MindMapTogether.Api/appsettings.json`, and deploy. The switch on a map then says that it isn't available here |
 | Switch on documents later | `azd env set DEPLOY_SEARCH true`, then `azd provision`. Switching it off again doesn't remove the service; delete it in the portal |
 | Larger or more documents | The limits are in `Documents` in the configuration: `MaxFileMegabytes`, `MaxPages` and `MaxDocumentsPerMap` |
 | Use the Azure services from your own computer | `azd env get-values` shows the addresses. Your account has the roles |

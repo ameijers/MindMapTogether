@@ -25,5 +25,7 @@ public interface IMapRepository
 }
 
 /// <summary>New values for a map. A null field stays as it is.</summary>
+/// <param name="WebResearchEnabled">This one setting, whatever the others are. Wins from <paramref name="Settings"/>.</param>
 public sealed record MapUpdate(
-    string? Title = null, string? Goal = null, OutcomeType? OutcomeType = null, MapSettings? Settings = null);
+    string? Title = null, string? Goal = null, OutcomeType? OutcomeType = null, MapSettings? Settings = null,
+    bool? WebResearchEnabled = null);

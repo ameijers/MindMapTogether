@@ -117,6 +117,13 @@ internal sealed class InMemoryMapStore
                 Settings = update.Settings ?? map.Settings,
                 UpdatedAt = updatedAt,
             };
+            map = map with
+            {
+                Settings = map.Settings with
+                {
+                    WebResearchEnabled = update.WebResearchEnabled ?? map.Settings.WebResearchEnabled,
+                },
+            };
             stored.Map = Serialize(map);
             return map;
         });

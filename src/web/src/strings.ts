@@ -209,6 +209,67 @@ export const strings = {
     later: 'Show more text',
   },
 
+  internet: {
+    label: 'Use the internet',
+    hint: 'The Researcher and the Explorer can then search the internet, which costs extra. Only their search questions go out, never the map, the chat or the documents. Those questions can leave the EU, and can show what this map is about.',
+    hintForOthers:
+      'The agents can search the internet. Only their search questions go out. Those can leave the EU, and can show what this map is about.',
+    onlyOwner: 'The owner of this map can switch it on.',
+    notAvailable: 'The agents cannot search the internet in this environment.',
+    isOn: 'The internet is switched on',
+    isOff: 'The internet is switched off',
+    /** Below a source. The text there is not a quote. */
+    found: 'found on the internet, summarised by AI',
+  },
+
+  /** Whose turn it is, above the message box. */
+  team: {
+    waiting: 'The agents are reading along…',
+    waitingForTyping: 'The agents wait until everybody has finished typing…',
+    choosing: 'Choosing who answers…',
+    working: (name: string, next: readonly string[]) =>
+      next.length === 0 ? `${name} is working…` : `${name} is working, then ${next.join(' and ')}`,
+    ready: 'The agents are ready.',
+    nothingToAdd: 'The agents read along and have nothing to add.',
+    free: 'Your turn: ask, add or change something.',
+    yourTurn: 'Your turn:',
+    questions: (count: number) => plural(count, 'question', 'questions'),
+    hands: (count: number) => plural(count, 'raised hand', 'raised hands'),
+    suggestions: (count: number) => plural(count, 'suggestion', 'suggestions'),
+  },
+
+  phaseCheck: {
+    button: 'Next phase',
+    lastButton: 'Are we done?',
+    title: (phase: string) => `How far is ${phase}?`,
+    done: 'Done',
+    open: 'Still open',
+    hint: (phase: string, goal: string) =>
+      `You decide when to go on. Next is ${phase}: ${goal.charAt(0).toLowerCase()}${goal.slice(1)}.`,
+    lastHint: 'This is the last phase. You can always go back to an earlier one at the top.',
+    branches: (count: number) => `At least three main branches (now ${String(count)})`,
+    ideas: (empty: readonly string[]) =>
+      empty.length === 0
+        ? 'Ideas under every main branch'
+        : `Ideas under every main branch. Still empty: ${empty.join(', ')}`,
+    evidence: (count: number) => `Facts with a source (now ${String(count)})`,
+    risks: (count: number) => `The main risks (now ${String(count)})`,
+    priorities: (count: number) => `Priorities (now on ${plural(count, 'node', 'nodes')})`,
+    nextSteps: (count: number) => `Next steps in the Outcome tab (now ${String(count)})`,
+    owners: (incomplete: number) =>
+      incomplete === 0
+        ? 'An owner and a date for every next step'
+        : `An owner and a date for every next step. Still missing for ${String(incomplete)}`,
+    questions: (count: number) =>
+      count === 0
+        ? 'All questions are answered'
+        : `${plural(count, 'question', 'questions')} still open`,
+    suggestions: (count: number) =>
+      count === 0
+        ? 'All suggestions are reviewed'
+        : `${plural(count, 'suggestion', 'suggestions')} still to review`,
+  },
+
   canvas: {
     label: 'Mind map',
     help: 'Enter adds a sibling, Tab a child, F2 edits, Control and Enter opens the details, Space folds, Delete removes, and the arrow keys move around. Escape clears the selection.',

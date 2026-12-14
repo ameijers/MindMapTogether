@@ -21,4 +21,8 @@ public interface IMapClient
     Task UsageUpdated(UsageResponse usage);
 
     Task DocumentStatusChanged(DocumentStatusResponse document);
+
+    Task TeamStatusChanged(TeamStatusResponse team);
+
+    Task MapSettingsChanged(MapSettingsResponse settings);
 }

@@ -31,6 +31,7 @@ public static class AgentExtensions
         builder.Services.AddSingleton(AgentRegistry.Load(builder.Configuration));
         builder.Services.AddSingleton<ToolServices>();
         builder.Services.AddSingleton<ModelConnector>();
+        builder.Services.AddSingleton<WebSearcher>();
         builder.Services.AddSingleton<RunRecorder>();
         builder.Services.AddSingleton<SpeakerChooser>();
         builder.Services.AddSingleton<RecapWriter>();
@@ -39,6 +40,7 @@ public static class AgentExtensions
             services.GetRequiredService<RoundRunner>(),
             services.GetRequiredService<IChatModelFactory>(),
             services.GetRequiredService<IMapActivity>(),
+            services.GetRequiredService<IMapNotifier>(),
             options,
             services.GetRequiredService<TimeProvider>(),
             services.GetRequiredService<ILogger<AgentDispatcher>>()));

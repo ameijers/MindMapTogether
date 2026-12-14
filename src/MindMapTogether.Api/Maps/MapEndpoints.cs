@@ -36,10 +36,18 @@ internal static class MapEndpoints
                 map => Results.Ok(MapResponse.From(map, user.UserId))));
 
         maps.MapPatch("/{id}", async (
-            string id, MapUpdate request, ICurrentUser user, MapService service, CancellationToken cancellationToken) =>
-            ApiResults.From(
-                await service.UpdateAsync(user, id, request, cancellationToken),
-                map => Results.Ok(MapResponse.From(map, user.UserId))));
+            string id, MapUpdate request, ICurrentUser user, MapService service, MapAnnouncer announcer,
+            CancellationToken cancellationToken) =>
+        {
+            var before = await service.GetAsync(user, id, cancellationToken);
+            var updated = await service.UpdateAsync(user, id, request, cancellationToken);
+            if (before.Value is { } old && updated.Value is { } map)
+            {
+                await announcer.SettingsChangedAsync(user, old, map);
+            }
+
+            return ApiResults.From(updated, changed => Results.Ok(MapResponse.From(changed, user.UserId)));
+        });
 
         maps.MapDelete("/{id}", async (
             string id, ICurrentUser user, MapService service, CancellationToken cancellationToken) =>

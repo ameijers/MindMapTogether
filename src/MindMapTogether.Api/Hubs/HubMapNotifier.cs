@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.SignalR;
 using MindMapTogether.Api.Contracts;
 using MindMapTogether.Application.Live;
 using MindMapTogether.Domain.Chat;
+using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Operations;
 
 namespace MindMapTogether.Api.Hubs;
@@ -12,6 +13,12 @@ public sealed class HubMapNotifier(IHubContext<MapHub, IMapClient> hub) : IMapNo
 {
     /// <summary>Per map the message that an agent is writing now. Agents speak one after the other.</summary>
     private readonly ConcurrentDictionary<(string TenantId, string MapId), ChatMessageDeltaResponse> _writing = new();
+
+    /// <summary>Per map what the agents are doing, as long as they are doing something.</summary>
+    private readonly ConcurrentDictionary<(string TenantId, string MapId), TeamStatusResponse> _teams = new();
+
+    public TeamStatusResponse TeamOn(string tenantId, string mapId) =>
+        _teams.GetValueOrDefault((tenantId, mapId)) ?? TeamStatusResponse.Idle(mapId);
 
     /// <summary>For somebody who joins halfway: everything that was written so far, as one piece.</summary>
     public ChatMessageDeltaResponse? WritingOn(string tenantId, string mapId) =>
@@ -50,6 +57,26 @@ public sealed class HubMapNotifier(IHubContext<MapHub, IMapClient> hub) : IMapNo
     public Task DocumentChangedAsync(DocumentChange change) =>
         On(change.TenantId, change.MapId).DocumentStatusChanged(
             new DocumentStatusResponse(change.MapId, change.DocumentId, change.Status, change.Error));
+
+    public Task TeamStatusChangedAsync(TeamStatus status)
+    {
+        var response = new TeamStatusResponse(
+            status.MapId, status.Activity, status.Speaker, status.Next ?? [], status.HasNothingToAdd);
+        if (status.Activity != TeamActivity.Idle)
+        {
+            _teams[(status.TenantId, status.MapId)] = response;
+        }
+        else if (!_teams.TryRemove((status.TenantId, status.MapId), out _))
+        {
+            // They looked without anybody noticing, for example because somebody opened the map.
+            return Task.CompletedTask;
+        }
+
+        return On(status.TenantId, status.MapId).TeamStatusChanged(response);
+    }
+
+    public Task MapSettingsChangedAsync(Map map) => On(map.TenantId, map.Id)
+        .MapSettingsChanged(new MapSettingsResponse(map.Id, map.Settings.WebResearchEnabled));
 
     private void Finish(string tenantId, string mapId, string messageId)
     {

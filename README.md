@@ -120,13 +120,14 @@ Language: **English** (UI and agents). Internationalisation is a later option; k
 - Agent messages appear while they are written, with "Explorer is thinking…" before that.
 - A raised hand has a button that lets the agent speak. Questions of an agent have answers to click and are sent together.
 - Agent messages that changed the map include links to the affected nodes and an "Accept all" action. When two agents answered, it is below the last one.
+- A **status line** above the message box says whose turn it is: "Choosing who answers…", "Explorer is working, then Critic", or "Your turn: 2 questions, 4 suggestions". Clicking a number goes to what is meant. When the agents read a message and have nothing to add, it says that too.
 
 ### 3.4 Key user flows
 
 1. **Start a map:** "New map" → central topic + goal ("What do you want to end up with?") + outcome type (plan, product concept, business case, decision, free) → the Facilitator greets, asks 1–3 clarifying questions and proposes first branches. After somebody adds a document, it can draft branches from that too.
 2. **Work interactively:** the user adds nodes and chats; agents reply and propose ghosts; the user accepts, rejects or edits.
 3. **Let the team work:** the user picks rounds (1–5) and a budget; agents work autonomously; at the checkpoint the user reviews the digest.
-4. **Ground with documents:** upload a PDF/Word/PowerPoint file or paste a link → it is read and indexed → the Researcher adds evidence nodes with citations and flags claims that contradict the documents.
+4. **Ground with documents:** upload a PDF/Word/PowerPoint file or paste a link → it is read and indexed → the Researcher adds evidence nodes with citations and flags claims that contradict the documents. Or the owner switches on "Use the internet", and the agents search there too (§8).
 5. **Converge and finish:** the Structurer proposes clusters and merges; the Builder keeps the Outcome tab updated; the user exports.
 6. **Invite others (phase 2):** share the map with up to 3 colleagues in the same tenant; everyone sees each other's cursors and selections, and changes appear live.
 
@@ -148,7 +149,10 @@ Every map moves through six phases. The Facilitator suggests when to move on, bu
 The phases don't have to run in a straight line: a user can go back from Challenge to Diverge to explore a new direction.
 
 - **A suggestion to move on** appears in a bar below the top bar, with **Go to …** and **Not now**. It isn't part of "Accept all", because it changes the way of working for everybody. Choosing a phase closes other suggestions about it.
-- **The lead agent starts by itself** when the phase changes. Clicking through several phases counts as one change. In Seed nobody starts, and in Ground only when the map has documents.
+- **Every phase starts with an introduction** by the Facilitator: what it is for, who leads and what it needs from people. It is a fixed text, so it is there at once and costs nothing.
+- **The lead agent starts by itself** when the phase changes. Clicking through several phases counts as one change. In Seed nobody starts, and in Ground only when the map has documents or may use the internet. Without those, the introduction says how to add them.
+- **A check before the next phase:** the button **Next phase**, always at the same place above the message box, shows what is done and what is still open, such as main branches without ideas. It is advice: people can always go on. In Shape it is called **Are we done?**
+- **After a review** of the last open suggestions, the Facilitator reacts once, in one or two sentences, with the next step.
 - **The Facilitator prefers the lead agent** when it picks a speaker. A clear request for something else goes first.
 
 ---
@@ -163,7 +167,7 @@ All agents are built with **Microsoft Agent Framework (.NET)** and run on **Foun
 |---|---|---|---|
 | **Facilitator** | Leads the session. Decides which agent acts next, asks humans clarifying questions, keeps the session goal-oriented, writes periodic summaries, suggests phase changes, enforces turn-taking rules and budgets. | Always (orchestrator) | Reasoning |
 | **Explorer** | Expands branches with new ideas, angles, analogies and alternatives. Avoids duplicates by checking the map first. | Diverge, on request | Fast |
-| **Researcher** | Searches the map's knowledge base (and optionally the web) to add evidence, cite sources and flag claims that conflict with the documents. | Ground, whenever documents are relevant | Fast or reasoning |
+| **Researcher** | Searches the map's knowledge base, and the internet when the owner allows it, to add evidence, cite sources and flag claims that conflict with the documents. | Ground, whenever facts are relevant | Fast or reasoning |
 | **Critic** | Devil's advocate. Adds risks, open questions, missing perspectives and contradictions. Constructive: every risk comes with a possible mitigation question. | Challenge, after large changes | Reasoning |
 | **Structurer** | Keeps the map tidy: proposes merges, re-parenting, clustering in new groups, renaming and priorities. Never deletes; only proposes. | Converge, when the map grows large | Fast |
 | **Builder** | Maintains the Outcome (summary, key ideas, decisions, open questions, next steps) and prepares exports. | Shape, and continuously in the background in light mode | Reasoning; fast in the background |
@@ -179,13 +183,14 @@ Agents interact with the map only through tools. All write tools create **propos
 | `get_map_summary` | Compact text representation of the map (titles, types, hierarchy, statuses), limited to a token budget | All |
 | `get_subtree(nodeId, depth)` | Full detail of a branch | All |
 | `search_nodes(query)` | Find existing nodes (avoid duplicates) | All |
-| `propose_nodes(nodes[])` | Propose new nodes, each with a parent, label, body, type and later sources. Several in one call, because small models rarely call a tool more than once at a time. An evidence node must name a passage that `search_documents` returned in the same turn | Explorer, Researcher, Critic, Structurer, Facilitator |
+| `propose_nodes(nodes[])` | Propose new nodes, each with a parent, label, body, type and later sources. Several in one call, because small models rarely call a tool more than once at a time. An evidence node must name a passage that `search_documents` or `search_web` returned in the same turn | Explorer, Researcher, Critic, Structurer, Facilitator |
 | `propose_update(changes[])` | Propose changes to nodes | Structurer, Researcher |
 | `propose_move(moves[])` | Propose re-parenting, also to a group that is itself still a suggestion | Structurer |
 | `propose_merge(merges[])` | Propose merging duplicates | Structurer |
 | `propose_link(fromId, toId, relation)` | Propose a cross-link | Structurer, Critic, Researcher |
 | `set_priority(priorities[])` | Propose priorities | Structurer |
 | `search_documents(query)` | Retrieve passages from the map's knowledge base with citations | Researcher (others may request it via the Facilitator) |
+| `search_web(questions[])` | Search the internet with one to three questions, when the owner allows it (§8) | Researcher, Explorer |
 | `raise_hand(summary)` | Post a collapsed hand raise instead of a full message | All except Facilitator |
 | `ask_humans(questions[])` | Ask the group one to three questions in one message, each optionally with quick-reply options | Facilitator |
 | `update_outcome(summary, keyIdeas[], …)` | Update one or more sections of the Outcome. What people wrote stays (§9) | Builder |
@@ -193,7 +198,7 @@ Agents interact with the map only through tools. All write tools create **propos
 
 There is no tool for posting in the chat: what an agent writes as its answer is its message. That makes it possible to show the text while it is being written. Nodes proposed in the same turn are linked to the message.
 
-Agents always see the titles of the documents on the map. For what is in them, they use `search_documents`.
+Agents always see the titles of the documents on the map, and whether they can use the internet. For what is in the documents, they use `search_documents`.
 
 ### 5.3 Orchestration
 
@@ -223,7 +228,7 @@ Agents always see the titles of the documents on the map. For what is in them, t
 
 Agents are full members of the group. To keep the chat readable with up to 4 humans and 6 agents:
 
-- **Addressing:** an agent replies when it is `@mentioned`, or when the Facilitator gives it the turn. If a message only mentions people, the agents stay out of it. Otherwise the Facilitator picks itself, another agent, two agents or nobody.
+- **Addressing:** an agent replies when it is `@mentioned`, or when the Facilitator gives it the turn. If a message only mentions people, the agents stay out of it. Otherwise the Facilitator picks itself, another agent, two agents or nobody. The second agent sees the answer of the first and reacts to it.
 - **Who can ask:** Owners and Editors. Messages of Viewers don't start agents, because that costs money and changes the map.
 - **Reply cap:** after each human message, at most **2 agents** reply with a full message. Others that have something to add post a **hand raise** (collapsed).
 - **Cooldown:** an agent doesn't speak twice in a row without a human message in between (except during autopilot).
@@ -275,7 +280,7 @@ Users can let the agents work on their own for a limited number of rounds.
 - **Retrieval:** the Researcher uses `search_documents`, on words and meaning together, always filtered on the current `tenantId` and `mapId`. Results include the passage and its source (document, page or section).
 - **Sources on nodes:** evidence nodes store their sources, each with a quote of at most 500 characters. Clicking a source opens the text of the document with the passage marked. The original can be downloaded.
 - **Document-to-map:** when a document is ready, the chat says so. During Seed that message has the button "Draft branches from this document". The Facilitator then gets the headings and the first part of the text, and suggests branches with sources.
-- **Web research:** the agents don't search the web by themselves. Questions to the web search of Foundry can leave the Azure compliance boundary, while our data stays in the EU. `WebResearchEnabled` is off and not shown; using it needs a new decision.
+- **The internet:** the switch **Use the internet** in the Documents panel lets the Researcher and the Explorer search the web, through the web search of Foundry. It is off on a new map, only the owner can change it, and everybody sees whether it is on. Only the search question goes out, never the map, the chat or the documents. That question can leave the EU, and can show what the map is about; the switch says so. At most four searches per answer. Every finding keeps a link to its page. `AgentRuntime:AllowWebSearch` switches it off for a whole environment. The reasons are in [ADR 0009](docs/adr/0009-internet-as-a-source.md).
 - **Deletion:** removing a document removes its file, its text and its passages; nodes keep their quote with the mark "source removed". Storage keeps a deleted file for 7 more days. Deleting a map also deletes its documents.
 
 The reasons, and how links are kept from reaching our own network, are in [ADR 0008](docs/adr/0008-documents-and-search.md). Reading and search are behind `IDocumentReader`, `ILinkReader` and `IKnowledgeService`, so that they can change without touching the agents.
@@ -350,7 +355,7 @@ Only **Foundry models** are used for now. `GET /api/agents` tells the web app wh
 
 ### 10.2 Three layers of cost tracking
 
-1. **Live in-app cost meter (estimate).** Every model call returns token usage (input, cached input, output). The backend multiplies this by a **price table** in configuration (per deployment, per 1M tokens, in EUR) and stores a `UsageRecord`. The UI shows cost per message, per agent, per run, per map, and per user per month. Content Understanding and search costs are estimated per document/query with configurable unit prices.
+1. **Live in-app cost meter (estimate).** Every model call returns token usage (input, cached input, output). The backend multiplies this by a **price table** in configuration (per deployment, per 1M tokens, in EUR) and stores a `UsageRecord`. The UI shows cost per message, per agent, per run, per map, and per user per month. Content Understanding and search costs, including searches on the internet, are estimated per document/query with configurable unit prices.
 2. **Foundry and Azure Cost Management (actual bill).** Foundry attributes model cost per project, deployment and agent. Actual costs arrive with a delay (hours), so the in-app meter is the real-time estimate and Azure Cost Management is the truth. Application Insights must be connected to the Foundry project for agent cost tracking.
 3. **Hard limits.** Budgets enforced in the app: per run, per map, and per user per month (configurable). When a budget is reached, agent calls are refused with a clear message. Phase 2: an AI Gateway (Azure API Management) in front of the model endpoints for token-per-minute limits and quotas as a second line of defence.
 
@@ -569,6 +574,7 @@ record UsageRecord(
   string Agent, string Deployment, long InputTokens, long CachedInputTokens, // part of InputTokens
   long OutputTokens, long ReasoningTokens, // part of OutputTokens
   int? Pages, // only for reading documents
+  int? Searches, // only for searches on the internet
   decimal? EstimatedCost, string? Currency, DateTimeOffset Timestamp); // no amount until cost is built
 
 record Outcome(string MapId, string Summary, IReadOnlyList<OutcomeItem> KeyIdeas,
@@ -634,9 +640,9 @@ How the web app keeps its state is in [ADR 0004](docs/adr/0004-web-app-state.md)
 
 Client → server: `JoinMap`, `LeaveMap`, `SubmitOperation`, `SendChatMessage`, `Typing`, `UpdatePresence` (cursor/selection), `StartRun`, `StopRun`.
 
-Server → client: `OperationApplied`, `OperationRejected`, `ChatMessagePosted`, `ChatMessageDelta` (streaming), `PresenceChanged` (joined, left, typing, cursor, selection), `RunStatusChanged`, `UsageUpdated`, `DocumentStatusChanged`.
+Server → client: `OperationApplied`, `OperationRejected`, `ChatMessagePosted`, `ChatMessageDelta` (streaming), `PresenceChanged` (joined, left, typing, cursor, selection), `RunStatusChanged`, `UsageUpdated`, `DocumentStatusChanged`, `TeamStatusChanged` (whose turn it is), `MapSettingsChanged`.
 
-- A connection is on one map at a time. `JoinMap` returns the current version, who is there and what an agent is writing at that moment; the client then fetches the snapshot, or the operations it missed.
+- A connection is on one map at a time. `JoinMap` returns the current version, who is there, whether the internet may be used, what the agents are doing and what one is writing at that moment; the client then fetches the snapshot, or the operations it missed.
 - `ChatMessageDelta` has the message id, the author, the text and its position in the message. The first one is empty: the agent has started. The complete message follows as `ChatMessagePosted` with the same id, or a delta with `isCancelled`. Pieces are sent at most every 300 ms, because Azure SignalR Service counts messages.
 - Access is checked again for every operation and chat message, because a role can change while somebody is connected.
 - `OperationRejected`, and the result of a resent operation, only go to the sender.
@@ -688,7 +694,7 @@ Multi-tenancy is mostly a configuration and data-partitioning concern. Rules to 
 - Treat document content and web content as **untrusted** in agent prompts (prompt-injection hygiene: clearly delimited, never treated as instructions).
 - Rate limiting per user, set in `RateLimits`. Defaults per minute: 300 REST requests, of which 20 that add, read or draft from a document, 120 operations, messages and joins, and 1,200 presence updates. A hub filter limits the calls inside a SignalR connection, because the ASP.NET Core rate limiter only sees the connection itself.
 - Audit trail through the operation log and usage records.
-- Data stays in the selected EU region. Model calls can be handled in other EU regions, not outside the EU.
+- Data stays in the selected EU region. Model calls can be handled in other EU regions, not outside the EU. One exception: on a map where the owner switched on the internet, search questions can leave the EU. They hold no names of members, no e-mail addresses and at most 200 characters ([ADR 0009](docs/adr/0009-internet-as-a-source.md)).
 - Azure services accept only Entra ID sign-in. The API and the developer have only the roles they need ([infra/README.md](infra/README.md#access)).
 - Other sites can't show the app in a frame. The Teams tab (phase 2) needs an exception.
 
@@ -720,6 +726,7 @@ Multi-tenancy is mostly a configuration and data-partitioning concern. Rules to 
 - Phases with Facilitator guidance
 - Semi-autopilot runs with estimate, budget and checkpoint review
 - Documents and links → Content Understanding → Foundry IQ → Researcher with citations
+- The internet as a source, with a switch per map
 - Outcome tab maintained by the Builder
 - Export: Markdown, Word, PNG/SVG, JSON, OPML
 - Cost meter, price table, budgets

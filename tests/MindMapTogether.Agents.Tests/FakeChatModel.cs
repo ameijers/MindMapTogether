@@ -29,6 +29,9 @@ internal sealed class FakeChatModel : IChatModelFactory
     /// <summary>The call that writes a recap.</summary>
     public const string Recap = "recap";
 
+    /// <summary>The call that searches the internet.</summary>
+    public const string Search = "search";
+
     private readonly Lock _lock = new();
     private readonly Dictionary<string, Queue<Step>> _steps = [];
     private readonly List<ModelCall> _calls = [];
@@ -59,6 +62,31 @@ internal sealed class FakeChatModel : IChatModelFactory
             Guid.NewGuid().ToString("N"), tool.Tool,
             tool.Arguments.GetType().GetProperties().ToDictionary(
                 property => property.Name, property => property.GetValue(tool.Arguments))))]);
+
+    /// <summary>What the web search finds: one line per finding, with its page cited at the end.</summary>
+    public static Step Found(params (string Text, string Title, string Url)[] findings) => (call, _) =>
+    {
+        var text = new System.Text.StringBuilder();
+        var citations = new List<AIAnnotation>();
+        foreach (var (line, title, url) in findings)
+        {
+            text.Append(text.Length > 0 ? "\n" : null).Append("- **").Append(line).Append("** ");
+            var start = text.Length;
+            text.Append("([site](").Append(url).Append("))");
+            citations.Add(new CitationAnnotation
+            {
+                Title = title,
+                Url = new Uri(url),
+                AnnotatedRegions = [new TextSpanAnnotatedRegion { StartIndex = start, EndIndex = text.Length }],
+            });
+        }
+
+        return Task.FromResult<IReadOnlyList<AIContent>>(
+        [
+            new WebSearchToolCallContent("ws") { Queries = [call.Messages[^1].Text, "another way to ask it"] },
+            new TextContent(text.ToString()) { Annotations = citations },
+        ]);
+    };
 
     public static Step Fail(string message = "The model is down.") =>
         (_, _) => throw new InvalidOperationException(message);
@@ -96,6 +124,7 @@ internal sealed class FakeChatModel : IChatModelFactory
         var start = instructions.IndexOf(role, StringComparison.Ordinal);
         var speaker = start >= 0 ? instructions[(start + role.Length)..].Split('\n')[0].ToLowerInvariant()
             : instructions.Contains("You write a recap", StringComparison.Ordinal) ? Recap
+            : instructions.Contains("what you find on the internet", StringComparison.Ordinal) ? Search
             : Chooser;
         var call = new ModelCall(speaker, deployment, list, options!);
         lock (_lock)

@@ -2,7 +2,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { Backend, ConnectionStatus } from '../api/backend';
 import { createChatStore, type ChatStore } from '../chat/chatStore';
 import { createMapStore, type MapStore } from '../map/mapStore';
-import type { Actor, MapInfo, MapRole, Presence } from '../map/types';
+import type { Actor, MapInfo, MapRole, Presence, TeamStatus } from '../map/types';
 import { strings } from '../strings';
 import { createActions, type Actions } from './actions';
 import { createUiStore, notify, type UiStore } from './uiStore';
@@ -14,7 +14,12 @@ export interface LiveState {
   readonly others: readonly Presence[];
   /** Goes up every time the list of documents may have changed. */
   readonly documentsVersion: number;
+  readonly team: TeamStatus;
+  /** Whether the agents may search the internet for this map. */
+  readonly webResearchEnabled: boolean;
 }
+
+const idle: TeamStatus = { activity: 'Idle', speaker: null, next: [], hasNothingToAdd: false };
 
 /** Everything that belongs to one open map. */
 export interface RoomSession {
@@ -37,16 +42,20 @@ export function createRoomSession(backend: Backend, info: MapInfo, isWide: boole
     role: info.myRole,
     others: [],
     documentsVersion: 0,
+    team: idle,
+    webResearchEnabled: info.settings.webResearchEnabled,
   }));
 
   // News about people can arrive before the answer that says who was there when we joined.
   let early: Presence[] = [];
+  let earlyTeam: TeamStatus | null = null;
 
   const connection = backend.connect(info.id, {
     onStatus: (status) => {
-      live.setState(status === 'connected' ? { status } : { status, others: [] });
+      live.setState(status === 'connected' ? { status } : { status, others: [], team: idle });
       if (status !== 'connected') {
         early = [];
+        earlyTeam = null;
       }
     },
     onJoined: (joined) => {
@@ -55,8 +64,11 @@ export function createRoomSession(backend: Backend, info: MapInfo, isWide: boole
         others: early.reduce(withPresence, joined.present),
         // We may have missed something.
         documentsVersion: documentsVersion + 1,
+        team: earlyTeam ?? joined.team,
+        webResearchEnabled: joined.webResearchEnabled,
       }));
       early = [];
+      earlyTeam = null;
       void map.connected();
       void chat.connected(joined.writing);
     },
@@ -78,6 +90,16 @@ export function createRoomSession(backend: Backend, info: MapInfo, isWide: boole
         return;
       }
       live.setState(({ others }) => ({ others: withPresence(others, presence) }));
+    },
+    onTeam: (team) => {
+      if (live.getState().status !== 'connected') {
+        earlyTeam = team;
+        return;
+      }
+      live.setState({ team });
+    },
+    onSettings: ({ webResearchEnabled }) => {
+      live.setState({ webResearchEnabled });
     },
     onDocument: () => {
       live.setState(({ documentsVersion }) => ({ documentsVersion: documentsVersion + 1 }));

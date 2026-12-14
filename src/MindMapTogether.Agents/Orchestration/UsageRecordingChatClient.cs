@@ -27,7 +27,8 @@ internal sealed partial class UsageRecordingChatClient(
     {
         Activity.Current.Tag(round, phase, agentName);
         var response = await base.GetResponseAsync(messages, options, cancellationToken);
-        await RecordAsync(response.Usage);
+        await RecordAsync(
+            response.Usage, CountSearches(response.Messages.SelectMany(message => message.Contents)));
         return response;
     }
 
@@ -38,6 +39,7 @@ internal sealed partial class UsageRecordingChatClient(
     {
         Activity.Current.Tag(round, phase, agentName);
         UsageDetails? total = null;
+        var searches = 0;
         try
         {
             await foreach (var update in base.GetStreamingResponseAsync(messages, options, cancellationToken))
@@ -48,16 +50,22 @@ internal sealed partial class UsageRecordingChatClient(
                     total.Add(content.Details);
                 }
 
+                searches += CountSearches(update.Contents);
+
                 yield return update;
             }
         }
         finally
         {
-            await RecordAsync(total);
+            await RecordAsync(total, searches);
         }
     }
 
-    private async Task RecordAsync(UsageDetails? details)
+    /// <summary>The service charges every question that the model sends to the search engine.</summary>
+    private static int CountSearches(IEnumerable<AIContent> contents) =>
+        contents.OfType<WebSearchToolCallContent>().Sum(call => Math.Max(call.Queries?.Count ?? 0, 1));
+
+    private async Task RecordAsync(UsageDetails? details, int searches)
     {
         if (details is null)
         {
@@ -75,7 +83,7 @@ internal sealed partial class UsageRecordingChatClient(
                     Guid.CreateVersion7(now).ToString(), round.TenantId, round.MapId, round.RunId, round.UserId,
                     agentName, deployment, details.InputTokenCount ?? 0, details.CachedInputTokenCount ?? 0,
                     details.OutputTokenCount ?? 0, details.ReasoningTokenCount ?? 0, EstimatedCost: null,
-                    Currency: null, now),
+                    Currency: null, now, Searches: searches > 0 ? searches : null),
                 CancellationToken.None);
         }
         catch (Exception exception)

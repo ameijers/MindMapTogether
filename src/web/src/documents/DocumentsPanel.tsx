@@ -19,6 +19,7 @@ import type { Upload } from '../room/uiStore';
 import { strings } from '../strings';
 import { DocumentItem } from './DocumentItem';
 import { explain, useDocumentActions, useDocuments } from './documents';
+import { InternetSwitch } from './InternetSwitch';
 
 /** What the file picker offers. The server looks at the content. */
 const fileTypes = '.pdf,.docx,.pptx,.md,.markdown,.txt';
@@ -132,6 +133,7 @@ export function DocumentsPanel() {
         ) : (
           <Caption1 className={styles.muted}>{strings.documents.full(maxDocuments)}</Caption1>
         ))}
+      <InternetSwitch isAvailable={data.isInternetAvailable} />
     </div>
   );
 }

@@ -21,7 +21,7 @@ The Researcher needs something to look in. People add files and links to a map; 
 
 **6. A link is read once and then treated like a document.** What the agents know is then what people can check, and it doesn't change unnoticed. "Read again" replaces it.
 
-**7. The agents don't search the web by themselves.** With the web search of Foundry, questions can leave the Azure compliance boundary, while our data stays in the EU (README section 15). `WebResearchEnabled` stays off and isn't shown.
+**7. The agents don't search the web by themselves.** With the web search of Foundry, questions can leave the Azure compliance boundary, while our data stays in the EU (README section 15). `WebResearchEnabled` stays off and isn't shown. *Replaced by [ADR 0009](0009-internet-as-a-source.md): the owner of a map can allow it.*
 
 **8. Reading runs in the background in the API,** like the agents ([ADR 0006](0006-agent-runtime.md)). The status is stored, so after a restart the work goes on when somebody opens the map.
 

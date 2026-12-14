@@ -66,6 +66,13 @@ public sealed class MapRepositoryTests(CosmosFixture cosmos)
         updated.UpdatedAt.ShouldBe(later);
         updated.Version.ShouldBe(1);
         updated.Phase.ShouldBe(Phase.Diverge);
+
+        // One setting, without touching the others.
+        (await cosmos.Maps.UpdateAsync(
+            map.TenantId, map.MapId, new MapUpdate(WebResearchEnabled: true), later, Cancel))
+            .ShouldNotBeNull().Settings.ShouldHaveContentOf(settings with { WebResearchEnabled = true });
+        (await cosmos.Maps.UpdateAsync(
+            TestMap.NewTenant(), map.MapId, new MapUpdate(WebResearchEnabled: false), later, Cancel)).ShouldBeNull();
     }
 
     [Fact]

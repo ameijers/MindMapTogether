@@ -230,7 +230,9 @@ public sealed class AgentToolboxTests : IDisposable
 
         var created = tools.Create().Cast<AIFunction>().ToList();
 
-        created.Select(tool => tool.Name).ShouldBe(AgentFixture.Explorer.Tools);
+        created.Select(tool => tool.Name).ShouldBe(
+            AgentFixture.Explorer.Tools.Where(name => name != AgentToolbox.SearchWeb),
+            "the internet is only there when the owner has switched it on");
 
         // The model has to know the names of the types, and nothing about our code.
         var schema = created.Single(tool => tool.Name == "propose_nodes").JsonSchema;

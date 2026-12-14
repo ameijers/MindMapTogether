@@ -5,7 +5,14 @@ import type { ReactNode } from 'react';
 import { vi } from 'vitest';
 import { AgentsContext } from '../agents/agents';
 import { BackendContext, type Backend, type MapApi, type MapEvents } from '../api/backend';
-import type { ChatMessage, MapInfo, MapRole, OperationPayload, Snapshot } from '../map/types';
+import type {
+  ChatMessage,
+  MapInfo,
+  MapRole,
+  OperationPayload,
+  Snapshot,
+  TeamStatus,
+} from '../map/types';
 import { RoomContext } from '../room/RoomContext';
 import { createRoomSession } from '../room/session';
 import { lightTheme } from '../theme/themes';
@@ -23,9 +30,16 @@ export const mapInfo: MapInfo = {
     { userId: alice.id, displayName: alice.displayName, role: 'Owner' },
     { userId: bob.id, displayName: bob.displayName, role: 'Editor' },
   ],
-  settings: { enabledAgents: team.map((agent) => agent.id) },
+  settings: { enabledAgents: team.map((agent) => agent.id), webResearchEnabled: false },
   createdAt: '2026-01-01T10:00:00Z',
   updatedAt: '2026-01-01T10:00:00Z',
+};
+
+export const idleTeam: TeamStatus = {
+  activity: 'Idle',
+  speaker: null,
+  next: [],
+  hasNothingToAdd: false,
 };
 
 export function message(id: string, change: Partial<ChatMessage> = {}): ChatMessage {
@@ -65,6 +79,7 @@ export function fakeBackend(api: Partial<MapApi> = {}) {
       getMap: () => Promise.resolve(mapInfo),
       createMap: () => Promise.resolve(mapInfo),
       deleteMap: () => Promise.resolve(),
+      setWebResearch: () => Promise.resolve(),
       getSnapshot: () => Promise.resolve(snapshot()),
       getOperations: () => Promise.resolve({ operations: [], hasMore: false }),
       getMessages: () => Promise.resolve([]),
@@ -130,6 +145,8 @@ export async function openTestRoom({ map, messages = [], role = 'Owner', api }: 
     presenceId: 'me',
     present: [],
     writing: null,
+    team: idleTeam,
+    webResearchEnabled: false,
   });
   await vi.waitUntil(() => room.map.getState().view !== null && !room.chat.getState().isLoading);
   return { room, ...server };

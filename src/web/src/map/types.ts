@@ -70,6 +70,8 @@ export interface MapDocument {
 export interface DocumentList {
   /** False when the services for documents are not set up. */
   readonly isAvailable: boolean;
+  /** Whether the owner can let the agents search the internet. */
+  readonly isInternetAvailable: boolean;
   readonly maxFileMegabytes: number;
   readonly maxDocuments: number;
   readonly maxPages: number;
@@ -339,6 +341,23 @@ export interface JoinedMap {
   readonly present: readonly Presence[];
   /** What an agent was already writing, as one piece. */
   readonly writing: MessageDelta | null;
+  readonly team: TeamStatus;
+  readonly webResearchEnabled: boolean;
+}
+
+/** What the agents are doing, so that people know whose turn it is. */
+export interface TeamStatus {
+  readonly activity: 'Idle' | 'Waiting' | 'Choosing' | 'Working';
+  /** Who has the floor, when the activity is Working. */
+  readonly speaker: Actor | null;
+  readonly next: readonly Actor[];
+  /** They have just decided that nobody had to answer. */
+  readonly hasNothingToAdd: boolean;
+}
+
+export interface MapSettingsChange {
+  readonly mapId: string;
+  readonly webResearchEnabled: boolean;
 }
 
 export interface MapMember {
@@ -356,7 +375,11 @@ export interface MapInfo {
   readonly version: number;
   readonly myRole: MapRole;
   readonly members: readonly MapMember[];
-  readonly settings: { readonly enabledAgents: readonly string[] };
+  readonly settings: {
+    readonly enabledAgents: readonly string[];
+    /** Whether the agents may search the internet for this map. */
+    readonly webResearchEnabled: boolean;
+  };
   readonly createdAt: string;
   readonly updatedAt: string;
 }

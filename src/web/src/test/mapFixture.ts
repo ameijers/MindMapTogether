@@ -123,7 +123,14 @@ export function mapDocument(id: string, change: Partial<MapDocument> = {}): MapD
 }
 
 export function documentList(documents: readonly MapDocument[] = []): DocumentList {
-  return { isAvailable: true, maxFileMegabytes: 25, maxDocuments: 20, maxPages: 300, documents };
+  return {
+    isAvailable: true,
+    isInternetAvailable: true,
+    maxFileMegabytes: 25,
+    maxDocuments: 20,
+    maxPages: 300,
+    documents,
+  };
 }
 
 /** What the server sends after adding a node. */

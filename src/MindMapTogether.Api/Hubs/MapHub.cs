@@ -51,7 +51,8 @@ public sealed class MapHub(
         agents.Enqueue(new AgentTrigger(user.TenantId, map.Id, user.UserId, AgentTriggerKind.PersonJoined));
         return new JoinedMapResponse(
             map.Id, state.Version, map.RoleOf(user.UserId) ?? MapRole.Viewer, me.PresenceId, present,
-            notifier.WritingOn(user.TenantId, map.Id));
+            notifier.WritingOn(user.TenantId, map.Id), notifier.TeamOn(user.TenantId, map.Id),
+            map.Settings.WebResearchEnabled);
     }
 
     public async Task LeaveMap(string mapId)

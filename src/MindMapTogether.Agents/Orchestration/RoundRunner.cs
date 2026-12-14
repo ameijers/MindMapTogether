@@ -6,6 +6,7 @@ using MindMapTogether.Agents.Configuration;
 using MindMapTogether.Agents.Context;
 using MindMapTogether.Agents.Tools;
 using MindMapTogether.Application.Chat;
+using MindMapTogether.Application.Live;
 using MindMapTogether.Domain.Chat;
 using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Runs;
@@ -30,6 +31,12 @@ public enum AgentTriggerKind
 
     /// <summary>The Facilitator suggests the first branches from a document.</summary>
     DocumentDraft,
+
+    /// <summary>The owner has allowed the internet. Whoever was waiting for sources can start.</summary>
+    InternetSwitchedOn,
+
+    /// <summary>Somebody accepted or rejected a suggestion. After the last one, the Facilitator says what is next.</summary>
+    SuggestionReviewed,
 }
 
 /// <summary>Why agents should look at a map.</summary>
@@ -55,6 +62,7 @@ internal sealed partial class RoundRunner(
     ILogger<RoundRunner> logger)
 {
     private const int MaxFocusNodes = 3;
+    private const int MaxReviewedLabels = 8;
 
     private readonly AgentRuntimeOptions _options = services.Options;
 
@@ -64,15 +72,32 @@ internal sealed partial class RoundRunner(
         IReadOnlyList<AgentTrigger> triggers, ISet<string> handled, CancellationToken stoppingToken)
     {
         var last = triggers[^1];
-        if (await services.Maps.GetAsync(last.TenantId, last.MapId, stoppingToken) is { } map
-            && await ReactAsync(map, triggers, handled, stoppingToken))
+        var reaction = Reaction.Failed;
+        Map? map;
+        try
+        {
+            map = await services.Maps.GetAsync(last.TenantId, last.MapId, stoppingToken);
+            if (map is not null)
+            {
+                reaction = await ReactAsync(map, triggers, handled, stoppingToken);
+            }
+        }
+        finally
+        {
+            // In any case, or people would wait for somebody who does not come.
+            await services.Notifier.TeamStatusChangedAsync(new TeamStatus(
+                last.TenantId, last.MapId, TeamActivity.Idle, HasNothingToAdd: reaction == Reaction.NothingToAdd));
+        }
+
+        if (map is not null && reaction != Reaction.Failed)
         {
             await recaps.WriteWhenDueAsync(map, triggers, stoppingToken);
         }
     }
 
-    /// <summary>Returns false when something went wrong.</summary>
-    private async Task<bool> ReactAsync(
+    private enum Reaction { Failed, Done, NothingToAdd }
+
+    private async Task<Reaction> ReactAsync(
         Map map, IReadOnlyList<AgentTrigger> triggers, ISet<string> handled, CancellationToken stoppingToken)
     {
         using var limit = new CancellationTokenSource(_options.MaxRoundTime, services.TimeProvider);
@@ -81,7 +106,7 @@ internal sealed partial class RoundRunner(
 
         if (await services.Maps.GetStateAsync(map.TenantId, map.Id, cancellationToken) is not { } state)
         {
-            return false;
+            return Reaction.Failed;
         }
 
         var agents = registry.EnabledOn(map);
@@ -99,13 +124,29 @@ internal sealed partial class RoundRunner(
             : ChatRules.Decide(news, agents);
 
         // Somebody who mentions an agent goes first. Otherwise the new phase is what people want to see.
-        var lead = order.Speakers.Count == 0 && triggers.Any(trigger => trigger.Kind == AgentTriggerKind.PhaseChanged)
-            ? LeadThatStarts(state.Phase, agents, documents.Count > 0)
+        var sources = new SourcesOnMap(documents.Count > 0, services.CanSearchWeb(map), services.Web.IsAvailable);
+        var isNewPhase = !isNewMap && triggers.Any(trigger => trigger.Kind == AgentTriggerKind.PhaseChanged);
+        var hasNewSource = triggers.Any(trigger => trigger.Kind == AgentTriggerKind.InternetSwitchedOn);
+        var lead = order.Speakers.Count == 0 && (isNewPhase || hasNewSource)
+            ? LeadThatStarts(state.Phase, agents, sources.Any)
             : null;
-        if (draft is null && lead is null && order is { Speakers.Count: 0, LetFacilitatorChoose: false })
+        if (!isNewPhase && lead is { NeedsSources: false })
         {
-            return true;
+            // Was already at work without the internet.
+            lead = null;
         }
+
+        var review = triggers.Any(trigger => trigger.Kind == AgentTriggerKind.SuggestionReviewed)
+            && triggers.All(trigger => trigger.Kind is AgentTriggerKind.SuggestionReviewed or AgentTriggerKind.PersonJoined)
+                ? FindReview(state, history, agents)
+                : null;
+        if (draft is null && lead is null && review is null && !isNewPhase
+            && order is { Speakers.Count: 0, LetFacilitatorChoose: false })
+        {
+            return Reaction.Done;
+        }
+
+        var hasNothingToAdd = false;
 
         var run = await runs.StartAsync(map, triggers[^1].UserId, RunMode.Interactive, cancellationToken);
         using var round = new Round(run.Id, run.StartedBy, map);
@@ -113,11 +154,20 @@ internal sealed partial class RoundRunner(
         using var activity = AgentTelemetry.Start("agent_round", round, state.Phase);
         try
         {
-            var conversation = Situation.Describe(round, state, history, documents, _options);
+            if (isNewPhase)
+            {
+                await IntroducePhaseAsync(round, agents, PhaseIntroduction.Write(state.Phase, lead?.Name, sources), cancellationToken);
+            }
+
+            var conversation = Situation.Describe(round, state, history, documents, services);
             var focus = news.SelectMany(message => message.LinkedNodeIds)
                 .Distinct(StringComparer.Ordinal).Take(MaxFocusNodes).ToList();
-            IReadOnlyList<SpeakerTurn> turns = lead is not null
-                ? [new SpeakerTurn(lead, Task: null, TurnReason.PhaseChanged, [], BranchesToStartWith(state, lead))]
+            IReadOnlyList<SpeakerTurn> turns = review is not null
+                ? [review]
+                : lead is not null
+                ? [new SpeakerTurn(
+                    lead, Task: null, isNewPhase ? TurnReason.PhaseChanged : TurnReason.InternetSwitchedOn, [],
+                    BranchesToStartWith(state, lead))]
                 : order.LetFacilitatorChoose
                     ? await ChooseAsync(round, state, conversation, agents, focus, cancellationToken)
                     : [.. order.Speakers.Select(agent => new SpeakerTurn(
@@ -128,6 +178,7 @@ internal sealed partial class RoundRunner(
                 turns = [draft, .. turns.Where(turn => turn.Agent.Id != draft.Agent.Id).Take(1)];
             }
 
+            hasNothingToAdd = turns.Count == 0 && order.LetFacilitatorChoose;
             if (turns.Count > 0)
             {
                 await SpeakAsync(round, state, turns, conversation, cancellationToken);
@@ -158,7 +209,78 @@ internal sealed partial class RoundRunner(
             await runs.FinishAsync(run, status);
         }
 
-        return status == RunStatus.Completed;
+        return status != RunStatus.Completed ? Reaction.Failed
+            : hasNothingToAdd ? Reaction.NothingToAdd
+            : Reaction.Done;
+    }
+
+    /// <summary>By the Facilitator, or by the app when the Facilitator is switched off.</summary>
+    private async Task IntroducePhaseAsync(
+        Round round, IReadOnlyList<AgentDefinition> agents, string text, CancellationToken cancellationToken)
+    {
+        if (agents.FirstOrDefault(agent => agent.Id == AgentRegistry.FacilitatorId) is not { } facilitator)
+        {
+            await services.Notifier.MessagePostedAsync(await services.Chat.PostNoticeAsync(
+                round.TenantId, round.MapId, text, round.RunId, cancellationToken));
+            return;
+        }
+
+        await PostAsync(round, facilitator, MessageKind.Message, text, cancellationToken);
+    }
+
+    /// <summary>
+    /// The reaction of the Facilitator when people have decided about all suggestions, or null when it is
+    /// not time for that. Without it, the conversation stops where people did what they were asked.
+    /// </summary>
+    private SpeakerTurn? FindReview(
+        MapState state, IReadOnlyList<MapMessage> history, IReadOnlyList<AgentDefinition> agents)
+    {
+        // An open suggestion for the next phase is a next step already.
+        if (state.Nodes.Values.Any(node => node.IsActive() && node.Status == SuggestionStatus.Proposed)
+            || state.Edges.Values.Any(edge => edge.IsActive() && edge.Status == SuggestionStatus.Proposed)
+            || state.ProposedChanges.Values.Any(change => change.Status == SuggestionStatus.Proposed)
+            || agents.FirstOrDefault(agent => agent.Id == AgentRegistry.FacilitatorId) is not { } facilitator)
+        {
+            return null;
+        }
+
+        // Once is enough, also when somebody changes their mind about a suggestion.
+        var last = history.LastOrDefault(message => message.Kind != MessageKind.System);
+        if (last is { Kind: MessageKind.Message, LinkedNodeIds.Count: 0 } && last.Author.Id == facilitator.Id)
+        {
+            return null;
+        }
+
+        var runId = history.Select(message => message.RunId).LastOrDefault(id => id is not null
+            && (state.Nodes.Values.Any(node => node.RunId == id)
+                || state.Edges.Values.Any(edge => edge.RunId == id)
+                || state.ProposedChanges.Values.Any(change => change.RunId == id)));
+        if (runId is null)
+        {
+            return null;
+        }
+
+        var nodes = state.Nodes.Values.Where(node => node.RunId == runId).OrderBy(node => node.Id, StringComparer.Ordinal).ToList();
+        var others = state.Edges.Values.Where(edge => edge.RunId == runId).Select(edge => edge.Status)
+            .Concat(state.ProposedChanges.Values.Where(change => change.RunId == runId).Select(change => change.Status))
+            .ToList();
+        var summary = $"""
+            Accepted nodes: {Labels(SuggestionStatus.Accepted)}
+            Rejected nodes: {Labels(SuggestionStatus.Rejected)}
+            Other changes: {others.Count(status => status == SuggestionStatus.Accepted)} accepted, {others.Count(status => status == SuggestionStatus.Rejected)} rejected
+            """;
+
+        // A short reaction, so the light model is good enough for it.
+        return new SpeakerTurn(
+            facilitator with { Deployment = _options.LightDeployment }, summary, TurnReason.SuggestionsReviewed, [], []);
+
+        string Labels(SuggestionStatus status)
+        {
+            var labels = nodes.Where(node => node.Status == status).Select(node => UntrustedText.OneLine(node.Label)).ToList();
+            return labels.Count == 0 ? "none"
+                : labels.Count <= MaxReviewedLabels ? string.Join("; ", labels)
+                : $"{string.Join("; ", labels.Take(MaxReviewedLabels))}; and {labels.Count - MaxReviewedLabels} more";
+        }
     }
 
     /// <summary>The turn for a first draft, when somebody asked for one and the document is still there.</summary>
@@ -208,10 +330,10 @@ internal sealed partial class RoundRunner(
     /// start the map, and not somebody who has nothing to work with yet.
     /// </summary>
     private static AgentDefinition? LeadThatStarts(
-        Phase phase, IReadOnlyList<AgentDefinition> agents, bool hasDocuments) =>
+        Phase phase, IReadOnlyList<AgentDefinition> agents, bool hasSources) =>
         agents.FirstOrDefault(agent => agent.LeadsPhase == phase
             && agent.Id != AgentRegistry.FacilitatorId
-            && (hasDocuments || !agent.NeedsDocuments));
+            && (hasSources || !agent.NeedsSources));
 
     /// <summary>When ideas are wanted: the main branches with the least in them.</summary>
     private List<string> BranchesToStartWith(MapState state, AgentDefinition lead)
@@ -228,6 +350,8 @@ internal sealed partial class RoundRunner(
         Round round, MapState state, string conversation, IReadOnlyList<AgentDefinition> agents,
         IReadOnlyList<string> focus, CancellationToken cancellationToken)
     {
+        await services.Notifier.TeamStatusChangedAsync(
+            new TeamStatus(round.TenantId, round.MapId, TeamActivity.Choosing));
         using var client = models.Connect(
             round, state.Phase, _options.LightDeployment, AgentRegistry.FacilitatorId);
         var outline = round.Untrusted.Wrap(MapOutline.OfMap(state, round.Aliases, _options.MaxMapTokens / 2));
@@ -263,7 +387,8 @@ internal sealed partial class RoundRunner(
         var clients = new List<IChatClient>();
         try
         {
-            var speakers = turns.Select(turn => CreateSpeaker(round, state, turn, clients)).ToList();
+            var speakers = turns.Select((turn, index) => CreateSpeaker(
+                round, state, turn, [.. turns.Skip(index + 1).Select(next => next.Agent.Actor)], clients)).ToList();
             var workflow = AgentWorkflowBuilder
                 .CreateGroupChatBuilderWith(agents => new FacilitatorManager(agents, round))
                 .AddParticipants(speakers)
@@ -290,14 +415,15 @@ internal sealed partial class RoundRunner(
         }
     }
 
-    private TurnAgent CreateSpeaker(Round round, MapState state, SpeakerTurn turn, List<IChatClient> clients)
+    private TurnAgent CreateSpeaker(
+        Round round, MapState state, SpeakerTurn turn, IReadOnlyList<Actor> next, List<IChatClient> clients)
     {
         var branches = turn.BranchIds.Select(state.FindActiveNode).OfType<Node>().ToList();
         return new TurnAgent(
             branches.Count > 1
                 ? [.. branches.Select(branch => CreatePart(round, state.Phase, turn, branch, clients))]
                 : [CreatePart(round, state.Phase, turn, branch: null, clients)],
-            services, round, turn, logger);
+            services, round, turn, next, logger);
     }
 
     private TurnPart CreatePart(
@@ -322,8 +448,13 @@ internal sealed partial class RoundRunner(
                 MaxOutputTokens = turn.Agent.MaxOutputTokens,
                 Reasoning = turn.Agent.ReasoningEffort is { } effort ? new ReasoningOptions { Effort = effort } : null,
 
-                // Who works on one of several branches does not speak for the whole agent.
-                Tools = branch is null ? tools.Create() : tools.Create(except: AgentToolbox.RaiseHand),
+                Tools = tools.Create(name =>
+
+                    // Who works on one of several branches does not speak for the whole agent.
+                    (branch is null || name != AgentToolbox.RaiseHand)
+
+                    // After a review, new suggestions would only start the next one.
+                    && (turn.Reason != TurnReason.SuggestionsReviewed || name == AgentToolbox.SetPhase)),
             },
         });
 
@@ -336,14 +467,19 @@ internal sealed partial class RoundRunner(
     }
 
     /// <summary>For an agent that was mentioned after two others.</summary>
-    private async Task RaiseHandAsync(Round round, AgentDefinition agent, CancellationToken cancellationToken)
+    private Task RaiseHandAsync(Round round, AgentDefinition agent, CancellationToken cancellationToken) =>
+        PostAsync(
+            round, agent, MessageKind.HandRaise, "You mentioned me too. Give me the floor and I will answer.",
+            cancellationToken);
+
+    /// <summary>A fixed text, that no model has to write.</summary>
+    private async Task PostAsync(
+        Round round, AgentDefinition agent, MessageKind kind, string text, CancellationToken cancellationToken)
     {
         var now = services.TimeProvider.GetUtcNow();
         var posted = await services.Chat.PostAsAgentAsync(
             round.TenantId, round.MapId, agent.Actor,
-            new NewAgentMessage(
-                Guid.CreateVersion7(now).ToString(), MessageKind.HandRaise,
-                "You mentioned me too. Give me the floor and I will answer.", round.RunId, now),
+            new NewAgentMessage(Guid.CreateVersion7(now).ToString(), kind, text, round.RunId, now),
             cancellationToken);
         if (posted.Value is { } message)
         {

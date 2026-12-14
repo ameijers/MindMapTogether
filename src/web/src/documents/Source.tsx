@@ -38,6 +38,8 @@ export function Source({ source }: { readonly source: SourceRef }) {
   const document = useDocument(source.documentId);
   const focusTarget = useRestoreFocusTarget();
   const url = webAddress(source.url);
+  // Found by an agent on the internet, so it was never a document on this map.
+  const isFound = source.documentId === '';
   return (
     <div className={styles.source}>
       {document?.hasText ? (
@@ -54,7 +56,11 @@ export function Source({ source }: { readonly source: SourceRef }) {
         <span>{source.title}</span>
       )}
       <Caption1 className={styles.muted}>
-        {[source.location, document === null && strings.documents.sourceRemoved]
+        {[
+          source.location,
+          isFound && strings.internet.found,
+          !isFound && document === null && strings.documents.sourceRemoved,
+        ]
           .filter(Boolean)
           .join(' · ')}
       </Caption1>

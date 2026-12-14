@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using MindMapTogether.Agents.Context;
 using MindMapTogether.Agents.Tools;
 using MindMapTogether.Application.Chat;
+using MindMapTogether.Application.Live;
 using MindMapTogether.Domain.Chat;
 using MindMapTogether.Domain.Maps;
 using ChatMessage = Microsoft.Extensions.AI.ChatMessage;
@@ -19,7 +20,8 @@ namespace MindMapTogether.Agents.Orchestration;
 /// message, not its tool calls.
 /// </summary>
 internal sealed partial class TurnAgent(
-    IReadOnlyList<TurnPart> parts, ToolServices services, Round round, SpeakerTurn turn, ILogger logger)
+    IReadOnlyList<TurnPart> parts, ToolServices services, Round round, SpeakerTurn turn,
+    IReadOnlyList<Actor> next, ILogger logger)
     : DelegatingAIAgent(parts[0].Agent)
 {
     private const int FocusDepth = 2;
@@ -62,6 +64,8 @@ internal sealed partial class TurnAgent(
             }
 
             using var activity = AgentTelemetry.Start("agent_turn", round, state.Phase, turn.Agent.Id);
+            await services.Notifier.TeamStatusChangedAsync(new TeamStatus(
+                round.TenantId, round.MapId, TeamActivity.Working, turn.Agent.Actor, next));
             await writer.StartAsync();
 
             var result = parts[0].Result;
@@ -209,6 +213,7 @@ internal sealed partial class TurnAgent(
         }
 
         await services.Notifier.MessagePostedAsync(message.Message);
+        round.Spoken.Add(turn.Agent);
         return message.Message.Content;
     }
 
@@ -257,9 +262,27 @@ internal sealed partial class TurnAgent(
             text.Append("The group has just gone to this phase, and you have the lead in it. ")
                 .Append("Nobody has asked you anything: do what your role is for, on the map as a whole.\n");
         }
+        else if (turn.Reason == TurnReason.InternetSwitchedOn)
+        {
+            text.Append("The owner has just switched on the internet for this map, and you have the lead in this phase. ")
+                .Append("Nobody has asked you anything: look for facts about the ideas that matter most to the goal.\n");
+        }
+        else if (turn is { Reason: TurnReason.SuggestionsReviewed, Task: { } review })
+        {
+            text.Append("People have just reviewed the last suggestions. Follow \"After a review\".\n")
+                .Append(round.Untrusted.Wrap(review)).Append('\n');
+        }
         else if (turn.Task is { Length: > 0 } task)
         {
             text.Append("What is needed from you now:\n").Append(round.Untrusted.Wrap(task)).Append('\n');
+        }
+
+        if (round.Spoken.Count > 0)
+        {
+            var other = round.Spoken[^1].Name;
+            text.Append("The ").Append(other).Append(" has just spoken; that is the last message you see. ")
+                .Append("Don't give a separate answer next to it. React to it: say by name what you build on, ")
+                .Append("or what you see differently and why. Don't repeat what is already said.\n");
         }
 
         if (branch is not null)

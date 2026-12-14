@@ -20,6 +20,10 @@ namespace MindMapTogether.Application.Tests.Documents;
 /// </summary>
 internal sealed class DocumentFixture : IMapNotifier
 {
+    public Task TeamStatusChangedAsync(TeamStatus status) => Task.CompletedTask;
+
+    public Task MapSettingsChangedAsync(Map map) => Task.CompletedTask;
+
     public const string MapId = "map";
 
     public static readonly TestUser Alice = new("alice");

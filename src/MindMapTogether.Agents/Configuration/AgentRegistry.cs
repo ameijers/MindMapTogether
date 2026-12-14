@@ -22,7 +22,7 @@ public sealed record AgentDefinition(
     public bool KeepsOutcome => Tools.Contains(AgentToolbox.UpdateOutcome);
 
     /// <summary>The Researcher, whatever it is called.</summary>
-    public bool NeedsDocuments => Tools.Contains(AgentToolbox.SearchDocuments);
+    public bool NeedsSources => Tools.Contains(AgentToolbox.SearchDocuments);
 
     public Actor Actor { get; } = new(ActorKind.Agent, Id, Name);
 }

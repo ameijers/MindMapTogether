@@ -63,7 +63,7 @@ internal sealed partial class AgentToolbox
     {
         if ((await services.Library.ListAsync(round.TenantId, round.MapId, cancellationToken)).Count == 0)
         {
-            return "This map has no documents, so there is nothing to base evidence on.";
+            return "This map has no documents to search in.";
         }
 
         var passages = await services.Library.SearchAsync(

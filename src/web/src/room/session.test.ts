@@ -36,6 +36,8 @@ describe('who is here', () => {
       presenceId: 'me',
       present: [person('bob')],
       writing: null,
+      team: { activity: 'Idle', speaker: null, next: [], hasNothingToAdd: false },
+      webResearchEnabled: false,
     });
 
     expect(room.live.getState().others).toEqual([person('carol')]);
