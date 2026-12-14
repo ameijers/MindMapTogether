@@ -19,7 +19,7 @@ The app needs a real Azure environment before the agents are built: the API with
 
 **5. GitHub Actions may deploy the app, but not change the infrastructure.**
 
-**6. AI Search has a switch that is off** until documents are built (step 7).
+**6. AI Search has a switch that is off** until documents are built (step 7). It uses the tier that is paid per use ([ADR 0008](0008-documents-and-search.md)).
 
 ## Reasons
 

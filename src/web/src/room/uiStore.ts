@@ -1,5 +1,5 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import { nodeTypes, type NodeType, type Position } from '../map/types';
+import { nodeTypes, type NodeType, type Position, type SourceRef } from '../map/types';
 
 export type RightTab = 'chat' | 'outcome' | 'suggestions' | 'activity';
 
@@ -30,6 +30,13 @@ export interface Composer {
   readonly linkedNodeIds: readonly string[];
 }
 
+/** A file that is on its way to the server, or that did not get there. */
+export interface Upload {
+  readonly id: string;
+  readonly title: string;
+  readonly error: string | null;
+}
+
 /** What is on the screen for this person only. */
 export interface UiState {
   readonly selectedNodeId: string | null;
@@ -54,6 +61,12 @@ export interface UiState {
   /** Goes up by one every time the whole map should come into view. */
   readonly fitRequest: number;
   readonly notice: { readonly id: number; readonly text: string } | null;
+  readonly uploads: readonly Upload[];
+  /** The document that is open, and the source that somebody wants to see in it. */
+  readonly openDocument: {
+    readonly documentId: string;
+    readonly source: SourceRef | null;
+  } | null;
 }
 
 export type UiStore = StoreApi<UiState>;
@@ -79,5 +92,12 @@ export function createUiStore(isWide: boolean): UiStore {
     messageToShow: null,
     fitRequest: 0,
     notice: null,
+    uploads: [],
+    openDocument: null,
   }));
+}
+
+/** Shows a short message at the top. */
+export function notify(ui: UiStore, text: string): void {
+  ui.setState(({ notice }) => ({ notice: { id: (notice?.id ?? 0) + 1, text } }));
 }

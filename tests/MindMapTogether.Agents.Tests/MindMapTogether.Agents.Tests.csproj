@@ -7,6 +7,7 @@
   <!-- The same storage as in the other tests, and the agents as they are really configured. -->
   <ItemGroup>
     <Compile Include="../MindMapTogether.Application.Tests/InMemory/InMemoryMapStore.cs" Link="InMemory/InMemoryMapStore.cs" />
+    <Compile Include="../MindMapTogether.Application.Tests/InMemory/InMemoryDocuments.cs" Link="InMemory/InMemoryDocuments.cs" />
     <None Include="../../src/MindMapTogether.Api/appsettings.json" Link="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

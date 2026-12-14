@@ -100,14 +100,14 @@ internal sealed partial class RecapWriter(
 
         using var activity = AgentTelemetry.StartAgent(facilitator, round, state.Phase);
         using var client = models.Connect(round, state.Phase, _options.LightDeployment, facilitator.Id);
-        var hasDocuments = await services.Knowledge.HasDocumentsAsync(map.TenantId, map.Id, cancellationToken);
+        var documents = await services.Library.ListAsync(map.TenantId, map.Id, cancellationToken);
         var outline = round.Untrusted.Wrap(MapOutline.OfMap(state, round.Aliases, _options.MaxMapTokens / 2));
         var response = await client.GetResponseAsync(
             [
                 new AiMessage(ChatRole.System, Instructions),
                 new AiMessage(
                     ChatRole.User,
-                    $"{Situation.Describe(round, state, history, hasDocuments, _options)}\n\nThe map:\n{outline}\n\n"
+                    $"{Situation.Describe(round, state, history, documents, _options)}\n\nThe map:\n{outline}\n\n"
                     + $"The current phase is {state.Phase}.\n\nWrite the recap."),
             ],
             new ChatOptions

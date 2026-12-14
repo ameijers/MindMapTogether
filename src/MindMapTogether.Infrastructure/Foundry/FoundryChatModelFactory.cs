@@ -21,7 +21,7 @@ internal sealed class FoundryChatModelFactory : IChatModelFactory
     /// <summary>The endpoint of the Foundry resource; empty means no agents.</summary>
     public const string EndpointSetting = "Foundry:Endpoint";
 
-    private const string TokenScope = "https://ai.azure.com/.default";
+    internal const string TokenScope = "https://ai.azure.com/.default";
 
     private readonly ResponsesClient? _client;
 
@@ -35,11 +35,13 @@ internal sealed class FoundryChatModelFactory : IChatModelFactory
         var client = new OpenAIClient(
             new BearerTokenPolicy(
                 new CachedCredential(new DefaultAzureCredential(), TimeProvider.System), TokenScope),
-            new OpenAIClientOptions { Endpoint = new Uri($"{endpoint.TrimEnd('/')}/openai/v1/") });
+            new OpenAIClientOptions { Endpoint = AddressOf(endpoint) });
         _client = client.GetResponsesClient();
     }
 
     public bool IsAvailable => _client is not null;
+
+    internal static Uri AddressOf(string endpoint) => new($"{endpoint.TrimEnd('/')}/openai/v1/");
 
     /// <summary>
     /// The service does not keep the conversations: without this, it stores every answer for 30 days.

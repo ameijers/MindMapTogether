@@ -15,13 +15,16 @@ export type GetToken = () => Promise<string>;
 
 export function createHttpApi(getToken: GetToken, baseUrl = ''): MapApi {
   async function request(path: string, method = 'GET', body?: unknown): Promise<Response> {
+    const isFile = body instanceof Blob;
     const response = await fetch(`${baseUrl}/api${path}`, {
       method,
       headers: {
         authorization: `Bearer ${await getToken()}`,
-        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...(body === undefined
+          ? {}
+          : { 'content-type': isFile ? 'application/octet-stream' : 'application/json' }),
       },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(body === undefined ? {} : { body: isFile ? body : JSON.stringify(body) }),
     });
     if (!response.ok) {
       throw new ApiError(response.status, await readProblem(response));
@@ -35,6 +38,8 @@ export function createHttpApi(getToken: GetToken, baseUrl = ''): MapApi {
   }
 
   const map = (id: string) => `/maps/${encodeURIComponent(id)}`;
+  const document = (mapId: string, id: string) =>
+    `${map(mapId)}/documents/${encodeURIComponent(id)}`;
 
   return {
     listAgents: () => get('/agents'),
@@ -48,6 +53,25 @@ export function createHttpApi(getToken: GetToken, baseUrl = ''): MapApi {
     getOperations: (id, since) => get(`${map(id)}/operations?since=${String(since)}`),
     getMessages: (id, before) =>
       get(`${map(id)}/messages${before ? `?before=${encodeURIComponent(before)}` : ''}`),
+    listDocuments: (id) => get(`${map(id)}/documents`),
+    addFile: async (id, file) => {
+      const path = `${map(id)}/documents?fileName=${encodeURIComponent(file.name)}`;
+      await request(path, 'POST', file);
+    },
+    addLink: async (id, url) => {
+      await request(`${map(id)}/documents/links`, 'POST', { url });
+    },
+    getDocumentText: (mapId, id) => get(`${document(mapId, id)}/text`),
+    getDocumentFile: async (mapId, id) => (await request(`${document(mapId, id)}/file`)).blob(),
+    readDocumentAgain: async (mapId, id) => {
+      await request(`${document(mapId, id)}/read-again`, 'POST');
+    },
+    draftFromDocument: async (mapId, id) => {
+      await request(`${document(mapId, id)}/draft`, 'POST');
+    },
+    deleteDocument: async (mapId, id) => {
+      await request(document(mapId, id), 'DELETE');
+    },
   };
 }
 

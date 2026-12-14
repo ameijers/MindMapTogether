@@ -68,6 +68,9 @@ public sealed class AgentRuntimeOptions
 
     public int MaxMapTokens { get; set; } = 2_500;
 
+    /// <summary>How much of a document the Facilitator gets to see for a first draft.</summary>
+    public int MaxDocumentTokens { get; set; } = 6_000;
+
     /// <summary>Branches that the same agent may work on at the same time.</summary>
     public int MaxParallelBranches { get; set; } = 3;
 

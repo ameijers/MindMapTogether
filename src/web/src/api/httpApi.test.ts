@@ -37,6 +37,18 @@ describe('httpApi', () => {
     expect(error).toMatchObject({ status: 400, message: 'The title is too long.' });
   });
 
+  it('sends a file as it is', async () => {
+    const { fetch, api } = answerWith(Response.json({}));
+    const file = new File(['text'], 'plan & notes.md');
+
+    await api.addFile('map', file);
+
+    const [url, init] = fetch.mock.calls[0] ?? [];
+    expect(url).toBe('/api/maps/map/documents?fileName=plan%20%26%20notes.md');
+    expect(init?.body).toBe(file);
+    expect(init?.headers).toMatchObject({ 'content-type': 'application/octet-stream' });
+  });
+
   it('copes with an error page from something in between', async () => {
     const { api } = answerWith(new Response('<html>', { status: 502, statusText: 'Bad Gateway' }));
 

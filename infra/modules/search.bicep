@@ -1,30 +1,27 @@
 import { roles } from 'roles.bicep'
 
-// Azure AI Search, the base of Foundry IQ. Costs a fixed amount per hour, also when nobody uses it.
+// Azure AI Search, the base of Foundry IQ, in the tier that is paid per use: computing stops ten
+// minutes after the last question. The tier can't be changed later. A service with another tier is a
+// new one, for which the documents have to be read again.
 param name string
 param location string
 param tags object
 param apiPrincipalId string
 param developerPrincipalId string
-param storageName string
-param foundryName string
 
 resource search 'Microsoft.Search/searchServices@2026-11-01' = {
   name: name
   location: location
   tags: tags
-  // The cheapest tier with a managed identity.
-  sku: { name: 'basic' }
-  identity: { type: 'SystemAssigned' }
+  sku: { name: 'serverless' }
   properties: {
-    replicaCount: 1
-    partitionCount: 1
-    semanticSearch: 'free'
     // Only Entra ID, no keys.
     disableLocalAuth: true
   }
 }
 
+// The API creates the index and fills it. The service does nothing by itself, so it needs no
+// identity and no rights to our documents and models.
 var users = [
   { principalId: apiPrincipalId, principalType: 'ServicePrincipal', role: roles.searchServiceContributor }
   { principalId: apiPrincipalId, principalType: 'ServicePrincipal', role: roles.searchIndexDataContributor }
@@ -43,37 +40,5 @@ resource userAssignments 'Microsoft.Authorization/roleAssignments@2022-04-01' = 
     }
   }
 ]
-
-// What the search service itself does: read the documents and call the models.
-resource storage 'Microsoft.Storage/storageAccounts@2026-09-01' existing = {
-  name: storageName
-}
-
-resource documentReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  scope: storage
-  name: guid(storage.id, search.id, roles.storageBlobDataReader)
-  properties: {
-    principalId: search.identity.principalId
-    principalType: 'ServicePrincipal'
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.storageBlobDataReader)
-  }
-}
-
-resource foundry 'Microsoft.CognitiveServices/accounts@2026-09-01' existing = {
-  name: foundryName
-}
-
-resource modelUser 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  scope: foundry
-  name: guid(foundry.id, search.id, roles.cognitiveServicesOpenAIUser)
-  properties: {
-    principalId: search.identity.principalId
-    principalType: 'ServicePrincipal'
-    roleDefinitionId: subscriptionResourceId(
-      'Microsoft.Authorization/roleDefinitions',
-      roles.cognitiveServicesOpenAIUser
-    )
-  }
-}
 
 output endpoint string = search.properties.endpoint

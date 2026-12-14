@@ -50,7 +50,7 @@ public sealed class PhaseAndRecapTests : IDisposable
     [Fact]
     public async Task Researcher_starts_when_there_are_documents()
     {
-        _fixture.Knowledge.Add("Survey", "62% want warm food.");
+        _fixture.AddDocument("Survey", "62% want warm food.");
         await SetPhaseAsync(Phase.Ground);
         Model.Script("researcher", Use(("search_documents", new { query = "food" })), Text("Found something."));
 

@@ -1,3 +1,4 @@
+using MindMapTogether.Application.Documents;
 using MindMapTogether.Application.Operations;
 using MindMapTogether.Application.Security;
 using MindMapTogether.Domain.Maps;
@@ -14,7 +15,8 @@ public sealed record OperationPage(IReadOnlyList<AppliedOperation> Operations, b
 /// Creates, lists and manages maps. What is on a map only changes through the <see cref="OperationEngine"/>.
 /// </summary>
 public sealed class MapService(
-    IMapRepository maps, IOperationRepository operations, IMapAuthorization authorization, TimeProvider timeProvider)
+    IMapRepository maps, IOperationRepository operations, IMapAuthorization authorization, DocumentBacklog documents,
+    TimeProvider timeProvider)
 {
     public const int MaxBudget = 1_000;
     public const int MaxAgents = 20;
@@ -87,7 +89,7 @@ public sealed class MapService(
             user.TenantId, mapId, trimmed, timeProvider.GetUtcNow(), cancellationToken));
     }
 
-    /// <summary>Returns the map that was deleted.</summary>
+    /// <summary>Returns the map that was deleted. Its documents are removed in the background.</summary>
     public async Task<ServiceResult<Map>> DeleteAsync(
         ICurrentUser user, string mapId, CancellationToken cancellationToken)
     {
@@ -97,10 +99,14 @@ public sealed class MapService(
         }
 
         var map = await maps.GetAsync(user.TenantId, mapId, cancellationToken);
-        return map is not null
-            && await maps.DeleteAsync(user.TenantId, mapId, timeProvider.GetUtcNow(), cancellationToken)
-            ? ServiceResult.Ok(map)
-            : ServiceResult.NotFound<Map>();
+        if (map is null
+            || !await maps.DeleteAsync(user.TenantId, mapId, timeProvider.GetUtcNow(), cancellationToken))
+        {
+            return ServiceResult.NotFound<Map>();
+        }
+
+        documents.CleanUpMap(user.TenantId, mapId);
+        return ServiceResult.Ok(map);
     }
 
     public async Task<ServiceResult<MapState>> GetStateAsync(

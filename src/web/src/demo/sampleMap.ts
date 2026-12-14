@@ -119,11 +119,21 @@ const nodes: readonly MapNode[] = [
     sources: [
       {
         kind: 'Document',
-        documentId: 'doc',
+        documentId: 'count',
         title: 'Cycle traffic count 2025.pdf',
         location: 'Page 12',
         snippet: 'On working days an average of 2,400 cyclists cross the bridge.',
         url: null,
+        passageId: 'p3',
+      },
+      {
+        kind: 'Web',
+        documentId: 'deleted',
+        title: 'Cycling in the region',
+        location: 'Routes',
+        snippet: 'The fast cycle route over the bridge opened in 2024.',
+        url: 'https://example.com/cycling',
+        passageId: 'p1',
       },
     ],
   }),
@@ -268,6 +278,7 @@ function message(
     clientMessageId: null,
     createdAt: minutesAgo(minutes),
     questions: null,
+    documentId: null,
   };
 }
 

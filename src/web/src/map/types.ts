@@ -41,6 +41,60 @@ export interface SourceRef {
   readonly location: string | null;
   readonly snippet: string | null;
   readonly url: string | null;
+  /** Nodes from before maps had documents do not have this. */
+  readonly passageId?: string | null;
+}
+
+export type DocumentFormat = 'Pdf' | 'Word' | 'PowerPoint' | 'Markdown' | 'Text' | 'WebPage';
+export type DocumentStatus = 'Processing' | 'Ready' | 'Failed';
+
+/** A file or a link that belongs to a map. */
+export interface MapDocument {
+  readonly id: string;
+  readonly kind: 'File' | 'Link';
+  readonly format: DocumentFormat;
+  readonly title: string;
+  readonly url: string | null;
+  readonly sizeBytes: number;
+  readonly status: DocumentStatus;
+  readonly error: string | null;
+  /** Also while it is being read again. */
+  readonly hasText: boolean;
+  readonly pageCount: number | null;
+  readonly isTruncated: boolean;
+  readonly addedBy: Actor;
+  readonly addedAt: string;
+  readonly readAt: string | null;
+}
+
+export interface DocumentList {
+  /** False when the services for documents are not set up. */
+  readonly isAvailable: boolean;
+  readonly maxFileMegabytes: number;
+  readonly maxDocuments: number;
+  readonly maxPages: number;
+  readonly documents: readonly MapDocument[];
+}
+
+export interface DocumentPassage {
+  readonly id: string;
+  /** Markdown. */
+  readonly text: string;
+  readonly page: number | null;
+  readonly section: string | null;
+}
+
+export interface DocumentText {
+  readonly document: MapDocument;
+  readonly passages: readonly DocumentPassage[];
+}
+
+export interface DocumentChange {
+  readonly mapId: string;
+  readonly documentId: string;
+  /** Null when the document was deleted. */
+  readonly status: DocumentStatus | null;
+  readonly error: string | null;
 }
 
 export interface MapNode {
@@ -257,6 +311,8 @@ export interface ChatMessage {
   readonly clientMessageId: string | null;
   readonly createdAt: string;
   readonly questions: readonly HumanQuestion[] | null;
+  /** The document that this message says is ready. */
+  readonly documentId: string | null;
 }
 
 export interface NewChatMessage {

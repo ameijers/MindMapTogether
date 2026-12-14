@@ -1,3 +1,4 @@
+using MindMapTogether.Application.Documents;
 using MindMapTogether.Application.Maps;
 using MindMapTogether.Application.Security;
 using MindMapTogether.Application.Tests.InMemory;
@@ -14,7 +15,8 @@ public sealed class MapServiceTests
     private readonly MapService _service;
 
     public MapServiceTests() =>
-        _service = new MapService(_store, _store, new MapAuthorization(_store), TimeProvider.System);
+        _service = new MapService(
+            _store, _store, new MapAuthorization(_store), new DocumentBacklog(), TimeProvider.System);
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 

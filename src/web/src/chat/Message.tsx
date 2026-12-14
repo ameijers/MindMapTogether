@@ -18,6 +18,7 @@ import { memo, useState, type CSSProperties, type HTMLAttributes, type ReactNode
 import { ActorAvatar } from '../agents/ActorAvatar';
 import { useAgents, useLookOf } from '../agents/agents';
 import { timeOf } from '../common/time';
+import { DraftButton } from '../documents/DraftButton';
 import { findNode } from '../map/state';
 import type { ChatMessage } from '../map/types';
 import { useCanEdit, useMapStore, useRoom } from '../room/RoomContext';
@@ -200,6 +201,7 @@ export const Message = memo(function Message({
       return (
         <li {...item} className={mergeClasses(styles.system, isShown && styles.shown)}>
           {content} · {timeOf(createdAt)}
+          {message.documentId !== null && <DraftButton documentId={message.documentId} />}
         </li>
       );
 

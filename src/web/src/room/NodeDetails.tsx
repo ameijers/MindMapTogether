@@ -3,7 +3,6 @@ import {
   Caption1,
   Dropdown,
   Field,
-  Link,
   makeStyles,
   Menu,
   MenuItem,
@@ -21,6 +20,7 @@ import { useState, type ReactNode } from 'react';
 import { ActorAvatar } from '../agents/ActorAvatar';
 import { agentsOn, useAgents, useLookOf } from '../agents/agents';
 import { timeAgo, timeOf } from '../common/time';
+import { Source } from '../documents/Source';
 import {
   limits,
   nodeTypes,
@@ -29,7 +29,6 @@ import {
   type NodeType,
   type Operation,
   type Priority,
-  type SourceRef,
 } from '../map/types';
 import { strings } from '../strings';
 import { useHistory } from './history';
@@ -83,17 +82,7 @@ const useStyles = makeStyles({
     whiteSpace: 'pre-wrap',
     overflowWrap: 'anywhere',
   },
-  source: {
-    paddingLeft: tokens.spacingHorizontalM,
-    borderLeft: `3px solid ${tokens.colorNeutralStroke2}`,
-    display: 'flex',
-    flexDirection: 'column',
-  },
-  quote: {
-    margin: `${tokens.spacingVerticalXXS} 0 0`,
-    fontStyle: 'italic',
-    color: tokens.colorNeutralForeground2,
-  },
+
   list: {
     margin: 0,
     padding: 0,
@@ -268,25 +257,6 @@ function BodyEditor({ node }: { readonly node: MapNode }) {
         }}
       />
     </Field>
-  );
-}
-
-function Source({ source }: { readonly source: SourceRef }) {
-  const styles = useStyles();
-  // Only web addresses: an agent may have found this one in a document.
-  const url = source.url && /^https?:\/\//i.test(source.url) ? source.url : null;
-  return (
-    <div className={styles.source}>
-      {url ? (
-        <Link href={url} target="_blank" rel="noopener noreferrer">
-          {source.title}
-        </Link>
-      ) : (
-        <span>{source.title}</span>
-      )}
-      {source.location && <Caption1 className={styles.muted}>{source.location}</Caption1>}
-      {source.snippet && <blockquote className={styles.quote}>{source.snippet}</blockquote>}
-    </div>
   );
 }
 

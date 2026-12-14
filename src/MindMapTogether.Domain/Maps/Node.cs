@@ -23,10 +23,14 @@ public sealed record Position(double X, double Y);
 
 public enum SourceKind { Document, Web }
 
+/// <param name="DocumentId">The document on the map. It can have been deleted since.</param>
+/// <param name="Location">For people: the page or the heading.</param>
+/// <param name="PassageId">The passage in the document.</param>
 public sealed record SourceRef(
     SourceKind Kind,
     string DocumentId,
     string Title,
     string? Location,
     string? Snippet,
-    string? Url);
+    string? Url,
+    string? PassageId = null);

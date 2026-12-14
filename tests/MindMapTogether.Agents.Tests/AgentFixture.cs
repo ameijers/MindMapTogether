@@ -4,7 +4,7 @@ using MindMapTogether.Agents.Configuration;
 using MindMapTogether.Agents.Orchestration;
 using MindMapTogether.Agents.Tools;
 using MindMapTogether.Application.Chat;
-using MindMapTogether.Application.Knowledge;
+using MindMapTogether.Application.Documents;
 using MindMapTogether.Application.Live;
 using MindMapTogether.Application.Maps;
 using MindMapTogether.Application.Operations;
@@ -98,9 +98,10 @@ internal sealed class AgentFixture : IDisposable
 
     public ChatService Chat { get; }
 
-    public FakeKnowledge Knowledge { get; } = new();
+    public InMemoryDocuments Documents { get; } = new();
 
-    public ToolServices Tools => new(Store, Knowledge, Engine, Chat, Notifier, Options, Time);
+    public ToolServices Tools => new(
+        Store, new DocumentLibrary(Documents, Documents, Documents, Documents), Engine, Chat, Notifier, Options, Time);
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -146,6 +147,10 @@ internal sealed class AgentFixture : IDisposable
     }
 
     public Task StartMapAsync() => TriggerAsync(AgentTriggerKind.NewMap, Alice);
+
+    /// <summary>Puts a document on the map that has already been read. Its id is its title in lower case.</summary>
+    public void AddDocument(string title, string text, string tenantId = Tenant) =>
+        Documents.AddReady(tenantId, MapId, title, text, title.ToLowerInvariant());
 
     /// <summary>Something else than a message happens.</summary>
     public Task TriggerAsync(AgentTriggerKind kind, Actor person) => CreateRunner().RunAsync(
@@ -230,6 +235,8 @@ internal sealed class RecordingNotifier : IMapNotifier
 
     public Task MessageDeltaAsync(MessageDelta delta) => Add(delta);
 
+    public Task DocumentChangedAsync(DocumentChange change) => Add(change);
+
     private Task Add(object item)
     {
         lock (_lock)
@@ -239,26 +246,6 @@ internal sealed class RecordingNotifier : IMapNotifier
 
         return Task.CompletedTask;
     }
-}
-
-/// <summary>Documents of a map. A search finds everything there is on that map, whatever the question.</summary>
-internal sealed class FakeKnowledge : IKnowledgeService
-{
-    private readonly List<(string TenantId, string MapId, KnowledgePassage Passage)> _passages = [];
-
-    public void Add(string title, string text, string tenantId = AgentFixture.Tenant) => _passages.Add((
-        tenantId, AgentFixture.MapId,
-        new KnowledgePassage(text, new SourceRef(SourceKind.Document, title, title, "page 2", Snippet: null, Url: null))));
-
-    public Task<bool> HasDocumentsAsync(string tenantId, string mapId, CancellationToken cancellationToken) =>
-        Task.FromResult(Of(tenantId, mapId).Count > 0);
-
-    public Task<IReadOnlyList<KnowledgePassage>> SearchAsync(
-        string tenantId, string mapId, string query, int maxCount, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<KnowledgePassage>>([.. Of(tenantId, mapId).Take(maxCount)]);
-
-    private List<KnowledgePassage> Of(string tenantId, string mapId) =>
-        [.. _passages.Where(item => item.TenantId == tenantId && item.MapId == mapId).Select(item => item.Passage)];
 }
 
 internal sealed class FakeActivity : IMapActivity

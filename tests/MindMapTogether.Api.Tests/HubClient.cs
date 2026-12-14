@@ -21,6 +21,7 @@ internal sealed class HubClient : IAsyncDisposable
         On<ChatMessageResponse>(nameof(IMapClient.ChatMessagePosted));
         On<ChatMessageDeltaResponse>(nameof(IMapClient.ChatMessageDelta));
         On<PresenceResponse>(nameof(IMapClient.PresenceChanged));
+        On<DocumentStatusResponse>(nameof(IMapClient.DocumentStatusChanged));
     }
 
     public HubConnection Connection { get; }

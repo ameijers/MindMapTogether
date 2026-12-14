@@ -3,6 +3,9 @@ import type { AgentInfo } from '../agents/agents';
 import type {
   Actor,
   ChatMessage,
+  DocumentChange,
+  DocumentList,
+  DocumentText,
   JoinedMap,
   MapInfo,
   MessageDelta,
@@ -26,6 +29,15 @@ export interface MapApi {
   readonly getSnapshot: (mapId: string) => Promise<Snapshot>;
   readonly getOperations: (mapId: string, since: number) => Promise<OperationPage>;
   readonly getMessages: (mapId: string, before?: string) => Promise<readonly ChatMessage[]>;
+  readonly listDocuments: (mapId: string) => Promise<DocumentList>;
+  readonly addFile: (mapId: string, file: File) => Promise<void>;
+  readonly addLink: (mapId: string, url: string) => Promise<void>;
+  readonly getDocumentText: (mapId: string, documentId: string) => Promise<DocumentText>;
+  readonly getDocumentFile: (mapId: string, documentId: string) => Promise<Blob>;
+  readonly readDocumentAgain: (mapId: string, documentId: string) => Promise<void>;
+  /** Asks the Facilitator for first branches. They arrive as suggestions. */
+  readonly draftFromDocument: (mapId: string, documentId: string) => Promise<void>;
+  readonly deleteDocument: (mapId: string, documentId: string) => Promise<void>;
 }
 
 export type ConnectionStatus =
@@ -47,6 +59,7 @@ export interface MapEvents {
   readonly onMessage: (message: ChatMessage) => void;
   readonly onMessageDelta: (delta: MessageDelta) => void;
   readonly onPresence: (presence: Presence) => void;
+  readonly onDocument: (change: DocumentChange) => void;
 }
 
 /** The live part of the API: one map, for as long as it is open. */

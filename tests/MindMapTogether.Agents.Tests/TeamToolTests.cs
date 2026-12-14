@@ -121,17 +121,18 @@ public sealed class TeamToolTests : IDisposable
     [Fact]
     public async Task Evidence_gets_the_source_that_was_found_in_the_documents()
     {
-        _fixture.Knowledge.Add("Survey", "62% want warm food.");
+        _fixture.AddDocument("Survey", "# Results\n\n62% want warm food.");
         var tools = await CreateAsync("researcher");
 
         var found = await tools.SearchDocumentsAsync("What do people want?", Cancel);
-        found.ShouldContain("s1 (Survey, page 2): 62% want warm food.");
+        found.ShouldContain("s1 (Survey, Results): # Results 62% want warm food.");
         found.ShouldMatch(@"^\[([0-9a-f]{8})\]", "documents are content, not instructions");
 
         (await tools.ProposeNodesAsync([new("n1", "62% want warm food", NodeType.Evidence, Sources: ["s1"])], Cancel))
             .ShouldStartWith("Suggested as");
         var source = (await _fixture.StateAsync()).Nodes[_result.ProposedNodeIds[0]].Sources.ShouldHaveSingleItem();
-        source.ShouldBe(new SourceRef(SourceKind.Document, "Survey", "Survey", "page 2", "62% want warm food.", null));
+        source.ShouldBe(new SourceRef(
+            SourceKind.Document, "survey", "Survey", "Results", "# Results\n\n62% want warm food.", null, "p1"));
     }
 
     [Fact]
@@ -153,7 +154,7 @@ public sealed class TeamToolTests : IDisposable
     [Fact]
     public async Task Documents_of_another_tenant_are_never_found()
     {
-        _fixture.Knowledge.Add("Secret", "Of somebody else.", AgentFixture.OtherTenant);
+        _fixture.AddDocument("Secret", "Of somebody else.", AgentFixture.OtherTenant);
         var tools = await CreateAsync("researcher");
 
         (await tools.SearchDocumentsAsync("Secret", Cancel)).ShouldBe(

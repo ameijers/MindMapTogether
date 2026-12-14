@@ -1,4 +1,5 @@
 using MindMapTogether.Application.Chat;
+using MindMapTogether.Application.Documents;
 using MindMapTogether.Application.Maps;
 using MindMapTogether.Application.Security;
 using MindMapTogether.Application.Tests.InMemory;
@@ -22,7 +23,8 @@ public sealed class ChatServiceTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        var maps = new MapService(_store, _store, new MapAuthorization(_store), TimeProvider.System);
+        var maps = new MapService(
+            _store, _store, new MapAuthorization(_store), new DocumentBacklog(), TimeProvider.System);
         _mapId = (await maps.CreateAsync(Alice, new NewMap("Map"), Cancel)).Value.ShouldNotBeNull().Id;
     }
 

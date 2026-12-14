@@ -39,11 +39,12 @@ public sealed record OperationRejectedResponse(
 public sealed record ChatMessageDeltaResponse(
     string MapId, string MessageId, Actor Author, int Offset, string Delta, bool IsCancelled);
 
-// The messages below are sent from build steps 7 and 8 on.
+/// <param name="Status">Null when the document was deleted.</param>
+public sealed record DocumentStatusResponse(string MapId, string DocumentId, DocumentStatus? Status, string? Error);
+
+// The messages below are sent from build step 8 on.
 
 public sealed record RunStatusResponse(
     string MapId, string RunId, RunStatus Status, int RoundsCompleted, int RoundsRequested, decimal CostSoFar);
 
 public sealed record UsageResponse(string MapId, string? RunId, decimal RunCost, decimal MapCost, string Currency);
-
-public sealed record DocumentStatusResponse(string MapId, string DocumentId, DocumentStatus Status, string? Error);

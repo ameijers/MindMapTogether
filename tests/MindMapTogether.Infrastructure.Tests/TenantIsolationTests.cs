@@ -1,4 +1,6 @@
 using MindMapTogether.Application.Chat;
+using MindMapTogether.Application.Documents;
+using MindMapTogether.Application.Knowledge;
 using MindMapTogether.Application.Maps;
 using MindMapTogether.Application.Operations;
 using MindMapTogether.Application.Usage;
@@ -21,7 +23,7 @@ public sealed class TenantIsolationTests(CosmosFixture cosmos)
     private static readonly Type[] Repositories =
     [
         typeof(IMapRepository), typeof(IOperationRepository), typeof(IChatRepository), typeof(IRunRepository),
-        typeof(IUsageRepository),
+        typeof(IUsageRepository), typeof(IDocumentRepository),
     ];
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
@@ -35,7 +37,9 @@ public sealed class TenantIsolationTests(CosmosFixture cosmos)
             .Distinct();
         all.ShouldBe(Repositories, ignoreOrder: true, "Add new repositories to these tests.");
 
-        foreach (var method in Repositories.SelectMany(type => type.GetMethods()))
+        // The content of documents and the search are no repositories, but the same rule applies.
+        foreach (var method in Repositories.Append(typeof(IDocumentStore)).Append(typeof(IKnowledgeService))
+            .SelectMany(type => type.GetMethods()).Where(method => !method.IsSpecialName))
         {
             var first = method.GetParameters()[0];
             first.Name.ShouldBe("tenantId", $"{method.DeclaringType!.Name}.{method.Name}");

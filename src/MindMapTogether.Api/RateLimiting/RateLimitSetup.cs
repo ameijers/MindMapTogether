@@ -8,6 +8,9 @@ namespace MindMapTogether.Api.RateLimiting;
 
 internal static class RateLimitSetup
 {
+    /// <summary>For endpoints that add or read documents; it counts next to the general limit.</summary>
+    public const string DocumentPolicy = "documents";
+
     private const int SecondsPerWindow = 60;
 
     /// <summary>Every 10 seconds, what was used a minute ago becomes available again.</summary>
@@ -21,6 +24,7 @@ internal static class RateLimitSetup
                 options => options is
                 {
                     RequestsPerMinute: > 0, ChangesPerMinute: > 0, PresenceUpdatesPerMinute: > 0,
+                    DocumentsPerMinute: > 0,
                 },
                 "All rate limits must be higher than 0.")
             .ValidateOnStart();
@@ -37,6 +41,8 @@ internal static class RateLimitSetup
                 ClaimsCurrentUser.KeyOf(context.User) is { } user
                     ? PerMinute(user, options.Value.RequestsPerMinute)
                     : RateLimitPartition.GetNoLimiter(string.Empty));
+            limiter.AddPolicy(DocumentPolicy, context =>
+                PerMinute(ClaimsCurrentUser.KeyOf(context.User) ?? string.Empty, options.Value.DocumentsPerMinute));
         });
         return builder;
     }

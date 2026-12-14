@@ -93,7 +93,7 @@ internal sealed partial class OutcomeWriter(
 
         var history = await messages.GetLatestAsync(
             map.TenantId, map.Id, before: null, _options.MaxHistoryMessages, cancellationToken);
-        var hasDocuments = await services.Knowledge.HasDocumentsAsync(map.TenantId, map.Id, cancellationToken);
+        var documents = await services.Library.ListAsync(map.TenantId, map.Id, cancellationToken);
         var outline = round.Untrusted.Wrap(MapOutline.OfMap(
             state, round.Aliases, _options.MaxMapTokens, acceptedOnly: true, withBodies: true));
         await client.GetResponseAsync(
@@ -101,7 +101,7 @@ internal sealed partial class OutcomeWriter(
                 new ChatMessage(
                     ChatRole.User,
                     $"""
-                    {Situation.Describe(round, state, history, hasDocuments, _options)}
+                    {Situation.Describe(round, state, history, documents, _options)}
 
                     The map as it is now:
                     {outline}

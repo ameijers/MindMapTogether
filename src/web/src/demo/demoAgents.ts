@@ -89,6 +89,7 @@ export async function letSpeak(
       clientMessageId: null,
       createdAt: new Date().toISOString(),
       questions,
+      documentId: null,
     });
   }
 }

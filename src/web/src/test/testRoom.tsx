@@ -9,7 +9,7 @@ import type { ChatMessage, MapInfo, MapRole, OperationPayload, Snapshot } from '
 import { RoomContext } from '../room/RoomContext';
 import { createRoomSession } from '../room/session';
 import { lightTheme } from '../theme/themes';
-import { alice, bob, snapshot, team } from './mapFixture';
+import { alice, bob, documentList, snapshot, team } from './mapFixture';
 
 export const mapInfo: MapInfo = {
   id: 'map',
@@ -41,6 +41,7 @@ export function message(id: string, change: Partial<ChatMessage> = {}): ChatMess
     clientMessageId: null,
     createdAt: '2026-01-01T10:00:00Z',
     questions: null,
+    documentId: null,
     ...change,
   };
 }
@@ -67,6 +68,14 @@ export function fakeBackend(api: Partial<MapApi> = {}) {
       getSnapshot: () => Promise.resolve(snapshot()),
       getOperations: () => Promise.resolve({ operations: [], hasMore: false }),
       getMessages: () => Promise.resolve([]),
+      listDocuments: () => Promise.resolve(documentList()),
+      addFile: () => Promise.resolve(),
+      addLink: () => Promise.resolve(),
+      getDocumentText: () => Promise.reject(new Error('No text in this test.')),
+      getDocumentFile: () => Promise.resolve(new Blob()),
+      readDocumentAgain: () => Promise.resolve(),
+      draftFromDocument: () => Promise.resolve(),
+      deleteDocument: () => Promise.resolve(),
       ...api,
     },
     connect: (_, listener) => {

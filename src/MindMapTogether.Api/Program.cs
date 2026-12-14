@@ -1,6 +1,7 @@
 using MindMapTogether.Agents;
 using MindMapTogether.Agents.Orchestration;
 using MindMapTogether.Api.Agents;
+using MindMapTogether.Api.Documents;
 using MindMapTogether.Api.Hubs;
 using MindMapTogether.Api.Maps;
 using MindMapTogether.Api.RateLimiting;
@@ -24,6 +25,7 @@ builder.AddInfrastructure();
 builder.AddEntraSignIn();
 builder.AddUserRateLimits();
 builder.AddMapHub();
+builder.AddDocuments();
 builder.AddAgents();
 builder.AddWebApp();
 
@@ -54,6 +56,7 @@ app.UseRateLimiter();
 app.MapDefaultEndpoints();
 app.MapConfigEndpoint();
 app.MapMapEndpoints();
+app.MapDocumentEndpoints();
 app.MapAgentEndpoint();
 app.MapMapHub();
 app.MapWebApp();

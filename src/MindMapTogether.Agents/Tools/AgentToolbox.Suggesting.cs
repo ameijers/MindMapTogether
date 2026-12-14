@@ -15,7 +15,7 @@ internal sealed partial class AgentToolbox
         "Such a change has already been suggested here, and people have not decided yet.";
 
     private const string NeedsSource =
-        "Evidence needs a source: the id of a passage that you found with search_documents in this turn. Nothing was suggested.";
+        "Evidence needs a source: the id of a passage that you got from a document in this turn. Nothing was suggested.";
 
     [Description("Suggests new nodes. People accept or reject them. Put all your suggestions in one call.")]
     public Task<string> ProposeNodesAsync(

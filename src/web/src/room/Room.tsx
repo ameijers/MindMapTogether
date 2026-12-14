@@ -15,6 +15,8 @@ import { useEffect } from 'react';
 import { BottomBar } from '../canvas/BottomBar';
 import { LinkDialog } from '../canvas/LinkDialog';
 import { MapCanvas } from '../canvas/MapCanvas';
+import { DocumentPreview } from '../documents/DocumentPreview';
+import { useDocumentUpdates } from '../documents/documents';
 import { strings } from '../strings';
 import { wideScreen } from '../theme/useSystemTheme';
 import { ConnectionBanner } from './ConnectionBanner';
@@ -89,6 +91,7 @@ export function Room() {
   const isLoaded = useMapStore((state) => state.view !== null);
   const isLeftOpen = useUi((ui) => ui.isLeftOpen);
   const isRightOpen = useUi((ui) => ui.isRightOpen);
+  useDocumentUpdates();
 
   return (
     <div className={styles.room}>
@@ -117,6 +120,7 @@ export function Room() {
               {isRightOpen && <RightPanel />}
             </aside>
             <LinkDialog />
+            <DocumentPreview />
           </>
         ) : (
           <main className={styles.middle}>

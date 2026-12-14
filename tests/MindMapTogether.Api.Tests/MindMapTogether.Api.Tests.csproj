@@ -7,6 +7,7 @@
 
   <ItemGroup>
     <Compile Include="../MindMapTogether.Application.Tests/InMemory/InMemoryMapStore.cs" Link="InMemory/InMemoryMapStore.cs" />
+    <Compile Include="../MindMapTogether.Application.Tests/InMemory/InMemoryDocuments.cs" Link="InMemory/InMemoryDocuments.cs" />
     <Compile Include="../MindMapTogether.Agents.Tests/FakeChatModel.cs" Link="Agents/FakeChatModel.cs" />
   </ItemGroup>
 

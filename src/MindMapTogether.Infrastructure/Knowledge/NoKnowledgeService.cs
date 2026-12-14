@@ -1,12 +1,24 @@
 using MindMapTogether.Application.Knowledge;
+using MindMapTogether.Domain.Documents;
 
 namespace MindMapTogether.Infrastructure.Knowledge;
 
-/// <summary>Stands in until maps can have documents (build step 7). Finds nothing.</summary>
+/// <summary>Used when no search service is set up. Finds nothing.</summary>
 internal sealed class NoKnowledgeService : IKnowledgeService
 {
-    public Task<bool> HasDocumentsAsync(string tenantId, string mapId, CancellationToken cancellationToken) =>
-        Task.FromResult(false);
+    public bool IsAvailable => false;
+
+    public Task<long> IndexAsync(
+        string tenantId, DocumentInfo document, IReadOnlyList<DocumentPassage> passages,
+        CancellationToken cancellationToken) =>
+        throw new InvalidOperationException($"{SearchKnowledgeService.EndpointSetting} is not configured.");
+
+    /// <summary>Succeeds: without a search service there is nothing to remove.</summary>
+    public Task RemoveDocumentAsync(
+        string tenantId, string mapId, string documentId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task RemoveMapAsync(string tenantId, string mapId, CancellationToken cancellationToken) =>
+        Task.CompletedTask;
 
     public Task<IReadOnlyList<KnowledgePassage>> SearchAsync(
         string tenantId, string mapId, string query, int maxCount, CancellationToken cancellationToken) =>

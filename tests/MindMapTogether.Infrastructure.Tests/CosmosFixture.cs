@@ -5,6 +5,7 @@ using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using MindMapTogether.Infrastructure.Blobs;
 using MindMapTogether.Infrastructure.Cosmos;
 using MindMapTogether.Infrastructure.Tests;
 
@@ -13,7 +14,7 @@ using MindMapTogether.Infrastructure.Tests;
 namespace MindMapTogether.Infrastructure.Tests;
 
 /// <summary>
-/// One Cosmos DB for all tests. Starts the emulator with the containers from the AppHost, or uses
+/// One Cosmos DB and one blob storage for all tests. Starts the emulators from the AppHost, or uses
 /// the database "mindmap-tests" of the account in MINDMAP_TEST_COSMOS_ENDPOINT. Every test uses its
 /// own tenants, so tests do not see each other's data.
 /// </summary>
@@ -24,6 +25,7 @@ public sealed class CosmosFixture : IAsyncLifetime
     private DistributedApplication? _app;
     private CosmosClient? _client;
     private CosmosContainers? _containers;
+    private BlobDocumentStore? _blobs;
     private string _connectionString = string.Empty;
     private string _database = CosmosOptions.DefaultDatabase;
     private string? _unavailable;
@@ -47,6 +49,19 @@ public sealed class CosmosFixture : IAsyncLifetime
     }
 
     internal string Database => _database;
+
+    /// <summary>Only with the emulators.</summary>
+    internal BlobDocumentStore Blobs
+    {
+        get
+        {
+            _ = Containers;
+            Assert.SkipWhen(_blobs is null, "There is no storage emulator.");
+            return _blobs!;
+        }
+    }
+
+    internal CosmosDocumentRepository Documents => new(Containers);
 
     internal CosmosMapRepository Maps => new(Containers);
 
@@ -106,10 +121,8 @@ public sealed class CosmosFixture : IAsyncLifetime
 
         builder.Services.AddLogging(logging => logging.ClearProviders());
 
-        // Only the database is needed here.
-        foreach (var resource in builder.Resources
-            .Where(item => item.Name is "api" or "web" or "storage" or "blobs")
-            .ToList())
+        // Only the emulators are needed here.
+        foreach (var resource in builder.Resources.Where(item => item.Name is "api" or "web").ToList())
         {
             builder.Resources.Remove(resource);
         }
@@ -117,6 +130,8 @@ public sealed class CosmosFixture : IAsyncLifetime
         _app = await builder.BuildAsync(timeout.Token);
         await _app.StartAsync(timeout.Token);
         await _app.ResourceNotifications.WaitForResourceHealthyAsync("cosmos", timeout.Token);
+        await _app.ResourceNotifications.WaitForResourceHealthyAsync(BlobDocumentStore.ContainerName, timeout.Token);
+        _blobs = new BlobDocumentStore(await _app.GetConnectionStringAsync("blobs", timeout.Token));
         return await _app.GetConnectionStringAsync("cosmos", timeout.Token)
             ?? throw new InvalidOperationException("The emulator has no connection string.");
     }

@@ -12,6 +12,8 @@ using MindMapTogether.Api.Hubs;
 using MindMapTogether.Application;
 using MindMapTogether.Application.Agents;
 using MindMapTogether.Application.Chat;
+using MindMapTogether.Application.Documents;
+using MindMapTogether.Application.Knowledge;
 using MindMapTogether.Application.Maps;
 using MindMapTogether.Application.Operations;
 using MindMapTogether.Application.Tests.InMemory;
@@ -37,6 +39,8 @@ public sealed class ApiFactory : WebApplicationFactory<MapHub>
 
         // Tests never call real models, also when the user secrets of a developer have an endpoint.
         ["Foundry:Endpoint"] = "",
+        ["Search:Endpoint"] = "",
+        ["ConnectionStrings:blobs"] = "",
 
         // The same for telemetry and SignalR: what tests do stays on this computer.
         ["APPLICATIONINSIGHTS_CONNECTION_STRING"] = "",
@@ -49,6 +53,8 @@ public sealed class ApiFactory : WebApplicationFactory<MapHub>
     internal IChatModelFactory? Models { get; init; }
 
     internal InMemoryMapStore Store { get; } = new();
+
+    internal InMemoryDocuments Documents { get; } = new();
 
     public ApiFactory With(string setting, string value)
     {
@@ -122,6 +128,11 @@ public sealed class ApiFactory : WebApplicationFactory<MapHub>
             services.AddSingleton<IChatRepository>(Store);
             services.AddSingleton<IRunRepository>(Store);
             services.AddSingleton<IUsageRepository>(Store);
+            services.AddSingleton<IDocumentRepository>(Documents);
+            services.AddSingleton<IDocumentStore>(Documents);
+            services.AddSingleton<IDocumentReader>(Documents);
+            services.AddSingleton<ILinkReader>(Documents);
+            services.AddSingleton<IKnowledgeService>(Documents);
         });
     }
 }

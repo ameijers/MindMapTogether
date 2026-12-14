@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using MindMapTogether.Agents.Context;
 using MindMapTogether.Application.Chat;
 using MindMapTogether.Domain.Chat;
 using MindMapTogether.Domain.Maps;
@@ -65,10 +66,10 @@ internal sealed partial class AgentToolbox
             .Where(question => !string.IsNullOrWhiteSpace(question.Question))
             .Take(MaxQuestions)
             .Select(question => new HumanQuestion(
-                Cut(question.Question, MaxQuestionLength),
+                UntrustedText.Cut(question.Question, MaxQuestionLength),
                 [.. (question.Options ?? [])
                     .Where(option => !string.IsNullOrWhiteSpace(option))
-                    .Select(option => Cut(option, MaxOptionLength))
+                    .Select(option => UntrustedText.Cut(option, MaxOptionLength))
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .Take(MaxOptions)]))
             .ToList();

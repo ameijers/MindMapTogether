@@ -2,9 +2,16 @@ import type { Placed } from '../map/layout';
 import type { MapStore } from '../map/mapStore';
 import { canLink, canMove } from '../map/rules';
 import { ancestorsOf, childrenOf, findNode, type MapState } from '../map/state';
-import type { NodeType, OperationPayload, Position, Priority, Relation } from '../map/types';
+import type {
+  NodeType,
+  OperationPayload,
+  Position,
+  Priority,
+  Relation,
+  SourceRef,
+} from '../map/types';
 import { neighbour, type Direction } from './neighbour';
-import type { RightTab, UiState, UiStore } from './uiStore';
+import { notify, type RightTab, type UiState, type UiStore } from './uiStore';
 
 export type Actions = ReturnType<typeof createActions>;
 
@@ -278,6 +285,12 @@ export function createActions(map: MapStore, ui: UiStore, canEdit: () => boolean
     askAbout: (nodeId: string, agentName: string, text: string) => {
       showTab('chat');
       ui.setState({ composer: { text: `@${agentName} ${text}`, linkedNodeIds: [nodeId] } });
+    },
+    openDocument: (documentId: string, source: SourceRef | null = null) => {
+      ui.setState({ openDocument: { documentId, source } });
+    },
+    notify: (text: string) => {
+      notify(ui, text);
     },
     setUi: (change: Partial<UiState>) => {
       ui.setState(change);

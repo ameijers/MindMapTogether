@@ -18,7 +18,10 @@ internal static class ServiceResult
         where T : class => new(ServiceStatus.Invalid, null, error);
 
     public static ServiceResult<T> NotFound<T>()
-        where T : class => new(ServiceStatus.NotFound, null, "This map does not exist.");
+        where T : class => NotFound<T>("This map does not exist.");
+
+    public static ServiceResult<T> NotFound<T>(string error)
+        where T : class => new(ServiceStatus.NotFound, null, error);
 
     /// <summary>Returns null when access is allowed.</summary>
     public static ServiceResult<T>? Refuse<T>(AccessDecision decision)

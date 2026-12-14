@@ -3,7 +3,6 @@ import {
   AccordionHeader,
   AccordionItem,
   AccordionPanel,
-  Caption1,
   makeStyles,
   tokens,
 } from '@fluentui/react-components';
@@ -12,6 +11,7 @@ import {
   FilterRegular,
   TextBulletListTreeRegular,
 } from '@fluentui/react-icons';
+import { DocumentsPanel } from '../documents/DocumentsPanel';
 import { strings } from '../strings';
 import { FilterPanel } from './FilterPanel';
 import { Outline } from './Outline';
@@ -22,11 +22,7 @@ const useStyles = makeStyles({
     overflowY: 'auto',
     padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalXS}`,
   },
-  hint: {
-    display: 'block',
-    color: tokens.colorNeutralForeground3,
-    paddingBottom: tokens.spacingVerticalS,
-  },
+
   // The tree has its own spacing.
   flush: {
     marginLeft: 0,
@@ -37,11 +33,16 @@ const useStyles = makeStyles({
 export function LeftPanel() {
   const styles = useStyles();
   return (
-    <Accordion multiple collapsible defaultOpenItems={['outline']} className={styles.panel}>
+    <Accordion
+      multiple
+      collapsible
+      defaultOpenItems={['documents', 'outline']}
+      className={styles.panel}
+    >
       <AccordionItem value="documents">
         <AccordionHeader icon={<DocumentTextRegular />}>{strings.left.documents}</AccordionHeader>
         <AccordionPanel>
-          <Caption1 className={styles.hint}>{strings.left.documentsHint}</Caption1>
+          <DocumentsPanel />
         </AccordionPanel>
       </AccordionItem>
       <AccordionItem value="outline">

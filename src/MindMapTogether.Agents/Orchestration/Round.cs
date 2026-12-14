@@ -1,5 +1,7 @@
 using MindMapTogether.Agents.Configuration;
 using MindMapTogether.Agents.Context;
+using MindMapTogether.Application.Documents;
+using MindMapTogether.Application.Knowledge;
 using MindMapTogether.Domain.Chat;
 using MindMapTogether.Domain.Maps;
 
@@ -43,7 +45,7 @@ internal sealed class Round(string runId, string userId, Map map) : IDisposable
 }
 
 /// <summary>Why an agent gets the floor.</summary>
-internal enum TurnReason { Message, NewMap, PhaseChanged }
+internal enum TurnReason { Message, NewMap, PhaseChanged, DocumentDraft }
 
 /// <summary>One agent that gets the floor in a round.</summary>
 /// <param name="Task">What the Facilitator asks for; null when somebody addressed the agent directly.</param>
@@ -51,12 +53,14 @@ internal enum TurnReason { Message, NewMap, PhaseChanged }
 /// <param name="BranchIds">
 /// Branches to work on at the same time, with one model call each. Empty for a normal turn.
 /// </param>
+/// <param name="Document">The document to make a first draft from; null for all other reasons.</param>
 internal sealed record SpeakerTurn(
     AgentDefinition Agent,
     string? Task,
     TurnReason Reason,
     IReadOnlyList<string> FocusNodeIds,
-    IReadOnlyList<string> BranchIds);
+    IReadOnlyList<string> BranchIds,
+    LibraryDocument? Document = null);
 
 /// <summary>What an agent has done in its turn, besides writing.</summary>
 internal sealed class TurnResult
@@ -74,6 +78,15 @@ internal sealed class TurnResult
 
     public bool HasUpdatedOutcome { get; set; }
 
-    /// <summary>What was found in the documents in this turn, by the short id that the model knows.</summary>
+    /// <summary>What the model got from the documents in this turn, by the short id that it knows.</summary>
     public Dictionary<string, SourceRef> Passages { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Makes a passage usable as a source, and returns it as the model gets to see it.</summary>
+    public string AddPassage(KnowledgePassage passage, int maxLength)
+    {
+        var id = $"s{Passages.Count + 1}";
+        Passages.Add(id, passage.Source);
+        var place = passage.Source.Location is { } location ? $", {UntrustedText.OneLine(location)}" : null;
+        return $"{id} ({UntrustedText.OneLine(passage.Source.Title)}{place}): {UntrustedText.Cut(passage.Text, maxLength)}";
+    }
 }

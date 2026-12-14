@@ -12,7 +12,8 @@ Run the commands in the root of the repository. They work in PowerShell and Bash
 |---|---|
 | Container app, always one instance | about €4 to €13 |
 | Container Registry (Basic) | about €5 |
-| Azure AI Search (Basic), off until step 7 of the build plan | about €67 |
+| Azure AI Search (serverless), only for documents | by use: €0.23 per compute unit per hour, until 10 minutes after the last question, and €0.24 per GB |
+| Reading documents | about €4.60 per 1,000 pages of PDF; other types cost almost nothing |
 | Cosmos DB, Storage, Key Vault, logs, models | by use; no use is (almost) no cost |
 | SignalR (free tier) | €0 |
 
@@ -47,6 +48,12 @@ azd env set ENTRA_WEB_CLIENT_ID <AzureAd:WebClientId>
 ```
 
 azd keeps these in `.azure/`, which git ignores.
+
+Maps can only have documents with a search service. It is off unless you switch it on:
+
+```bash
+azd env set DEPLOY_SEARCH true
+```
 
 ## 3. Create the resources
 
@@ -90,7 +97,8 @@ The agents run in the app, so the [Foundry portal](https://ai.azure.com) doesn't
 | What | How |
 |---|---|
 | Another model | Change the default of `fastModelDeployment` or `reasoningModelDeployment` in `infra/main.bicep`. The name of the deployment stays the same, so the app doesn't change |
-| Switch on AI Search | `azd env set DEPLOY_SEARCH true`, then `azd provision`. Switching it off again doesn't remove the service; delete it in the portal |
+| Switch on documents later | `azd env set DEPLOY_SEARCH true`, then `azd provision`. Switching it off again doesn't remove the service; delete it in the portal |
+| Larger or more documents | The limits are in `Documents` in the configuration: `MaxFileMegabytes`, `MaxPages` and `MaxDocumentsPerMap` |
 | Use the Azure services from your own computer | `azd env get-values` shows the addresses. Your account has the roles |
 
 ## Optional: deploy from GitHub Actions
@@ -137,6 +145,8 @@ To stop deploying, remove that variable.
 | The app doesn't start after `azd deploy` | The portal shows why: container app → **Log stream**. Often one of the three ids in step 2 |
 | Microsoft says the redirect URI doesn't match | Step 5 was skipped. The address must match exactly |
 | The app works, but there are no agents to mention | `Foundry__Endpoint` is empty in the container app |
+| "Documents are not set up in this environment" | `Search__Endpoint` is empty in the container app. Switch on AI Search, see above |
+| A document stays on "Reading…" or fails | Application Insights has the reason. Right after `azd provision` it is often a role that doesn't work yet; use **Try again** after some minutes |
 | A message says that an agent could not answer | The logs in Application Insights have the reason. Often a missing role, or too many model calls in one minute |
 | 403 from a service right after `azd provision` | New roles can take some minutes to work |
 

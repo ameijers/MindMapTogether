@@ -1,6 +1,7 @@
 using MindMapTogether.Agents.Configuration;
 using MindMapTogether.Agents.Orchestration;
 using MindMapTogether.Domain.Chat;
+using MindMapTogether.Domain.Documents;
 using MindMapTogether.Domain.Maps;
 
 namespace MindMapTogether.Agents.Context;
@@ -12,7 +13,7 @@ internal static class Situation
         Round round,
         MapState state,
         IReadOnlyList<ChatMessage> history,
-        bool hasDocuments,
+        IReadOnlyList<DocumentInfo> documents,
         AgentRuntimeOptions options)
     {
         var map = round.Map;
@@ -24,10 +25,16 @@ internal static class Situation
             About the map:
             {round.Untrusted.Wrap($"Title: {UntrustedText.OneLine(map.Title)}\nGoal: {goal}\nPeople: {people}")}
             The outcome should be: {map.OutcomeType}.
-            {(hasDocuments ? "There are documents to search in." : "There are no documents on this map.")}
+            {DescribeDocuments(round, documents)}
 
             The last part of the conversation, oldest message first:
             {round.Untrusted.Wrap(Transcript.Write(history, state, round.Aliases, options.MaxHistoryTokens))}
             """;
     }
+
+    private static string DescribeDocuments(Round round, IReadOnlyList<DocumentInfo> documents) =>
+        documents.Count == 0
+            ? "There are no documents on this map."
+            : "These documents are on the map. Their text can be searched:\n" + round.Untrusted.Wrap(string.Join(
+                '\n', documents.Select(document => $"- {UntrustedText.OneLine(document.Title)}")));
 }

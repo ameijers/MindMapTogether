@@ -27,13 +27,18 @@ public enum AgentTriggerKind
 
     /// <summary>Somebody opened the map, and may have missed something.</summary>
     PersonJoined,
+
+    /// <summary>The Facilitator suggests the first branches from a document.</summary>
+    DocumentDraft,
 }
 
 /// <summary>Why agents should look at a map.</summary>
 /// <param name="UserId">The person who did something.</param>
 /// <param name="MessageId">The message to react to; null for the other kinds.</param>
+/// <param name="DocumentId">The document to make a draft from; null for the other kinds.</param>
 public sealed record AgentTrigger(
-    string TenantId, string MapId, string UserId, AgentTriggerKind Kind, string? MessageId = null);
+    string TenantId, string MapId, string UserId, AgentTriggerKind Kind, string? MessageId = null,
+    string? DocumentId = null);
 
 /// <summary>
 /// One round: decides which agents react and lets them speak, with the group chat of the Agent
@@ -58,8 +63,8 @@ internal sealed partial class RoundRunner(
     public async Task RunAsync(
         IReadOnlyList<AgentTrigger> triggers, ISet<string> handled, CancellationToken stoppingToken)
     {
-        var (tenantId, mapId, _, _, _) = triggers[^1];
-        if (await services.Maps.GetAsync(tenantId, mapId, stoppingToken) is { } map
+        var last = triggers[^1];
+        if (await services.Maps.GetAsync(last.TenantId, last.MapId, stoppingToken) is { } map
             && await ReactAsync(map, triggers, handled, stoppingToken))
         {
             await recaps.WriteWhenDueAsync(map, triggers, stoppingToken);
@@ -84,7 +89,8 @@ internal sealed partial class RoundRunner(
             map.TenantId, map.Id, before: null, _options.MaxHistoryMessages, cancellationToken);
         var news = NewsIn(history, triggers, handled, map);
         handled.UnionWith(news.Select(message => message.Id));
-        var hasDocuments = await services.Knowledge.HasDocumentsAsync(map.TenantId, map.Id, cancellationToken);
+        var documents = await services.Library.ListAsync(map.TenantId, map.Id, cancellationToken);
+        var draft = await FindDraftAsync(triggers, agents, cancellationToken);
 
         // Somebody can be so quick that the first message is there before the welcome.
         var isNewMap = triggers.Any(trigger => trigger.Kind == AgentTriggerKind.NewMap);
@@ -94,9 +100,9 @@ internal sealed partial class RoundRunner(
 
         // Somebody who mentions an agent goes first. Otherwise the new phase is what people want to see.
         var lead = order.Speakers.Count == 0 && triggers.Any(trigger => trigger.Kind == AgentTriggerKind.PhaseChanged)
-            ? LeadThatStarts(state.Phase, agents, hasDocuments)
+            ? LeadThatStarts(state.Phase, agents, documents.Count > 0)
             : null;
-        if (lead is null && order is { Speakers.Count: 0, LetFacilitatorChoose: false })
+        if (draft is null && lead is null && order is { Speakers.Count: 0, LetFacilitatorChoose: false })
         {
             return true;
         }
@@ -107,7 +113,7 @@ internal sealed partial class RoundRunner(
         using var activity = AgentTelemetry.Start("agent_round", round, state.Phase);
         try
         {
-            var conversation = Situation.Describe(round, state, history, hasDocuments, _options);
+            var conversation = Situation.Describe(round, state, history, documents, _options);
             var focus = news.SelectMany(message => message.LinkedNodeIds)
                 .Distinct(StringComparer.Ordinal).Take(MaxFocusNodes).ToList();
             IReadOnlyList<SpeakerTurn> turns = lead is not null
@@ -116,6 +122,11 @@ internal sealed partial class RoundRunner(
                     ? await ChooseAsync(round, state, conversation, agents, focus, cancellationToken)
                     : [.. order.Speakers.Select(agent => new SpeakerTurn(
                         agent, Task: null, isNewMap ? TurnReason.NewMap : TurnReason.Message, focus, []))];
+            if (draft is not null)
+            {
+                // Two agents per round, and each of them once.
+                turns = [draft, .. turns.Where(turn => turn.Agent.Id != draft.Agent.Id).Take(1)];
+            }
 
             if (turns.Count > 0)
             {
@@ -148,6 +159,31 @@ internal sealed partial class RoundRunner(
         }
 
         return status == RunStatus.Completed;
+    }
+
+    /// <summary>The turn for a first draft, when somebody asked for one and the document is still there.</summary>
+    private async Task<SpeakerTurn?> FindDraftAsync(
+        IReadOnlyList<AgentTrigger> triggers, IReadOnlyList<AgentDefinition> agents,
+        CancellationToken cancellationToken)
+    {
+        var trigger = triggers.LastOrDefault(item => item is { Kind: AgentTriggerKind.DocumentDraft, DocumentId: not null });
+        if (trigger is null)
+        {
+            return null;
+        }
+
+        if (agents.FirstOrDefault(agent => agent.Id == AgentRegistry.FacilitatorId) is not { } facilitator)
+        {
+            await services.Notifier.MessagePostedAsync(await services.Chat.PostNoticeAsync(
+                trigger.TenantId, trigger.MapId, "The Facilitator makes the first draft, but is switched off for this map.",
+                runId: null, cancellationToken));
+            return null;
+        }
+
+        return await services.Library.ReadAsync(
+            trigger.TenantId, trigger.MapId, trigger.DocumentId!, cancellationToken) is { } document
+            ? new SpeakerTurn(facilitator, Task: null, TurnReason.DocumentDraft, [], [], document)
+            : null;
     }
 
     /// <summary>

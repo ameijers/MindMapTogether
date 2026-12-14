@@ -12,7 +12,7 @@ Bicep templates for the Azure environment, deployed with `azd`. Follow [docs/set
 | `modules/storage.bicep` | Storage account with the container `documents` |
 | `modules/keyvault.bicep` | Key Vault, empty |
 | `modules/foundry.bicep` | Foundry resource and project, model deployments, connection to Application Insights. Content Understanding is part of the resource |
-| `modules/search.bicep` | Azure AI Search, only with `DEPLOY_SEARCH=true` |
+| `modules/search.bicep` | Azure AI Search, paid per use, only with `DEPLOY_SEARCH=true` |
 | `modules/signalr.bicep` | Azure SignalR Service (free tier) |
 | `modules/registry.bicep` | Container Registry with the images of the app |
 | `modules/container-environment.bicep`, `container-app.bicep` | The API, which also serves the web app |
@@ -28,9 +28,9 @@ Each module assigns the roles on its own resource. Nobody gets a role on the who
 |---|---|---|---|
 | Cosmos DB | Built-in Data Contributor | same | |
 | SignalR | SignalR App Server | same | |
-| Storage | Storage Blob Data Contributor | same | AI Search: Storage Blob Data Reader |
+| Storage | Storage Blob Data Contributor | same | |
 | Key Vault | Key Vault Secrets User | Key Vault Secrets Officer | |
-| Foundry | Foundry User (includes Content Understanding) | same | Foundry project: Foundry User. AI Search: Cognitive Services OpenAI User |
+| Foundry | Foundry User (includes Content Understanding) | same | Foundry project: Foundry User |
 | AI Search | Search Service Contributor, Search Index Data Contributor | same | |
 | Application Insights | Monitoring Metrics Publisher | same, and Log Analytics Reader on the workspace | Foundry project: Monitoring Metrics Publisher |
 | Container Registry | AcrPull | AcrPush | GitHub Actions: AcrPush |

@@ -1,4 +1,5 @@
 using MindMapTogether.Domain.Chat;
+using MindMapTogether.Domain.Documents;
 using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Operations;
 
@@ -12,7 +13,14 @@ public interface IMapNotifier
     Task MessagePostedAsync(ChatMessage message);
 
     Task MessageDeltaAsync(MessageDelta delta);
+
+    Task DocumentChangedAsync(DocumentChange change);
 }
+
+/// <summary>A document was added, is being read, is ready or was deleted.</summary>
+/// <param name="Status">Null when the document is no longer there.</param>
+public sealed record DocumentChange(
+    string TenantId, string MapId, string DocumentId, DocumentStatus? Status, string? Error);
 
 /// <summary>
 /// A piece of a message that an agent is still writing. The first one has no text and says that the

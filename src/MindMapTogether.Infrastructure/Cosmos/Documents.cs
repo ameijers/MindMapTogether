@@ -1,4 +1,5 @@
 using MindMapTogether.Domain.Chat;
+using MindMapTogether.Domain.Documents;
 using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Operations;
 using MindMapTogether.Domain.Runs;
@@ -75,6 +76,19 @@ internal sealed record ChatMessageDocument(
     ChatMessage Message)
 {
     public const string TypeName = "message";
+}
+
+/// <summary>A file or link that was added to a map. Its content is in blob storage.</summary>
+internal sealed record AddedDocument(
+    string Id,
+    string TenantId,
+    string MapId,
+    string Type,
+    DocumentInfo Document)
+{
+    public const string TypeName = "document";
+
+    public static string DocumentId(string id) => $"document-{id}";
 }
 
 internal sealed record UsageDocument(string Id, string TenantId, string MapId, UsageRecord Usage);

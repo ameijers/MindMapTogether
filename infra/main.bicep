@@ -59,7 +59,7 @@ param embeddingModelDeployment modelDeployment = {
 @description('DataZoneStandard keeps the processing of model calls in the EU. GlobalStandard does not.')
 param modelDeploymentType string = 'DataZoneStandard'
 
-@description('Creates Azure AI Search, which costs about 67 euros a month. Needed from build step 7.')
+@description('Creates Azure AI Search, which is paid per use. Maps can only have documents with it.')
 param deploySearch bool = false
 
 @description('Whether the API has been deployed before. azd fills it in.')
@@ -162,8 +162,6 @@ module search 'modules/search.bicep' = if (deploySearch) {
     tags: tags
     apiPrincipalId: apiIdentity.outputs.principalId
     developerPrincipalId: principalId
-    storageName: storage.outputs.name
-    foundryName: foundry.outputs.name
   }
 }
 

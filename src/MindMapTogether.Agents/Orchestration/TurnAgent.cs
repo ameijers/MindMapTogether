@@ -244,6 +244,14 @@ internal sealed partial class TurnAgent(
         {
             text.Append("This map is new. Follow \"Starting a new map\".\n");
         }
+        else if (turn is { Reason: TurnReason.DocumentDraft, Document: { } document })
+        {
+            text.Append("Somebody asked for a first draft from this document. ")
+                .Append("Follow \"Making a first draft from a document\".\n")
+                .Append(round.Untrusted.Wrap(
+                    DocumentExcerpt.Write(document, parts[0].Result, services.Options.MaxDocumentTokens)))
+                .Append('\n');
+        }
         else if (turn.Reason == TurnReason.PhaseChanged)
         {
             text.Append("The group has just gone to this phase, and you have the lead in it. ")

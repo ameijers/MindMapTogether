@@ -75,7 +75,7 @@ Run from the repository root.
 
 - Every domain rule and every operation type has unit tests.
 - Tenant filtering has tests that prove one tenant can't read another's data. Every new repository method gets one.
-- The storage tests start the Cosmos DB emulator themselves and need a container engine. Without one they are skipped; say so if that happens.
+- The storage tests start the Cosmos DB emulator and Azurite themselves and need a container engine. Without one they are skipped; say so if that happens.
 - Use a fake chat model in tests; never call real models.
 - Run `dotnet test` and `npm test` before saying a step is done. If something fails or wasn't run, say so.
 

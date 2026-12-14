@@ -63,14 +63,17 @@ const components: Components = {
 
 interface MarkdownProps {
   readonly text: string;
-  readonly people: readonly Mentionable[];
+  /** Whose names stand out when they are mentioned. */
+  readonly people?: readonly Mentionable[];
 }
 
+const nobody: readonly Mentionable[] = [];
+
 /**
- * Formatted text in a message. Messages can come from anybody and any document, so HTML stays plain
- * text, and images are left out: loading one would tell somebody else that it was read.
+ * Formatted text in a message or a document. It can come from anybody, so HTML stays plain text, and
+ * images are left out: loading one would tell somebody else that it was read.
  */
-export const Markdown = memo(function Markdown({ text, people }: MarkdownProps) {
+export const Markdown = memo(function Markdown({ text, people = nobody }: MarkdownProps) {
   const styles = useStyles();
   return (
     <div className={styles.markdown}>

@@ -4,22 +4,28 @@ import { predict } from '../map/rules';
 import { fromSnapshot, withChanges, type MapState } from '../map/state';
 import type {
   ChatMessage,
+  DocumentText,
+  MapDocument,
   MapInfo,
   MapRole,
   Operation,
   OperationChanges,
   OperationPayload,
 } from '../map/types';
+import { ApiError } from '../api/httpApi';
 import { letSpeak, team, type DemoStage } from './demoAgents';
+import { demoFile, demoLink, sampleDocuments } from './demoDocuments';
 import { me, sampleMap, sampleMessages, sampleSnapshot, sam } from './sampleMap';
 
 const answerAfter = 120;
+const readAfter = 2_500;
 
 interface Room {
   info: MapInfo;
   state: MapState;
   operations: Operation[];
   messages: ChatMessage[];
+  documents: DocumentText[];
 }
 
 /** Does what the server does, in this browser tab and only as far as the demo page needs it. */
@@ -27,10 +33,21 @@ export function createDemoBackend(role: MapRole): Backend {
   const rooms = new Map<string, Room>();
   const listeners = new Map<string, Set<MapEvents>>();
 
-  function open(info: MapInfo, messages: ChatMessage[], state: MapState) {
-    rooms.set(info.id, { info: { ...info, myRole: role }, state, operations: [], messages });
+  function open(
+    info: MapInfo,
+    messages: ChatMessage[],
+    state: MapState,
+    documents: DocumentText[] = [],
+  ) {
+    rooms.set(info.id, {
+      info: { ...info, myRole: role },
+      state,
+      operations: [],
+      messages,
+      documents,
+    });
   }
-  open(sampleMap, sampleMessages, fromSnapshot(sampleSnapshot));
+  open(sampleMap, sampleMessages, fromSnapshot(sampleSnapshot), [...sampleDocuments]);
 
   function roomOf(mapId: string): Room {
     const room = rooms.get(mapId);
@@ -132,6 +149,66 @@ export function createDemoBackend(role: MapRole): Backend {
     void letSpeak(stage, agentIds, isNewMap);
   }
 
+  function changeDocument(mapId: string, documentId: string, change: Partial<MapDocument>) {
+    const room = roomOf(mapId);
+    room.documents = room.documents.map((item) =>
+      item.document.id === documentId
+        ? { ...item, document: { ...item.document, ...change } }
+        : item,
+    );
+    tell(mapId, (events) => {
+      events.onDocument({ mapId, documentId, status: change.status ?? null, error: null });
+    });
+  }
+
+  /** Takes a moment, like the real service. */
+  function read(mapId: string, { document, passages }: DocumentText) {
+    const isNew = document.readAt === null;
+    changeDocument(mapId, document.id, { status: 'Processing', error: null });
+    setTimeout(() => {
+      const hasText = passages.length > 0;
+      changeDocument(mapId, document.id, {
+        status: hasText ? 'Ready' : 'Failed',
+        error: hasText ? null : 'No text was found in this document.',
+        hasText,
+        readAt: hasText ? new Date().toISOString() : null,
+      });
+      if (hasText && isNew) {
+        const message: ChatMessage = {
+          id: messageId(roomOf(mapId)),
+          mapId,
+          author: { kind: 'System', id: 'system', displayName: 'MindMapTogether' },
+          kind: 'System',
+          content: `“${document.title}” was added. The agents can now use it.`,
+          mentions: [],
+          linkedNodeIds: [],
+          runId: null,
+          clientMessageId: null,
+          createdAt: new Date().toISOString(),
+          questions: null,
+          documentId: document.id,
+        };
+        roomOf(mapId).messages.push(message);
+        tell(mapId, (events) => {
+          events.onMessage(message);
+        });
+      }
+    }, readAfter);
+  }
+
+  function addDocument(mapId: string, item: DocumentText) {
+    roomOf(mapId).documents.push(item);
+    read(mapId, item);
+  }
+
+  function documentOf(mapId: string, documentId: string): DocumentText {
+    const item = roomOf(mapId).documents.find(({ document }) => document.id === documentId);
+    if (!item) {
+      throw new ApiError(404, 'This document does not exist.');
+    }
+    return item;
+  }
+
   const wait = () => new Promise((resolve) => setTimeout(resolve, answerAfter));
 
   return {
@@ -196,6 +273,52 @@ export function createDemoBackend(role: MapRole): Backend {
         await wait();
         return before ? [] : roomOf(mapId).messages;
       },
+      listDocuments: async (mapId) => {
+        await wait();
+        return {
+          isAvailable: true,
+          maxFileMegabytes: 25,
+          maxDocuments: 20,
+          maxPages: 300,
+          documents: roomOf(mapId).documents.map((item) => item.document),
+        };
+      },
+      addFile: async (mapId, file) => {
+        await wait();
+        addDocument(mapId, await demoFile(file));
+      },
+      addLink: async (mapId, url) => {
+        await wait();
+        addDocument(mapId, demoLink(url));
+      },
+      getDocumentText: async (mapId, documentId) => {
+        await wait();
+        return documentOf(mapId, documentId);
+      },
+      getDocumentFile: async (mapId, documentId) => {
+        await wait();
+        return new Blob([
+          documentOf(mapId, documentId)
+            .passages.map((passage) => passage.text)
+            .join('\n\n'),
+        ]);
+      },
+      readDocumentAgain: async (mapId, documentId) => {
+        await wait();
+        read(mapId, documentOf(mapId, documentId));
+      },
+      draftFromDocument: async (mapId) => {
+        await wait();
+        askAgents(mapId, ['facilitator']);
+      },
+      deleteDocument: async (mapId, documentId) => {
+        await wait();
+        const room = roomOf(mapId);
+        room.documents = room.documents.filter(({ document }) => document.id !== documentId);
+        tell(mapId, (events) => {
+          events.onDocument({ mapId, documentId, status: null, error: null });
+        });
+      },
     },
     connect: (mapId, events) => ({
       start: () => {
@@ -241,6 +364,7 @@ export function createDemoBackend(role: MapRole): Backend {
           runId: null,
           createdAt: new Date().toISOString(),
           questions: null,
+          documentId: null,
         };
         room.messages.push(stored);
         const people = new Set(room.info.members.map((member) => member.userId));

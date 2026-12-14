@@ -90,15 +90,18 @@ public sealed class ChatService(IMapAuthorization authorization, IChatRepository
     }
 
     /// <summary>A short notice from the application itself.</summary>
+    /// <param name="documentId">The document that it is about, if any.</param>
     public Task<ChatMessage> PostNoticeAsync(
-        string tenantId, string mapId, string content, string? runId, CancellationToken cancellationToken)
+        string tenantId, string mapId, string content, string? runId, CancellationToken cancellationToken,
+        string? documentId = null)
     {
         var now = timeProvider.GetUtcNow();
         return messages.AddAsync(
             tenantId,
             new ChatMessage(
                 Guid.CreateVersion7(now).ToString(), tenantId, mapId, Application, MessageKind.System, content,
-                Mentions: [], LinkedNodeIds: [], runId, ClientMessageId: null, now),
+                Mentions: [], LinkedNodeIds: [], runId, ClientMessageId: null, now,
+                DocumentId: documentId),
             cancellationToken);
     }
 

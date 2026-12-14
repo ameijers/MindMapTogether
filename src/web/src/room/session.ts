@@ -5,13 +5,15 @@ import { createMapStore, type MapStore } from '../map/mapStore';
 import type { Actor, MapInfo, MapRole, Presence } from '../map/types';
 import { strings } from '../strings';
 import { createActions, type Actions } from './actions';
-import { createUiStore, type UiStore } from './uiStore';
+import { createUiStore, notify, type UiStore } from './uiStore';
 
 export interface LiveState {
   readonly status: ConnectionStatus;
   readonly role: MapRole;
   /** Everybody else who has this map open. */
   readonly others: readonly Presence[];
+  /** Goes up every time the list of documents may have changed. */
+  readonly documentsVersion: number;
 }
 
 /** Everything that belongs to one open map. */
@@ -34,6 +36,7 @@ export function createRoomSession(backend: Backend, info: MapInfo, isWide: boole
     status: 'connecting',
     role: info.myRole,
     others: [],
+    documentsVersion: 0,
   }));
 
   // News about people can arrive before the answer that says who was there when we joined.
@@ -47,7 +50,12 @@ export function createRoomSession(backend: Backend, info: MapInfo, isWide: boole
       }
     },
     onJoined: (joined) => {
-      live.setState({ role: joined.myRole, others: early.reduce(withPresence, joined.present) });
+      live.setState(({ documentsVersion }) => ({
+        role: joined.myRole,
+        others: early.reduce(withPresence, joined.present),
+        // We may have missed something.
+        documentsVersion: documentsVersion + 1,
+      }));
       early = [];
       void map.connected();
       void chat.connected(joined.writing);
@@ -71,6 +79,9 @@ export function createRoomSession(backend: Backend, info: MapInfo, isWide: boole
       }
       live.setState(({ others }) => ({ others: withPresence(others, presence) }));
     },
+    onDocument: () => {
+      live.setState(({ documentsVersion }) => ({ documentsVersion: documentsVersion + 1 }));
+    },
   });
 
   const map = createMapStore({
@@ -80,12 +91,7 @@ export function createRoomSession(backend: Backend, info: MapInfo, isWide: boole
     fetchOperations: (since) => backend.api.getOperations(info.id, since),
     fetchSnapshot: () => backend.api.getSnapshot(info.id),
     onRejected: (_, rejection) => {
-      ui.setState(({ notice }) => ({
-        notice: {
-          id: (notice?.id ?? 0) + 1,
-          text: strings.room.rejected(rejection.message),
-        },
-      }));
+      notify(ui, strings.room.rejected(rejection.message));
     },
   });
 

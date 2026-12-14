@@ -2,7 +2,7 @@ using Microsoft.Extensions.AI;
 using MindMapTogether.Agents.Configuration;
 using MindMapTogether.Agents.Orchestration;
 using MindMapTogether.Application.Chat;
-using MindMapTogether.Application.Knowledge;
+using MindMapTogether.Application.Documents;
 using MindMapTogether.Application.Live;
 using MindMapTogether.Application.Maps;
 using MindMapTogether.Application.Operations;
@@ -14,7 +14,7 @@ namespace MindMapTogether.Agents.Tools;
 /// <summary>What the tools need from the rest of the application.</summary>
 internal sealed record ToolServices(
     IMapRepository Maps,
-    IKnowledgeService Knowledge,
+    DocumentLibrary Library,
     OperationEngine Engine,
     ChatService Chat,
     IMapNotifier Notifier,

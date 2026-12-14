@@ -11,15 +11,18 @@ database.AddContainer("mapcontent", ["/tenantId", "/mapId"]);
 database.AddContainer("runs", ["/tenantId", "/mapId"]);
 database.AddContainer("usage", "/tenantId");
 
-var blobs = builder.AddAzureStorage("storage")
-    .RunAsEmulator()
-    .AddBlobs("blobs");
+var storage = builder.AddAzureStorage("storage")
+    .RunAsEmulator();
+var blobs = storage.AddBlobs("blobs");
+
+// Same name as in BlobDocumentStore.cs and infra/modules/storage.bicep.
+var documents = storage.AddBlobContainer("documents");
 
 var api = builder.AddDotnetProject("api", "../MindMapTogether.Api/MindMapTogether.Api.csproj")
     .WithReference(cosmos)
     .WithReference(blobs)
     .WaitFor(cosmos)
-    .WaitFor(blobs)
+    .WaitFor(documents)
     .WithHttpHealthCheck("/health");
 
 // The Vite dev server proxies /api and /hubs to the API (see src/web/vite.config.ts). The port is

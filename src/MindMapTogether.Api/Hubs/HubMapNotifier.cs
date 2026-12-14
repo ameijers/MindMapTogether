@@ -47,6 +47,10 @@ public sealed class HubMapNotifier(IHubContext<MapHub, IMapClient> hub) : IMapNo
         return On(delta.TenantId, delta.MapId).ChatMessageDelta(piece);
     }
 
+    public Task DocumentChangedAsync(DocumentChange change) =>
+        On(change.TenantId, change.MapId).DocumentStatusChanged(
+            new DocumentStatusResponse(change.MapId, change.DocumentId, change.Status, change.Error));
+
     private void Finish(string tenantId, string mapId, string messageId)
     {
         if (WritingOn(tenantId, mapId)?.MessageId == messageId)

@@ -3,6 +3,8 @@ import { emptyOutcome } from '../map/outcome';
 import { fromSnapshot, type MapState } from '../map/state';
 import type {
   Actor,
+  DocumentList,
+  MapDocument,
   MapLink,
   MapNode,
   Operation,
@@ -98,6 +100,30 @@ export function snapshot(change: Partial<Snapshot> = {}): Snapshot {
 /** A map with these nodes below or next to the central topic "root". */
 export function mapWith(nodes: readonly MapNode[], change: Partial<Snapshot> = {}): MapState {
   return fromSnapshot(snapshot({ nodes: [node('root', null), ...nodes], ...change }));
+}
+
+export function mapDocument(id: string, change: Partial<MapDocument> = {}): MapDocument {
+  return {
+    id,
+    kind: 'File',
+    format: 'Pdf',
+    title: `${id}.pdf`,
+    url: null,
+    sizeBytes: 1_000,
+    status: 'Ready',
+    error: null,
+    hasText: true,
+    pageCount: 3,
+    isTruncated: false,
+    addedBy: alice,
+    addedAt: timestamp,
+    readAt: timestamp,
+    ...change,
+  };
+}
+
+export function documentList(documents: readonly MapDocument[] = []): DocumentList {
+  return { isAvailable: true, maxFileMegabytes: 25, maxDocuments: 20, maxPages: 300, documents };
 }
 
 /** What the server sends after adding a node. */

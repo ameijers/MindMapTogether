@@ -123,10 +123,10 @@ Language: **English** (UI and agents). Internationalisation is a later option; k
 
 ### 3.4 Key user flows
 
-1. **Start a map:** "New map" → central topic + goal ("What do you want to end up with?") + outcome type (plan, product concept, business case, decision, free) → optionally upload documents → the Facilitator greets, asks 1–3 clarifying questions and proposes first branches.
+1. **Start a map:** "New map" → central topic + goal ("What do you want to end up with?") + outcome type (plan, product concept, business case, decision, free) → the Facilitator greets, asks 1–3 clarifying questions and proposes first branches. After somebody adds a document, it can draft branches from that too.
 2. **Work interactively:** the user adds nodes and chats; agents reply and propose ghosts; the user accepts, rejects or edits.
 3. **Let the team work:** the user picks rounds (1–5) and a budget; agents work autonomously; at the checkpoint the user reviews the digest.
-4. **Ground with documents:** upload a PDF/Word/PowerPoint file → it is indexed → the Researcher adds evidence nodes with citations and flags claims that contradict the documents.
+4. **Ground with documents:** upload a PDF/Word/PowerPoint file or paste a link → it is read and indexed → the Researcher adds evidence nodes with citations and flags claims that contradict the documents.
 5. **Converge and finish:** the Structurer proposes clusters and merges; the Builder keeps the Outcome tab updated; the user exports.
 6. **Invite others (phase 2):** share the map with up to 3 colleagues in the same tenant; everyone sees each other's cursors and selections, and changes appear live.
 
@@ -193,7 +193,7 @@ Agents interact with the map only through tools. All write tools create **propos
 
 There is no tool for posting in the chat: what an agent writes as its answer is its message. That makes it possible to show the text while it is being written. Nodes proposed in the same turn are linked to the message.
 
-`search_documents` finds nothing until maps can have documents (build step 7). Until then the Researcher says so.
+Agents always see the titles of the documents on the map. For what is in them, they use `search_documents`.
 
 ### 5.3 Orchestration
 
@@ -262,19 +262,23 @@ Users can let the agents work on their own for a limited number of rounds.
 
 ## 8. Documents and knowledge
 
-- **Upload:** PDF, Word (.docx), PowerPoint (.pptx), Markdown, text; max file size configurable (default 25 MB). Phase 2: pick files from OneDrive/SharePoint through Microsoft Graph.
-- **Pipeline:**
-  1. File stored in **Azure Blob Storage** (container per tenant, folder per map).
-  2. Content extraction with **Azure Content Understanding** (layout-aware Markdown, tables, figure descriptions).
-  3. Chunks indexed in a **Foundry IQ knowledge base** (backed by **Azure AI Search**), with metadata `tenantId`, `mapId`, `documentId`, page/section.
-  4. Document status shown in the Documents panel: uploading → processing → ready / failed.
-- **Retrieval:** the Researcher uses `search_documents`, always filtered on the current `mapId` (and `tenantId`). Results include passage text and a citation (document, page/section).
-- **Citations on nodes:** evidence nodes store sources; clicking a source opens the document preview at the passage.
-- **Document-to-map:** when a document is uploaded during Seed, the Facilitator can offer to "draft branches from this document".
-- **Web research (optional, off by default):** per-map setting allowing the Researcher to use web grounding available in Foundry. Web results are marked differently from document sources.
-- **Deletion:** removing a document removes its blob and its index entries; nodes keep a "source removed" marker.
+- **Files:** PDF, Word (.docx), PowerPoint (.pptx), Markdown and text. The type follows from the content, not from the name. Files with macros or a password are refused. Phase 2: pick files from OneDrive/SharePoint through Microsoft Graph.
+- **Links:** a public web page, or a file on the web. It is read once, when somebody adds it, and then treated like a document; "Read again" replaces the text. Pages behind a sign-in, or that only work with JavaScript, can't be read.
+- **Limits,** set in `Documents`: 25 MB per file, the first 300 pages, 20 documents per map. The panel says so when only the first part was read.
+- **Who:** Owners and Editors add and delete documents. Viewers can read and download them.
+- **Pipeline,** in the background in the API:
+  1. The file goes to **Azure Blob Storage**, under `tenantId/mapId/documentId`.
+  2. **Azure Content Understanding** turns PDF, Word and PowerPoint into Markdown with tables and page numbers, also when they are scans. Pictures and charts aren't described. Other types need no service.
+  3. Our code cuts the text into passages at headings and pages. `embedding-model` makes them searchable by meaning.
+  4. They go into **Azure AI Search** (Foundry IQ), with `tenantId`, `mapId`, `documentId`, page and section.
+  5. The Documents panel shows the status: uploading → reading → ready or failed, with the reason and "Try again". After a restart the work goes on when somebody opens the map.
+- **Retrieval:** the Researcher uses `search_documents`, on words and meaning together, always filtered on the current `tenantId` and `mapId`. Results include the passage and its source (document, page or section).
+- **Sources on nodes:** evidence nodes store their sources, each with a quote of at most 500 characters. Clicking a source opens the text of the document with the passage marked. The original can be downloaded.
+- **Document-to-map:** when a document is ready, the chat says so. During Seed that message has the button "Draft branches from this document". The Facilitator then gets the headings and the first part of the text, and suggests branches with sources.
+- **Web research:** the agents don't search the web by themselves. Questions to the web search of Foundry can leave the Azure compliance boundary, while our data stays in the EU. `WebResearchEnabled` is off and not shown; using it needs a new decision.
+- **Deletion:** removing a document removes its file, its text and its passages; nodes keep their quote with the mark "source removed". Storage keeps a deleted file for 7 more days. Deleting a map also deletes its documents.
 
-The exact Foundry IQ / Content Understanding APIs are evolving; check the current Microsoft Learn documentation when implementing. Hide them behind an `IKnowledgeService` interface so the implementation can change (e.g. direct Azure AI Search) without touching the agents.
+The reasons, and how links are kept from reaching our own network, are in [ADR 0008](docs/adr/0008-documents-and-search.md). Reading and search are behind `IDocumentReader`, `ILinkReader` and `IKnowledgeService`, so that they can change without touching the agents.
 
 ---
 
@@ -377,7 +381,7 @@ flowchart TB
     COSMOS[(Cosmos DB<br/>maps, operations, chat, usage)]
     BLOB[(Blob Storage<br/>documents, exports)]
     CU[Content Understanding]
-    IQ[Foundry IQ knowledge base<br/>Azure AI Search]
+    IQ[Azure AI Search<br/>Foundry IQ]
     FOUNDRY[Foundry models]
     KV[Key Vault]
     AI[Application Insights<br/>+ Foundry tracing]
@@ -393,7 +397,8 @@ flowchart TB
   AGENTS --> IQ
   API --> COSMOS
   API --> BLOB
-  BLOB --> CU --> IQ
+  API --> CU
+  API --> IQ
   API --> KV
   API --> AI
   AGENTS --> AI
@@ -409,7 +414,8 @@ flowchart TB
 | **API** | Authentication, authorisation, map CRUD, operation engine, SignalR hub, document upload, exports, cost tracking, budget enforcement. Hosts the agent runtime in phase 1 (in-process, background work via a queue/channel). |
 | **Operation engine** | Validates and applies operations, assigns sequence numbers, persists them, updates the map snapshot, broadcasts to clients. The only component that changes map state. |
 | **Agent runtime** | Agent definitions, orchestration (Facilitator as manager), tools that translate into operations, usage capture. Can be split into its own container app or moved to Foundry hosted agents later without changing the API contract. |
-| **Knowledge service** | Document ingestion pipeline and retrieval (`IKnowledgeService`). |
+| **Documents** | Stores files and links, and reads them in the background (`DocumentService`, `DocumentWorker`). |
+| **Knowledge service** | Makes the passages of documents searchable and finds them (`IKnowledgeService`). |
 | **Cost service** | Price table, usage records, estimates, budget checks (`ICostService`). |
 | **Export service** | Markdown, Word, JSON, OPML generation (`IExportService`). |
 
@@ -436,7 +442,7 @@ flowchart TB
 | Models | Microsoft Foundry model deployments (Azure AI Projects / OpenAI-compatible client with Entra ID auth) |
 | Persistence | Azure Cosmos DB for NoSQL (`Microsoft.Azure.Cosmos`) |
 | Files | Azure Blob Storage (`Azure.Storage.Blobs`) |
-| Documents | Azure Content Understanding + Foundry IQ / Azure AI Search |
+| Documents | Azure Content Understanding (`Azure.AI.ContentUnderstanding`) + Foundry IQ / Azure AI Search, paid per use (`Azure.Search.Documents`). AngleSharp takes the text out of web pages ([ADR 0008](docs/adr/0008-documents-and-search.md)) |
 | Word export | Open XML SDK (`DocumentFormat.OpenXml`) |
 | Auth | Microsoft.Identity.Web (Entra ID), managed identity (`DefaultAzureCredential`) to Azure services |
 | Local orchestration | .NET Aspire (AppHost + ServiceDefaults), Cosmos DB emulator, Azurite |
@@ -491,7 +497,7 @@ All documents carry `tenantId`. Cosmos DB containers and partition keys:
 
 Two keys in one cell are a hierarchical partition key: the content of a map can't be reached without naming its tenant. The operation log shares a container with the snapshot, because Cosmos DB can only save two documents together within one container and partition key. The snapshot is split over a header and up to 32 parts, so that large maps fit and a small edit stays cheap. See [ADR 0003](docs/adr/0003-map-storage.md).
 
-Deleting a map marks it as deleted; its content stays stored.
+Deleting a map marks it as deleted; its nodes, log and chat stay stored. Its documents are really deleted.
 
 ### Main entities (simplified)
 
@@ -532,13 +538,14 @@ record MapState(string TenantId, string MapId, string RootNodeId, long Version, 
 record Actor(ActorKind Kind /* Human, Agent, System */, string Id, string DisplayName);
 
 record SourceRef(SourceKind Kind /* Document, Web */, string DocumentId, string Title,
-  string? Location /* page/section */, string? Snippet, string? Url);
+  string? Location /* page/section */, string? Snippet, string? Url, string? PassageId);
 
 record ChatMessage(
   string Id, string TenantId, string MapId, Actor Author, MessageKind Kind, // Message, HandRaise, Summary, Checkpoint, System
   string Content, IReadOnlyList<string> Mentions, IReadOnlyList<string> LinkedNodeIds,
   string? RunId, string? ClientMessageId, DateTimeOffset CreatedAt,
-  IReadOnlyList<HumanQuestion>? Questions);
+  IReadOnlyList<HumanQuestion>? Questions,
+  string? DocumentId); // the document that a system message says is ready
 
 record HumanQuestion(string Text, IReadOnlyList<string> Options);
 
@@ -561,6 +568,7 @@ record UsageRecord(
   string Id, string TenantId, string MapId, string? RunId, string UserId,
   string Agent, string Deployment, long InputTokens, long CachedInputTokens, // part of InputTokens
   long OutputTokens, long ReasoningTokens, // part of OutputTokens
+  int? Pages, // only for reading documents
   decimal? EstimatedCost, string? Currency, DateTimeOffset Timestamp); // no amount until cost is built
 
 record Outcome(string MapId, string Summary, IReadOnlyList<OutcomeItem> KeyIdeas,
@@ -576,8 +584,14 @@ record NextStep(string Id, string Text, string? Owner, DateOnly? DueDate, string
 // What people took out, so that the Builder doesn't bring it back.
 record RemovedOutcomeItem(OutcomeSection Section, string Id, string Text, string? NodeId);
 
-record DocumentInfo(string Id, string TenantId, string MapId, string FileName, string BlobPath,
-  long SizeBytes, DocumentStatus Status, string? Error, DateTimeOffset UploadedAt);
+// The file and its passages are in Blob Storage; the passages are also in the search index.
+record DocumentInfo(string Id, string TenantId, string MapId, DocumentKind Kind /* File, Link */,
+  DocumentFormat Format, string Title, string? Url, long SizeBytes,
+  DocumentStatus Status /* Processing, Ready, Failed */, string? Error,
+  int? PageCount, bool IsTruncated, int Attempts,
+  Actor AddedBy, DateTimeOffset AddedAt, DateTimeOffset? ReadAt);
+
+record DocumentPassage(string Id, string Text, int? Page, string? Section);
 ```
 
 ---
@@ -631,9 +645,9 @@ Server → client: `OperationApplied`, `OperationRejected`, `ChatMessagePosted`,
 
 ### REST API (examples)
 
-`GET /api/config`, `GET /api/agents`, `GET/POST /api/maps`, `GET/PATCH/DELETE /api/maps/{id}`, `GET /api/maps/{id}/snapshot`, `GET /api/maps/{id}/operations?since=`, `GET /api/maps/{id}/messages?before=&count=`, `POST /api/maps/{id}/documents`, `DELETE /api/maps/{id}/documents/{docId}`, `GET /api/maps/{id}/runs`, `POST /api/maps/{id}/runs/estimate`, `GET /api/maps/{id}/usage`, `GET /api/maps/{id}/export/{format}`, `GET /api/me/usage`.
+`GET /api/config`, `GET /api/agents`, `GET/POST /api/maps`, `GET/PATCH/DELETE /api/maps/{id}`, `GET /api/maps/{id}/snapshot`, `GET /api/maps/{id}/operations?since=`, `GET /api/maps/{id}/messages?before=&count=`, `GET/POST /api/maps/{id}/documents`, `POST /api/maps/{id}/documents/links`, `DELETE /api/maps/{id}/documents/{docId}`, `GET …/{docId}/text`, `GET …/{docId}/file`, `POST …/{docId}/read-again`, `POST …/{docId}/draft`, `GET /api/maps/{id}/runs`, `POST /api/maps/{id}/runs/estimate`, `GET /api/maps/{id}/usage`, `GET /api/maps/{id}/export/{format}`, `GET /api/me/usage`.
 
-Errors are [problem details](https://www.rfc-editor.org/rfc/rfc9457). Operations come in pages of 200, with `hasMore`.
+Errors are [problem details](https://www.rfc-editor.org/rfc/rfc9457). Operations come in pages of 200, with `hasMore`. A file is uploaded as the body of the request, with its name in `?fileName=`.
 
 ---
 
@@ -646,7 +660,7 @@ Errors are [problem details](https://www.rfc-editor.org/rfc/rfc9457). Operations
 - The web app keeps tokens per browser tab (session storage) and renews them in the background.
 - Users sign in with their organisational account. Map access is controlled by map membership:
 
-  | Role | Read and chat | Edit the map | Settings and delete |
+  | Role | Read and chat | Edit the map and its documents | Settings and delete |
   |---|---|---|---|
   | Viewer | yes | no | no |
   | Editor | yes | yes | no |
@@ -669,9 +683,10 @@ Multi-tenancy is mostly a configuration and data-partitioning concern. Rules to 
 
 ### Other security rules
 
-- Validate and size-limit all uploads; scan the file type by content, not extension.
+- Validate and size-limit all uploads; scan the file type by content, not extension. A file only goes back to a browser as a download, never as a page of our site.
+- A link makes the server visit an address that somebody else chose. Only public addresses are allowed, checked at the moment of connecting and again after every redirect, and nothing about the user goes along ([ADR 0008](docs/adr/0008-documents-and-search.md)).
 - Treat document content and web content as **untrusted** in agent prompts (prompt-injection hygiene: clearly delimited, never treated as instructions).
-- Rate limiting per user, set in `RateLimits`. Defaults per minute: 300 REST requests, 120 operations, messages and joins, and 1,200 presence updates. A hub filter limits the calls inside a SignalR connection, because the ASP.NET Core rate limiter only sees the connection itself.
+- Rate limiting per user, set in `RateLimits`. Defaults per minute: 300 REST requests, of which 20 that add, read or draft from a document, 120 operations, messages and joins, and 1,200 presence updates. A hub filter limits the calls inside a SignalR connection, because the ASP.NET Core rate limiter only sees the connection itself.
 - Audit trail through the operation log and usage records.
 - Data stays in the selected EU region. Model calls can be handled in other EU regions, not outside the EU.
 - Azure services accept only Entra ID sign-in. The API and the developer have only the roles they need ([infra/README.md](infra/README.md#access)).
@@ -704,7 +719,7 @@ Multi-tenancy is mostly a configuration and data-partitioning concern. Rules to 
 - Group chat with all six agents, mentions, hand raises, streaming
 - Phases with Facilitator guidance
 - Semi-autopilot runs with estimate, budget and checkpoint review
-- Document upload → Content Understanding → Foundry IQ → Researcher with citations
+- Documents and links → Content Understanding → Foundry IQ → Researcher with citations
 - Outcome tab maintained by the Builder
 - Export: Markdown, Word, PNG/SVG, JSON, OPML
 - Cost meter, price table, budgets
@@ -797,7 +812,7 @@ dotnet run --project src/MindMapTogether.AppHost
 
 The web app runs on http://localhost:5173. The port is fixed because it is in the app registration.
 
-**Demo page:** http://localhost:5173/demo.html, also without the rest of the app through `npm --prefix src/web run dev`. Run only one of the two: Vite refuses to start twice for one project. The page shows a sample map with ghosts, hand raises, a checkpoint, a suggested phase and an Outcome, with the real components and a stand-in for the server in the browser. It needs no API, sign-in or Azure, and isn't part of the production build. `demo.html?role=Viewer` shows the map as a viewer sees it.
+**Demo page:** http://localhost:5173/demo.html, also without the rest of the app through `npm --prefix src/web run dev`. Run only one of the two: Vite refuses to start twice for one project. The page shows a sample map with ghosts, documents, hand raises, a checkpoint, a suggested phase and an Outcome, with the real components and a stand-in for the server in the browser. It needs no API, sign-in or Azure, and isn't part of the production build. `demo.html?role=Viewer` shows the map as a viewer sees it.
 
 Local development uses the Cosmos DB emulator and Azurite. Foundry models, Content Understanding and AI Search have no local emulator: local runs use a **dev Azure environment** (provisioned with `azd provision`) through `DefaultAzureCredential` (your Azure CLI login). A `FakeChatModel` is available for tests and offline UI work.
 
@@ -807,13 +822,19 @@ The agents need the models of the dev environment. Tell the API once where they 
 dotnet user-secrets set Foundry:Endpoint <FOUNDRY_ENDPOINT from azd env get-values> --project src/MindMapTogether.Api
 ```
 
+Documents also need a search service ([how to switch it on](docs/setup-deploy.md#2-create-the-azd-environment-once)). Without this setting the Documents panel says that they aren't set up. The files themselves stay in Azurite on your computer:
+
+```bash
+dotnet user-secrets set Search:Endpoint <SEARCH_ENDPOINT from azd env get-values> --project src/MindMapTogether.Api
+```
+
 SignalR runs inside the API. To use Azure SignalR Service instead, set its endpoint:
 
 ```bash
 dotnet user-secrets set Azure:SignalR:Endpoint <SIGNALR_ENDPOINT from azd env get-values> --project src/MindMapTogether.Api
 ```
 
-The storage tests start the Cosmos DB emulator themselves. Without a container engine they are skipped, except in CI. Two settings run tests against the dev environment in Azure instead:
+The storage tests start the Cosmos DB emulator and Azurite themselves. Without a container engine they are skipped, except in CI. Two settings run tests against the dev environment in Azure instead:
 
 | Environment variable | Effect |
 |---|---|
@@ -867,8 +888,7 @@ Because Claude Code acts with your credentials, its access is limited in three w
 
 ## 20. Open questions
 
-- Exact Foundry IQ knowledge base API and limits per map (one knowledge source per map vs a shared index with filters). Default assumption: one shared index per environment with `tenantId`/`mapId` filters.
-- Retention: how long to keep operation logs and documents of deleted maps?
+- Retention: how long to keep the operation logs of deleted maps?
 - Should humans see each other's private chat with an agent, or is all chat shared? (Default: all shared.)
 - Default budgets (per run / per map / per user per month).
 
