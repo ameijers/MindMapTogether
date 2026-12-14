@@ -712,9 +712,16 @@ Multi-tenancy is mostly a configuration and data-partitioning concern. Rules to 
 
 ### Phase 2: Together
 
-- 2–4 humans per map: sharing, roles, presence, live cursors
-- Teams tab (personal + channel; meeting side panel and stage)
-- Teams agent ("@MindMapTogether add the ideas from this conversation") via Microsoft 365 Agents SDK
+In this order:
+
+1. **Agent quality:** a fixed set of made-up test maps, run through the real agents and scored in Foundry, to see whether a changed prompt is better. It contains no texts of users.
+2. **Instructions page:** an admin changes the instructions of an agent in the app, with versions and a way back.
+3. **2–4 humans per map:** sharing, roles, presence, live cursors. A map in a Teams channel needs this.
+4. **Teams tab** (personal + channel; meeting side panel and stage), which shows the web app.
+5. **Teams agent** ("@MindMapTogether add the ideas from this conversation") via Microsoft 365 Agents SDK. It calls our API. It only sees messages that mention it, unless the owner of the team allows it to read the channel.
+
+After that:
+
 - OneDrive/SharePoint document picker
 - PDF export, Planner export
 - AI Gateway (API Management) with token quotas
