@@ -35,6 +35,7 @@ tests/                              Domain, Application, Infrastructure, Agents 
 infra/                              Bicep templates
 docs/adr/, docs/agents/             decisions, agent prompt design notes
 docs/setup-entra.md                 app registrations for sign-in
+docs/setup-deploy.md                the Azure environment and deployment
 ```
 
 References point inward: Domain ← Application ← Infrastructure and Agents ← Api. Domain references nothing. Application and Agents never reference Infrastructure; they use interfaces.
@@ -51,6 +52,7 @@ Run from the repository root.
 | Test | `dotnet test` and `npm test` |
 | Check lint and formatting | `npm run lint` |
 | Fix formatting | `npm run format` |
+| Check the Bicep templates (no output is good) | `az bicep lint --file infra/main.bicep` |
 
 ## Coding conventions
 

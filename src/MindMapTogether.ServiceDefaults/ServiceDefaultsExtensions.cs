@@ -1,3 +1,5 @@
+using Azure.Identity;
+using Azure.Monitor.OpenTelemetry.AspNetCore;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,18 +41,20 @@ public static class ServiceDefaultsExtensions
     }
 
     /// <summary>
-    /// Maps /health (all checks) and /alive (liveness only). Development only: exposing health
-    /// details publicly has security implications, see https://aka.ms/aspire/healthchecks.
+    /// Maps /alive, with which Container Apps checks that the process still answers. It says one word.
+    /// In development also /health with all checks: in public, that tells too much about what is
+    /// behind the API, see https://aka.ms/aspire/healthchecks.
     /// </summary>
     public static WebApplication MapDefaultEndpoints(this WebApplication app)
     {
+        app.MapHealthChecks(AlivenessEndpointPath, new HealthCheckOptions
+        {
+            Predicate = registration => registration.Tags.Contains(LiveTag),
+        }).AllowAnonymous();
+
         if (app.Environment.IsDevelopment())
         {
             app.MapHealthChecks(HealthEndpointPath).AllowAnonymous();
-            app.MapHealthChecks(AlivenessEndpointPath, new HealthCheckOptions
-            {
-                Predicate = registration => registration.Tags.Contains(LiveTag),
-            }).AllowAnonymous();
         }
 
         return app;
@@ -78,10 +82,21 @@ public static class ServiceDefaultsExtensions
                         && !context.Request.Path.StartsWithSegments(AlivenessEndpointPath))
                 .AddHttpClientInstrumentation());
 
-        // Set by Aspire locally. The Application Insights exporter is added in build step 4.
+        // Set by Aspire locally.
         if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]))
         {
             openTelemetry.UseOtlpExporter();
+        }
+
+        // Set by the Bicep templates in Azure. It says where to send telemetry; being allowed to do
+        // so takes the identity of the app.
+        if (builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"] is { Length: > 0 } connectionString)
+        {
+            openTelemetry.UseAzureMonitor(options =>
+            {
+                options.ConnectionString = connectionString;
+                options.Credential = new DefaultAzureCredential();
+            });
         }
     }
 }

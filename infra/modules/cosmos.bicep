@@ -1,7 +1,8 @@
 param name string
 param location string
 param tags object
-param principalId string
+param apiPrincipalId string
+param developerPrincipalId string
 
 var databases = [
   { name: 'mindmap', defaultTtl: -1 }
@@ -42,14 +43,18 @@ resource dataContributor 'Microsoft.DocumentDB/databaseAccounts/sqlRoleDefinitio
   name: '00000000-0000-0000-0000-000000000002'
 }
 
-resource roleAssignment 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2025-10-15' = {
-  parent: account
-  name: guid(account.id, principalId, dataContributor.id)
-  properties: {
-    principalId: principalId
-    roleDefinitionId: dataContributor.id
-    scope: account.id
+// One at a time: an account refuses two changes at once.
+@batchSize(1)
+resource roleAssignments 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2025-10-15' = [
+  for principalId in [developerPrincipalId, apiPrincipalId]: {
+    parent: account
+    name: guid(account.id, principalId, dataContributor.id)
+    properties: {
+      principalId: principalId
+      roleDefinitionId: dataContributor.id
+      scope: account.id
+    }
   }
-}
+]
 
 output endpoint string = account.properties.documentEndpoint

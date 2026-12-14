@@ -1,7 +1,14 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/Azure/azure-dev/main/schemas/v1.0/azure.yaml.json
-# The API and the web app are added as services in build step 4 (see README section 19).
+# See docs/setup-deploy.md.
 name: mindmaptogether
 infra:
   provider: bicep
   path: infra
   module: main
+services:
+  # The API, which also serves the web app. There is no Dockerfile: azd lets the .NET SDK make the
+  # image, which works without Docker.
+  api:
+    project: src/MindMapTogether.Api
+    language: dotnet
+    host: containerapp

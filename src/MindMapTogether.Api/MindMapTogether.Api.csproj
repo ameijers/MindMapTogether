@@ -5,6 +5,13 @@
     <UserSecretsId>mindmaptogether-api</UserSecretsId>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <!-- azd builds the image with `dotnet publish`, without a Dockerfile. This base image has no shell
+         or package manager, and runs as a normal user. -->
+    <ContainerFamily>noble-chiseled</ContainerFamily>
+    <WebAppRoot>$(MSBuildThisFileDirectory)../web/</WebAppRoot>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="Azure.Identity" />
     <PackageReference Include="Microsoft.Azure.SignalR" />
@@ -22,5 +29,16 @@
     <ProjectReference Include="../MindMapTogether.Infrastructure/MindMapTogether.Infrastructure.csproj" />
     <ProjectReference Include="../MindMapTogether.ServiceDefaults/MindMapTogether.ServiceDefaults.csproj" />
   </ItemGroup>
+
+  <!-- Publishing includes the web app, which the API serves (docs/adr/0005-azure-hosting.md). Ordinary
+       builds and tests do not need Node.js. -->
+  <Target Name="BuildWebApp" AfterTargets="ComputeFilesToPublish">
+    <Exec WorkingDirectory="$(WebAppRoot)" Command="npm ci" Condition="!Exists('$(WebAppRoot)node_modules')" />
+    <Exec WorkingDirectory="$(WebAppRoot)" Command="npm run build" />
+    <ItemGroup>
+      <WebAppFile Include="$(WebAppRoot)dist/**" />
+      <ResolvedFileToPublish Include="@(WebAppFile->'%(FullPath)')" RelativePath="wwwroot/%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 
 </Project>

@@ -10,7 +10,8 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Never stop halfway through a deployment.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend:
@@ -57,3 +58,60 @@ jobs:
       - run: npm run format:check
       - run: npm run build
       - run: npm test
+
+  infrastructure:
+    name: Infrastructure (Bicep)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      # Bicep only fails on errors, but we accept no warnings either.
+      - name: Check the templates
+        run: |
+          az bicep install
+          az bicep lint --file infra/main.bicep 2>&1 | tee lint.txt
+          ! grep -E "Warning|Error" lint.txt
+
+  # Optional. Only runs after the setup in docs/setup-deploy.md.
+  deploy:
+    name: Deploy to Azure (dev)
+    needs: [backend, frontend, infrastructure]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Azure trusts this GitHub environment, and only this one.
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      # Ids, not keys. They are GitHub secrets because the logs of a public repository are public.
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      AZURE_CONTAINER_REGISTRY_ENDPOINT: ${{ secrets.AZURE_CONTAINER_REGISTRY_ENDPOINT }}
+      AZURE_ENV_NAME: dev
+      AZURE_LOCATION: swedencentral
+      AZURE_RESOURCE_GROUP: rg-mindmaptogether-dev
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/web/package-lock.json
+      - uses: Azure/setup-azd@v2
+      - name: Sign in to Azure
+        run: azd auth login --client-id "$AZURE_CLIENT_ID" --tenant-id "$AZURE_TENANT_ID" --federated-credential-provider github
+      - name: Describe the environment
+        run: |
+          azd env new "$AZURE_ENV_NAME" --subscription "$AZURE_SUBSCRIPTION_ID" --location "$AZURE_LOCATION" --no-prompt
+          azd env set AZURE_RESOURCE_GROUP "$AZURE_RESOURCE_GROUP"
+          azd env set AZURE_CONTAINER_REGISTRY_ENDPOINT "$AZURE_CONTAINER_REGISTRY_ENDPOINT"
+      # Only the app. Changing the infrastructure needs more rights than a public repository should have.
+      - run: azd deploy --no-prompt

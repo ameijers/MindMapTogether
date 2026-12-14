@@ -2,6 +2,7 @@ using MindMapTogether.Api.Hubs;
 using MindMapTogether.Api.Maps;
 using MindMapTogether.Api.RateLimiting;
 using MindMapTogether.Api.Security;
+using MindMapTogether.Api.Web;
 using MindMapTogether.Application;
 using MindMapTogether.Application.Chat;
 using MindMapTogether.Application.Maps;
@@ -19,6 +20,7 @@ builder.AddInfrastructure();
 builder.AddEntraSignIn();
 builder.AddUserRateLimits();
 builder.AddMapHub();
+builder.AddWebApp();
 
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = MaxRequestBytes);
 builder.Services.AddProblemDetails();
@@ -37,6 +39,7 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseWebApp();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
@@ -45,5 +48,6 @@ app.MapDefaultEndpoints();
 app.MapConfigEndpoint();
 app.MapMapEndpoints();
 app.MapMapHub();
+app.MapWebApp();
 
 await app.RunAsync();

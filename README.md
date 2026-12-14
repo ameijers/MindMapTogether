@@ -371,7 +371,7 @@ flowchart TB
 
 | Component | Responsibility |
 |---|---|
-| **Web app** | Single-page app: canvas, chat, outcome, documents, settings. Talks to the API over REST and SignalR. Static hosting (Azure Static Web Apps or served from the API container). |
+| **Web app** | Single-page app: canvas, chat, outcome, documents, settings. Talks to the API over REST and SignalR. Served by the API. |
 | **API** | Authentication, authorisation, map CRUD, operation engine, SignalR hub, document upload, exports, cost tracking, budget enforcement. Hosts the agent runtime in phase 1 (in-process, background work via a queue/channel). |
 | **Operation engine** | Validates and applies operations, assigns sequence numbers, persists them, updates the map snapshot, broadcasts to clients. The only component that changes map state. |
 | **Agent runtime** | Agent definitions, orchestration (Facilitator as manager), tools that translate into operations, usage capture. Can be split into its own container app or moved to Foundry hosted agents later without changing the API contract. |
@@ -434,11 +434,13 @@ Blazor was considered (one language end to end), but its mind-map/canvas librari
 
 | Area | Choice |
 |---|---|
-| Hosting | Azure Container Apps (API), Azure Static Web Apps or API-served static files (web app) |
+| Hosting | Azure Container Apps, one instance. The API also serves the web app, so there is one address and one deployment ([ADR 0005](docs/adr/0005-azure-hosting.md)) |
+| Models | `fast-model` (gpt-6-luna), `reasoning-model` (gpt-6.1-sol) and `embedding-model` (text-embedding-3-large), in the EU data zone |
+| Container images | Azure Container Registry. The .NET SDK makes the image; no Dockerfile |
 | IaC | Bicep, deployed with Azure Developer CLI (`azd`) |
-| Secrets | Azure Key Vault; managed identity everywhere; no keys in config |
-| CI/CD | GitHub Actions (build, test, `azd deploy`) |
-| Region | One EU region (e.g. Sweden Central or West Europe), depending on Foundry model availability |
+| Secrets | Managed identity everywhere, keys switched off on every service. Azure Key Vault for what can't do without a secret; empty so far |
+| CI/CD | GitHub Actions: build, test, check the templates, and optionally `azd deploy` |
+| Region | Sweden Central (parameter) |
 
 ---
 
@@ -625,13 +627,17 @@ Multi-tenancy is mostly a configuration and data-partitioning concern. Rules to 
 - Treat document content and web content as **untrusted** in agent prompts (prompt-injection hygiene: clearly delimited, never treated as instructions).
 - Rate limiting per user, set in `RateLimits`. Defaults per minute: 300 REST requests, 120 operations, messages and joins, and 1,200 presence updates. A hub filter limits the calls inside a SignalR connection, because the ASP.NET Core rate limiter only sees the connection itself.
 - Audit trail through the operation log and usage records.
-- Data stays in the selected EU region.
+- Data stays in the selected EU region. Model calls can be handled in other EU regions, not outside the EU.
+- Azure services accept only Entra ID sign-in. The API and the developer have only the roles they need ([infra/README.md](infra/README.md#access)).
+- Other sites can't show the app in a frame. The Teams tab (phase 2) needs an exception.
 
 ---
 
 ## 16. Observability
 
-- OpenTelemetry tracing, metrics and logs from the API and agent runtime to **Application Insights**.
+- OpenTelemetry tracing, metrics and logs from the API and agent runtime to **Application Insights**, signed in with the managed identity. Locally they go to the Aspire dashboard.
+- `/alive` says whether the process answers; Container Apps restarts it if not. `/health` with all checks is only open in development.
+- Logging stops for the day at 1 GB (parameter), so that a mistake can't become expensive.
 - Agent Framework / Foundry tracing for model calls, tool calls, latency and token usage; Application Insights connected to the Foundry project.
 - Every span carries `tenantId`, `mapId`, `runId`, `agentName`, `phase`.
 - Dashboards: active maps, runs per day, cost per agent/model, failed runs, document ingestion failures, p95 agent latency.
@@ -691,6 +697,7 @@ Multi-tenancy is mostly a configuration and data-partitioning concern. Rules to 
 ├─ docs/
 │  ├─ adr/                        ← architecture decision records
 │  ├─ agents/                     ← agent prompt design notes
+│  ├─ setup-deploy.md             ← the Azure environment and deployment
 │  └─ setup-entra.md              ← app registrations for sign-in
 ├─ src/
 │  ├─ MindMapTogether.AppHost/          ← .NET Aspire orchestration (local dev)
@@ -754,11 +761,14 @@ The storage tests start the Cosmos DB emulator themselves. Without a container e
 ### Deploy
 
 ```bash
-azd auth login
-azd up          # provision infra (Bicep) + deploy
+azd provision --preview     # what would change
+azd provision               # create or update the resources (Bicep)
+azd deploy                  # build and deploy the API with the web app
 ```
 
-Configuration lives in `appsettings.json` + environment variables set by `azd`; secrets only in Key Vault.
+[docs/setup-deploy.md](docs/setup-deploy.md) has the one-time preparation, the costs, and deploying from GitHub Actions.
+
+Configuration lives in `appsettings.json` and in environment variables that the Bicep templates set. Those contain addresses and ids, no keys.
 
 ### Access model: who can reach what
 
@@ -795,7 +805,6 @@ Because Claude Code acts with your credentials, its access is limited in three w
 
 ## 20. Open questions
 
-- Which Foundry models for the "fast" and "reasoning" tiers? (Decide when provisioning; check EU-region availability and price.)
 - Exact Foundry IQ knowledge base API and limits per map (one knowledge source per map vs a shared index with filters). Default assumption: one shared index per environment with `tenantId`/`mapId` filters.
 - Retention: how long to keep operation logs and documents of deleted maps?
 - Should humans see each other's private chat with an agent, or is all chat shared? (Default: all shared.)
