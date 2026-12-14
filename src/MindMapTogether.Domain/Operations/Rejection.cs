@@ -40,6 +40,7 @@ public enum RejectionReason
     EdgeNotFound,
     SuggestionNotFound,
     OperationNotFound,
+    OutcomeItemNotFound,
 
     /// <summary>The central topic cannot be moved, merged or deleted.</summary>
     RootNodeProtected,

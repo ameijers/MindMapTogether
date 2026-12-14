@@ -147,6 +147,10 @@ Every map moves through six phases. The Facilitator suggests when to move on, bu
 
 The phases don't have to run in a straight line: a user can go back from Challenge to Diverge to explore a new direction.
 
+- **A suggestion to move on** appears in a bar below the top bar, with **Go to …** and **Not now**. It isn't part of "Accept all", because it changes the way of working for everybody. Choosing a phase closes other suggestions about it.
+- **The lead agent starts by itself** when the phase changes. Clicking through several phases counts as one change. In Seed nobody starts, and in Ground only when the map has documents.
+- **The Facilitator prefers the lead agent** when it picks a speaker. A clear request for something else goes first.
+
 ---
 
 ## 5. The agent team
@@ -161,8 +165,8 @@ All agents are built with **Microsoft Agent Framework (.NET)** and run on **Foun
 | **Explorer** | Expands branches with new ideas, angles, analogies and alternatives. Avoids duplicates by checking the map first. | Diverge, on request | Fast |
 | **Researcher** | Searches the map's knowledge base (and optionally the web) to add evidence, cite sources and flag claims that conflict with the documents. | Ground, whenever documents are relevant | Fast or reasoning |
 | **Critic** | Devil's advocate. Adds risks, open questions, missing perspectives and contradictions. Constructive: every risk comes with a possible mitigation question. | Challenge, after large changes | Reasoning |
-| **Structurer** | Keeps the map tidy: proposes merges, re-parenting, clustering, renaming and priorities. Never deletes; only proposes. | Converge, when the map grows large | Fast |
-| **Builder** | Maintains the Outcome (summary, key ideas, decisions, open questions, next steps) and prepares exports. | Shape, and continuously in the background in light mode | Reasoning |
+| **Structurer** | Keeps the map tidy: proposes merges, re-parenting, clustering in new groups, renaming and priorities. Never deletes; only proposes. | Converge, when the map grows large | Fast |
+| **Builder** | Maintains the Outcome (summary, key ideas, decisions, open questions, next steps) and prepares exports. | Shape, and continuously in the background in light mode | Reasoning; fast in the background |
 
 Later: optional **domain specialists** (e.g. Tech Architect, Market Analyst, UX Designer, Finance) that users can switch on per map. The agent registry must therefore be data-driven (agent definitions in configuration, not hard-coded classes per agent where avoidable).
 
@@ -175,31 +179,32 @@ Agents interact with the map only through tools. All write tools create **propos
 | `get_map_summary` | Compact text representation of the map (titles, types, hierarchy, statuses), limited to a token budget | All |
 | `get_subtree(nodeId, depth)` | Full detail of a branch | All |
 | `search_nodes(query)` | Find existing nodes (avoid duplicates) | All |
-| `propose_nodes(nodes[])` | Propose new nodes, each with a parent, label, body, type and later sources. Several in one call, because small models rarely call a tool more than once at a time | Explorer, Researcher, Critic, Facilitator |
-| `propose_update(nodeId, changes)` | Propose a change to a node | Structurer, Researcher |
-| `propose_move(nodeId, newParentId)` | Propose re-parenting | Structurer |
-| `propose_merge(nodeIds[], mergedLabel)` | Propose merging duplicates | Structurer |
+| `propose_nodes(nodes[])` | Propose new nodes, each with a parent, label, body, type and later sources. Several in one call, because small models rarely call a tool more than once at a time. An evidence node must name a passage that `search_documents` returned in the same turn | Explorer, Researcher, Critic, Structurer, Facilitator |
+| `propose_update(changes[])` | Propose changes to nodes | Structurer, Researcher |
+| `propose_move(moves[])` | Propose re-parenting, also to a group that is itself still a suggestion | Structurer |
+| `propose_merge(merges[])` | Propose merging duplicates | Structurer |
 | `propose_link(fromId, toId, relation)` | Propose a cross-link | Structurer, Critic, Researcher |
-| `set_priority(nodeId, priority)` | Propose a priority | Structurer |
+| `set_priority(priorities[])` | Propose priorities | Structurer |
 | `search_documents(query)` | Retrieve passages from the map's knowledge base with citations | Researcher (others may request it via the Facilitator) |
 | `raise_hand(summary)` | Post a collapsed hand raise instead of a full message | All except Facilitator |
 | `ask_humans(questions[])` | Ask the group one to three questions in one message, each optionally with quick-reply options | Facilitator |
-| `update_outcome(section, content)` | Update a section of the Outcome | Builder |
+| `update_outcome(summary, keyIdeas[], …)` | Update one or more sections of the Outcome. What people wrote stays (§9) | Builder |
 | `set_phase(phase)` | Propose a phase change (humans confirm) | Facilitator |
 
 There is no tool for posting in the chat: what an agent writes as its answer is its message. That makes it possible to show the text while it is being written. Nodes proposed in the same turn are linked to the message.
 
-The Facilitator and the Explorer exist now, with the tools they need. The other agents and their tools follow in later build steps.
+`search_documents` finds nothing until maps can have documents (build step 7). Until then the Researcher says so.
 
 ### 5.3 Orchestration
 
 - Pattern: **group chat with a manager**. The Facilitator acts as the manager that picks the next speaker (Agent Framework group-chat / Magentic-style orchestration). It uses the built-in group chat of the Agent Framework with our own manager.
 - A model only picks the speaker when nobody was mentioned; the rules of §6.1 are code. That choice runs on the fast model, because it is made for most messages.
 - Agents run in the background in the API, one round per map at a time. See [ADR 0006](docs/adr/0006-agent-runtime.md).
-- Parallelism: during Diverge, the Facilitator may run several Explorer calls concurrently on different branches.
+- Parallelism: during Diverge, the Facilitator may run several Explorer calls concurrently on different branches, at most three. Together they post one message, so they count as one answer.
+- The Builder also works outside the group chat: `OutcomeKeeper` updates the Outcome in the background (§9).
 - Context: agents never receive the full map by default. They get `get_map_summary` (budgeted) plus the relevant subtree and the last N chat messages. This keeps cost down and quality up.
 - Every agent call is tagged with `mapId`, `runId`, `agentName` and `phase` for tracing and cost attribution.
-- Agents must be robust to concurrent human edits: a proposal that refers to a node deleted meanwhile is refused, and the agent hears why.
+- Agents must be robust to concurrent human edits: a proposal that refers to a node deleted meanwhile is refused, and the agent hears why. When open suggestions are dropped because somebody removed what they were about, a system message in the chat says so.
 
 ### 5.4 Agent behaviour rules (system-prompt level)
 
@@ -222,7 +227,7 @@ Agents are full members of the group. To keep the chat readable with up to 4 hum
 - **Who can ask:** Owners and Editors. Messages of Viewers don't start agents, because that costs money and changes the map.
 - **Reply cap:** after each human message, at most **2 agents** reply with a full message. Others that have something to add post a **hand raise** (collapsed).
 - **Cooldown:** an agent doesn't speak twice in a row without a human message in between (except during autopilot).
-- **Summaries:** the Facilitator posts a short recap every ~10 messages or when a new human joins.
+- **Summaries:** the Facilitator posts a short recap every ~10 messages, and when somebody opens the map who missed at least five messages since their last one and since the last recap. Opening a map as a Viewer doesn't start one.
 - **Humans first:** if a human is typing, agents wait (typing indicator from the client, short debounce).
 
 ### 6.2 Multiple humans (phase 2)
@@ -281,7 +286,11 @@ The map is the primary result. The **Outcome tab** is a live, structured view of
 - **Key ideas:** the accepted, highest-priority ideas, linked to nodes.
 - **Decisions:** decision nodes with rationale.
 - **Open questions and risks:** unresolved questions and risks, with mitigations where known.
-- **Next steps:** action items with optional owner and due date.
+- **Next steps:** action items with optional owner and due date. The Builder only fills these in when people mentioned them.
+
+**Human edits win.** What a person writes or changes is marked with their name, and agents can't change or remove it. What a person removes doesn't come back. Clearing the summary lets the Builder write it again. These are rules in the operation engine. See [ADR 0007](docs/adr/0007-outcome-ownership.md).
+
+**Background updates** follow accepted changes that matter: nodes, priorities, merges, deletions and the phase, but not places on the canvas or chat. They start after 30 seconds without changes (10 in Shape), or after 3 minutes of continuous work, at most once per 2 minutes, and on a map with at least five nodes. Only accepted nodes count.
 
 ### Export formats
 
@@ -315,14 +324,19 @@ Each agent is mapped to a Foundry model **deployment** in configuration, so mode
     "Deployment": "reasoning-model",
     "MaxOutputTokens": 1500,                           // per model call, including its thinking
     "ReasoningEffort": "Low",
+    "LeadsPhase": "Seed",
     "Tools": ["get_map_summary", "propose_nodes", "ask_humans"]
   },
   // The others have the same settings.
   "Explorer":    { "Deployment": "fast-model",      "MaxOutputTokens": 1200 },
   "Researcher":  { "Deployment": "fast-model",      "MaxOutputTokens": 1500 },
-  "Critic":      { "Deployment": "reasoning-model", "MaxOutputTokens": 1200 },
-  "Structurer":  { "Deployment": "fast-model",      "MaxOutputTokens": 1500 },
+  "Critic":      { "Deployment": "reasoning-model", "MaxOutputTokens": 2000 },
+  "Structurer":  { "Deployment": "fast-model",      "MaxOutputTokens": 2000 },
   "Builder":     { "Deployment": "reasoning-model", "MaxOutputTokens": 3000 }
+},
+"AgentRuntime": {
+  // For small jobs that happen often: picking a speaker, recaps, and the Outcome in the background.
+  "LightDeployment": "fast-model"
 }
 ```
 
@@ -342,6 +356,7 @@ Only **Foundry models** are used for now. `GET /api/agents` tells the web app wh
 - Send compact map summaries instead of full maps; cap chat history.
 - Use prompt caching where the model supports it (stable system prompts first, variable content last).
 - Debounce agent triggers (don't call agents on every keystroke or node move).
+- Do work that nobody asked for, such as recaps and background updates of the Outcome, with the fast model.
 - Show the estimate before every autopilot run.
 
 ---
@@ -537,7 +552,7 @@ record Operation(
 record AppliedOperation(Operation Operation, ChangeSet Changes);
 
 record AgentRun(
-  string Id, string TenantId, string MapId, RunMode Mode /* Interactive, Autopilot */,
+  string Id, string TenantId, string MapId, RunMode Mode /* Interactive, Autopilot, Background */,
   int RoundsRequested, int RoundsCompleted, decimal Budget, decimal CostSoFar,
   AcceptancePolicy Policy, string? FocusNodeId, RunStatus Status,
   string StartedBy, DateTimeOffset StartedAt, DateTimeOffset? EndedAt);
@@ -550,11 +565,16 @@ record UsageRecord(
 
 record Outcome(string MapId, string Summary, IReadOnlyList<OutcomeItem> KeyIdeas,
   IReadOnlyList<OutcomeItem> Decisions, IReadOnlyList<OutcomeItem> OpenQuestions,
-  IReadOnlyList<NextStep> NextSteps, DateTimeOffset UpdatedAt);
+  IReadOnlyList<NextStep> NextSteps, DateTimeOffset UpdatedAt,
+  Actor? SummaryEditedBy, IReadOnlyList<RemovedOutcomeItem>? Removed);
 
-record OutcomeItem(string Id, string Text, string? Detail, string? NodeId);
+// EditedBy: the person who wrote it; null when it belongs to the Builder.
+record OutcomeItem(string Id, string Text, string? Detail, string? NodeId, Actor? EditedBy);
 
-record NextStep(string Id, string Text, string? Owner, DateOnly? DueDate, string? NodeId);
+record NextStep(string Id, string Text, string? Owner, DateOnly? DueDate, string? NodeId, Actor? EditedBy);
+
+// What people took out, so that the Builder doesn't bring it back.
+record RemovedOutcomeItem(OutcomeSection Section, string Id, string Text, string? NodeId);
 
 record DocumentInfo(string Id, string TenantId, string MapId, string FileName, string BlobPath,
   long SizeBytes, DocumentStatus Status, string? Error, DateTimeOffset UploadedAt);
@@ -568,15 +588,17 @@ Every change to a map is an operation. Clients and agents send **intents**; the 
 
 ### Operation types
 
-`AddNode`, `UpdateNode`, `MoveNode` (re-parent/reorder), `SetNodePosition`, `DeleteNode` (soft), `AddEdge`, `DeleteEdge`, `MergeNodes`, `SetPriority`, `AcceptSuggestion`, `RejectSuggestion`, `AcceptRun`, `RejectRun`, `SetPhase`, `UpdateOutcome`, `Undo` (inverse of a previous operation by the same actor).
+`AddNode`, `UpdateNode`, `MoveNode` (re-parent/reorder), `SetNodePosition`, `DeleteNode` (soft), `AddEdge`, `DeleteEdge`, `MergeNodes`, `SetPriority`, `AcceptSuggestion`, `RejectSuggestion`, `AcceptRun`, `RejectRun`, `SetPhase`, `UpdateOutcome`, `SetOutcomeItem`, `RemoveOutcomeItem`, `Undo` (inverse of a previous operation by the same actor).
 
 ### Rules
 
-- **Status:** the server decides whether an operation is `Accepted` or `Proposed`; the sender can't choose. Only humans can accept, reject, undo or set a node's position.
+- **Status:** the server decides whether an operation is `Accepted` or `Proposed`; the sender can't choose. Only humans can accept, reject, undo, set a node's position or change single items of the Outcome.
 - **Root:** the central topic can't be moved, merged or deleted.
 - **Delete** removes the whole branch and its cross-links.
 - **Merge:** the first node survives with the new label and takes over the children, cross-links, sources, tags and text of the others.
-- **Ghosts:** accepting a node also accepts the ghosts above it; rejecting a node also rejects the ghosts below it. A human can't build on a ghost before accepting it.
+- **Ghosts:** accepting a node also accepts the ghosts above it; rejecting a node also rejects the ghosts below it. A human can't build on a ghost before accepting it. Accepting a move into a ghost also accepts that ghost.
+- **Phase:** choosing a phase closes open proposals for another one. `AcceptRun` and `RejectRun` leave a proposed phase alone.
+- **Outcome:** agents send whole lists, people one item at a time. What belongs to people stays (§9).
 - **Outdated proposals:** when an item is removed, open proposals about it are rejected. A proposal that no longer fits the map can't be accepted. `AcceptRun` accepts what still fits and leaves the rest open.
 - **Undo** works per field and only on your own operations. Later changes by others to other fields are kept. If the same field has changed since, or others have built on the result, undo is refused. Undoing an undo is a redo.
 - **Stale `baseVersion`:** not an error. The intent is checked against the latest state.
@@ -766,7 +788,7 @@ dotnet run --project src/MindMapTogether.AppHost
 
 The web app runs on http://localhost:5173. The port is fixed because it is in the app registration.
 
-**Demo page:** http://localhost:5173/demo.html, also without the rest of the app through `npm --prefix src/web run dev`. Run only one of the two: Vite refuses to start twice for one project. The page shows a sample map with ghosts, hand raises and a checkpoint, with the real components and a stand-in for the server in the browser. It needs no API, sign-in or Azure, and isn't part of the production build. `demo.html?role=Viewer` shows the map as a viewer sees it.
+**Demo page:** http://localhost:5173/demo.html, also without the rest of the app through `npm --prefix src/web run dev`. Run only one of the two: Vite refuses to start twice for one project. The page shows a sample map with ghosts, hand raises, a checkpoint, a suggested phase and an Outcome, with the real components and a stand-in for the server in the browser. It needs no API, sign-in or Azure, and isn't part of the production build. `demo.html?role=Viewer` shows the map as a viewer sees it.
 
 Local development uses the Cosmos DB emulator and Azurite. Foundry models, Content Understanding and AI Search have no local emulator: local runs use a **dev Azure environment** (provisioned with `azd provision`) through `DefaultAzureCredential` (your Azure CLI login). A `FakeChatModel` is available for tests and offline UI work.
 

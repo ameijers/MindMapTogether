@@ -89,7 +89,7 @@ public sealed class AgentToolboxTests : IDisposable
             $"Suggested as {round.Aliases.Of(_result.ProposedNodeIds[0])}.",
             "There is no node n99. It may have been deleted.",
             $"Suggested as {round.Aliases.Of(_result.ProposedNodeIds[1])}."]);
-        (await tools.ProposeNodesAsync([], Cancel)).ShouldBe("There was no node.");
+        (await tools.ProposeNodesAsync([], Cancel)).ShouldBe("The list was empty.");
     }
 
     [Fact]

@@ -20,6 +20,7 @@ import { wideScreen } from '../theme/useSystemTheme';
 import { ConnectionBanner } from './ConnectionBanner';
 import { LeftPanel } from './LeftPanel';
 import { RightPanel } from './RightPanel';
+import { PhaseSuggestion } from './PhaseSuggestion';
 import { useMapStore, useUi } from './RoomContext';
 import { TopBar } from './TopBar';
 
@@ -93,6 +94,7 @@ export function Room() {
     <div className={styles.room}>
       <TopBar />
       <ConnectionBanner />
+      {isLoaded && <PhaseSuggestion />}
       <div className={styles.body}>
         {isLoaded ? (
           <>

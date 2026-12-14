@@ -95,7 +95,7 @@ public sealed class AgentDispatcherTests : IDisposable
 
         await SendAsync(_fixture, dispatcher, AgentFixture.Alice, "First");
         await UntilAsync(() => _fixture.Notifier.Messages.Count == 1);
-        dispatcher.Enqueue(new AgentTrigger(AgentFixture.Tenant, "deleted-map", "alice"));
+        dispatcher.Enqueue(new AgentTrigger(AgentFixture.Tenant, "deleted-map", "alice", AgentTriggerKind.NewMap));
         await SendAsync(_fixture, dispatcher, AgentFixture.Alice, "Second");
 
         await UntilAsync(() => _fixture.Notifier.Messages.Count == 2);
@@ -139,7 +139,7 @@ public sealed class AgentDispatcherTests : IDisposable
         AgentFixture fixture, AgentDispatcher dispatcher, Actor author, string text)
     {
         var message = await fixture.PostAsync(author, text, ["explorer"]);
-        dispatcher.Enqueue(new AgentTrigger(AgentFixture.Tenant, AgentFixture.MapId, author.Id, message.Id));
+        dispatcher.Enqueue(new AgentTrigger(AgentFixture.Tenant, AgentFixture.MapId, author.Id, AgentTriggerKind.Message, message.Id));
     }
 
     private static async Task UntilAsync(Func<bool> condition)

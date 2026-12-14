@@ -227,4 +227,46 @@ public sealed class SuggestionTests
         _map.Refused(new AcceptRunPayload(Scenario.Run)).ShouldBe(RejectionReason.NothingPending);
         _map.Refused(new RejectRunPayload(Scenario.Run)).ShouldBe(RejectionReason.NothingPending);
     }
+
+    [Fact]
+    public void A_move_into_a_suggested_group_accepts_that_group_too()
+    {
+        _map.WithNodes("a", "b");
+        _map.Propose(new AddNodePayload("group", Scenario.Root, "Group"));
+        var move = _map.Propose(new MoveNodePayload("a", "group"));
+        _map.Node("group").Status.ShouldBe(SuggestionStatus.Proposed, "a suggestion changes nothing yet");
+
+        _map.Refused(new MoveNodePayload("b", "group")).ShouldBe(RejectionReason.DependsOnProposal);
+        _map.Do(new AcceptSuggestionPayload(move));
+
+        _map.Node("group").Status.ShouldBe(SuggestionStatus.Accepted);
+        _map.Node("a").ParentId.ShouldBe("group");
+    }
+
+    [Fact]
+    public void Moves_into_a_group_are_dropped_when_the_group_is_rejected()
+    {
+        _map.WithNodes("a");
+        _map.Propose(new AddNodePayload("group", Scenario.Root, "Group"));
+        var move = _map.Propose(new MoveNodePayload("a", "group"));
+
+        _map.Do(new RejectSuggestionPayload("group"));
+
+        _map.State.ProposedChanges[move].Status.ShouldBe(SuggestionStatus.Rejected);
+    }
+
+    [Fact]
+    public void Proposals_that_became_pointless_are_counted_but_not_those_that_were_turned_down()
+    {
+        _map.WithNodes("a", "a>b");
+        _map.Propose(new SetPriorityPayload("b", Priority.High));
+        _map.Propose(new UpdateNodePayload("a", "Better name"));
+        var turnedDown = _map.Propose(new SetPriorityPayload("a", Priority.Low));
+
+        Discarded(_map.Do(new RejectSuggestionPayload(turnedDown))).ShouldBe(0);
+        Discarded(_map.Do(new DeleteNodePayload("a"))).ShouldBe(2);
+
+        static int Discarded(AppliedOperation applied) =>
+            applied.Changes.CountDiscardedProposals(applied.Operation.Payload);
+    }
 }

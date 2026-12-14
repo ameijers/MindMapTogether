@@ -15,6 +15,10 @@ export type Priority = (typeof priorities)[number];
 export const relations = ['RelatedTo', 'DependsOn', 'Contradicts', 'Supports'] as const;
 export type Relation = (typeof relations)[number];
 
+/** The lists of the outcome. The summary is a single text. */
+export const outcomeSections = ['KeyIdeas', 'Decisions', 'OpenQuestions', 'NextSteps'] as const;
+export type OutcomeSection = (typeof outcomeSections)[number];
+
 export type SuggestionStatus = 'Accepted' | 'Proposed' | 'Rejected';
 export type MapRole = 'Viewer' | 'Editor' | 'Owner';
 export type MessageKind = 'Message' | 'HandRaise' | 'Summary' | 'Checkpoint' | 'System';
@@ -123,7 +127,22 @@ export type OperationPayload =
   | { readonly kind: 'AcceptRun'; readonly runId: string }
   | { readonly kind: 'RejectRun'; readonly runId: string }
   | { readonly kind: 'SetPhase'; readonly phase: Phase }
+  // Only the Builder sends the lists as well. People change one item at a time.
   | { readonly kind: 'UpdateOutcome'; readonly summary?: string | null }
+  | {
+      readonly kind: 'SetOutcomeItem';
+      readonly section: OutcomeSection;
+      readonly itemId: string;
+      readonly text: string;
+      readonly detail?: string | null;
+      readonly owner?: string | null;
+      readonly dueDate?: string | null;
+    }
+  | {
+      readonly kind: 'RemoveOutcomeItem';
+      readonly section: OutcomeSection;
+      readonly itemId: string;
+    }
   | { readonly kind: 'Undo'; readonly operationId: string };
 
 /** An agent's proposal to change something that is already on the map. */
@@ -137,9 +156,28 @@ export interface ProposedChange {
   readonly createdAt: string;
 }
 
+export interface OutcomeItem {
+  readonly id: string;
+  readonly text: string;
+  /** Next steps do not have this. */
+  readonly detail?: string | null;
+  /** Only next steps have an owner and a due date (yyyy-mm-dd). */
+  readonly owner?: string | null;
+  readonly dueDate?: string | null;
+  /** The node it came from. */
+  readonly nodeId: string | null;
+  /** The person who wrote it; null when it belongs to the Builder. */
+  readonly editedBy: Actor | null;
+}
+
 export interface Outcome {
   readonly mapId: string;
   readonly summary: string;
+  readonly summaryEditedBy: Actor | null;
+  readonly keyIdeas: readonly OutcomeItem[];
+  readonly decisions: readonly OutcomeItem[];
+  readonly openQuestions: readonly OutcomeItem[];
+  readonly nextSteps: readonly OutcomeItem[];
   readonly updatedAt: string;
 }
 

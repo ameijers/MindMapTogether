@@ -61,5 +61,7 @@ public static class SuggestionPolicy
             or RejectSuggestionPayload
             or AcceptRunPayload
             or RejectRunPayload
+            or SetOutcomeItemPayload
+            or RemoveOutcomeItemPayload
             or UndoPayload;
 }

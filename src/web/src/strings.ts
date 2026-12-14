@@ -1,5 +1,6 @@
 import type {
   NodeType,
+  OutcomeSection,
   OutcomeType,
   Phase,
   Priority,
@@ -40,6 +41,13 @@ const outcomeTypes: Record<OutcomeType, string> = {
   ProductConcept: 'Product concept',
   BusinessCase: 'Business case',
   Decision: 'Decision',
+};
+
+const outcomeSections: Record<OutcomeSection, string> = {
+  KeyIdeas: 'Key ideas',
+  Decisions: 'Decisions',
+  OpenQuestions: 'Open questions and risks',
+  NextSteps: 'Next steps',
 };
 
 const statuses: Record<SuggestionStatus, string> = {
@@ -114,6 +122,10 @@ export const strings = {
     rejected: (reason: string) => `That change was not possible. ${reason}`,
     phase: 'Phase',
     phaseOf: (name: string, number: number) => `Phase ${String(number)}: ${name}`,
+    phaseSuggestion: (agent: string, phase: string, goal: string) =>
+      `The ${agent} suggests the phase ${phase}: ${goal.charAt(0).toLowerCase()}${goal.slice(1)}.`,
+    goToPhase: (phase: string) => `Go to ${phase}`,
+    notNow: 'Not now',
     people: 'People on this map',
     peopleHere: (names: string) => `Here now: ${names}`,
     export: 'Export',
@@ -137,9 +149,6 @@ export const strings = {
       activity: 'Activity',
     },
     suggestionCount: (count: number) => plural(count, 'open suggestion', 'open suggestions'),
-    outcomePlaceholder: 'The result of your map',
-    outcomeHint:
-      'Key ideas, decisions, open questions and next steps will be collected here in a later step.',
     activityPlaceholder: 'What the agents do and cost',
     activityHint: 'Agent runs and their costs will show up here.',
   },
@@ -227,6 +236,8 @@ export const strings = {
     RejectRun: 'rejected this with the rest of a run',
     SetPhase: 'changed the phase',
     UpdateOutcome: 'updated the outcome',
+    SetOutcomeItem: 'changed the outcome',
+    RemoveOutcomeItem: 'took something out of the outcome',
     Undo: 'undid an earlier change',
     proposed: 'suggested this',
   },
@@ -267,6 +278,40 @@ export const strings = {
     mentions: 'People and agents',
   },
 
+  outcome: {
+    emptyHint:
+      'The Builder collects the result here as soon as there is enough on the map. You can also write it yourself.',
+    updated: (when: string) => `Updated ${when}`,
+    nothing: 'Nothing yet.',
+    summary: 'Summary',
+    editSummary: 'Edit the summary',
+    summaryHint:
+      'The Builder leaves your text as it is. Clear it to let the Builder write it again.',
+    sections: outcomeSections,
+    add: {
+      KeyIdeas: 'Add a key idea',
+      Decisions: 'Add a decision',
+      OpenQuestions: 'Add a question or risk',
+      NextSteps: 'Add a next step',
+    },
+    edit: (item: string) => `Edit “${item}”`,
+    remove: (item: string) => `Remove “${item}”`,
+    show: (label: string) => `Show “${label}” on the map`,
+    editedBy: (name: string) => `Edited by ${name}`,
+    due: (date: string) => `due ${date}`,
+    itemHint: 'The Builder leaves what you write as it is.',
+    fields: {
+      text: 'Text',
+      detail: {
+        KeyIdeas: 'Explanation',
+        Decisions: 'Reason',
+        OpenQuestions: 'Answer or solution',
+      },
+      owner: 'Owner',
+      dueDate: 'Due date',
+    },
+  },
+
   suggestions: {
     empty: 'Nothing to review',
     emptyHint: 'Suggestions of the agents wait here until you accept or reject them.',
@@ -293,7 +338,6 @@ export const strings = {
       priority: (label: string, priority: string) =>
         `Set the priority of “${label}” to ${priority.toLowerCase()}`,
       clearPriority: (label: string) => `Clear the priority of “${label}”`,
-      phase: (phase: string) => `Go to the phase ${phase}`,
       other: 'Another change',
     },
   },

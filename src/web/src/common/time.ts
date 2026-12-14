@@ -8,6 +8,13 @@ const dayAndClock = new Intl.DateTimeFormat('en', {
   hour12: false,
 });
 
+const day = new Intl.DateTimeFormat('en', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
 const steps = [
   { unit: 'minute', seconds: 60 },
   { unit: 'hour', seconds: 3_600 },
@@ -24,6 +31,11 @@ export function timeAgo(timestamp: string, now = Date.now()): string {
   return step
     ? relative.format(-Math.floor(seconds / step.seconds), step.unit)
     : relative.format(0, 'second');
+}
+
+/** A date without a time, such as 2026-03-01. It is the same day everywhere. */
+export function dateOf(date: string): string {
+  return day.format(new Date(date));
 }
 
 /** The time for today, and the date as well for anything older. */

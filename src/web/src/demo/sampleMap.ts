@@ -171,6 +171,15 @@ const changes: readonly ProposedChange[] = [
     runId: 'run-3',
     createdAt: minutesAgo(6),
   },
+  {
+    id: 'change-3',
+    seq: 40,
+    payload: { kind: 'SetPhase', phase: 'Converge' },
+    status: 'Proposed',
+    createdBy: agent('facilitator'),
+    runId: 'run-3',
+    createdAt: minutesAgo(5),
+  },
 ];
 
 export const sampleSnapshot: Snapshot = {
@@ -190,7 +199,50 @@ export const sampleSnapshot: Snapshot = {
     }),
   ],
   proposedChanges: changes,
-  outcome: { mapId, summary: '', updatedAt: minutesAgo(40) },
+  outcome: {
+    mapId,
+    summary:
+      'A coffee bar for cyclists at the bridge, on the busiest cycle route of the town. Commuters in the morning are the main guests. What the bar earns in winter is still unknown.',
+    summaryEditedBy: null,
+    keyIdeas: [
+      {
+        id: 'idea-1',
+        text: 'Give cyclists a reason to stop that takes as long as a coffee.',
+        detail: 'Charging, washing, pumping up tyres.',
+        nodeId: 'offer',
+        editedBy: null,
+      },
+    ],
+    decisions: [
+      {
+        id: 'decision-1',
+        text: 'The kiosk at the bridge is the place to start.',
+        detail: 'It is on the route, and it is for rent now.',
+        nodeId: 'bridge',
+        editedBy: sam,
+      },
+    ],
+    openQuestions: [
+      {
+        id: 'question-1',
+        text: 'How many cyclists come by in January?',
+        detail: null,
+        nodeId: 'winter',
+        editedBy: null,
+      },
+    ],
+    nextSteps: [
+      {
+        id: 'step-1',
+        text: 'Ask the council for the winter count.',
+        owner: 'Sam',
+        dueDate: '2027-01-15',
+        nodeId: null,
+        editedBy: null,
+      },
+    ],
+    updatedAt: minutesAgo(4),
+  },
 };
 
 let number = 0;

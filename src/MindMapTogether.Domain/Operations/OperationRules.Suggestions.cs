@@ -13,11 +13,7 @@ internal static partial class OperationRules
 
         if (state.Nodes.TryGetValue(id, out var node))
         {
-            // Ancestors too: an accepted node cannot hang from a ghost.
-            return state.With(state.AncestorsOf(node)
-                .Prepend(node)
-                .Where(item => item.Status == SuggestionStatus.Proposed)
-                .Select(item => item with { Status = SuggestionStatus.Accepted }));
+            return AcceptWithAncestors(state, node);
         }
 
         if (state.Edges.TryGetValue(id, out var edge))
@@ -29,13 +25,20 @@ internal static partial class OperationRules
 
         // Mark it as accepted first, so that it is not discarded by its own effect (such as a deletion).
         var change = state.ProposedChanges[id];
-        var step = Perform(
+        var step = PerformProposal(
             state.With(change with { Status = SuggestionStatus.Accepted }), operation, change.Payload);
         return step.Succeeded
             ? step
             : Step.Reject(
                 RejectionReason.SuggestionOutdated, $"This proposal no longer fits the map. {step.Rejection.Message}");
     }
+
+    /// <summary>Ancestors too: an accepted node cannot hang from a ghost.</summary>
+    private static MapState AcceptWithAncestors(MapState state, Node node) =>
+        state.With(state.AncestorsOf(node)
+            .Prepend(node)
+            .Where(item => item.Status == SuggestionStatus.Proposed)
+            .Select(item => item with { Status = SuggestionStatus.Accepted }));
 
     private static Step RejectSuggestion(MapState state, string id)
     {
@@ -98,7 +101,10 @@ internal static partial class OperationRules
             RejectSuggestion(current, id) is { Succeeded: true } step ? step.State : current);
     }
 
-    /// <summary>Open proposals of a run: nodes before links, links before changes, changes in order.</summary>
+    /// <summary>
+    /// Open proposals of a run: nodes before links, links before changes, changes in order. Without a
+    /// change of phase: that is a decision of its own, and not something to accept along with the rest.
+    /// </summary>
     private static List<string> PendingOf(MapState state, string runId) =>
     [
         .. state.Nodes.Values
@@ -110,7 +116,8 @@ internal static partial class OperationRules
             .Select(edge => edge.Id)
             .Order(StringComparer.Ordinal),
         .. state.ProposedChanges.Values
-            .Where(change => change.RunId == runId && change.Status == SuggestionStatus.Proposed)
+            .Where(change => change.RunId == runId
+                && change is { Status: SuggestionStatus.Proposed, Payload: not SetPhasePayload })
             .OrderBy(change => change.Seq)
             .Select(change => change.Id),
     ];

@@ -5,7 +5,9 @@ using MindMapTogether.Agents.Tests;
 using MindMapTogether.Api.Agents;
 using MindMapTogether.Api.Contracts;
 using MindMapTogether.Api.Hubs;
+using MindMapTogether.Domain.Chat;
 using MindMapTogether.Domain.Maps;
+using MindMapTogether.Domain.Operations;
 using static MindMapTogether.Agents.Tests.FakeChatModel;
 
 namespace MindMapTogether.Api.Tests;
@@ -16,7 +18,11 @@ public sealed class AgentTests : IAsyncDisposable
     private readonly FakeChatModel _model = new();
     private readonly ApiFactory _factory;
 
-    public AgentTests() => _factory = new ApiFactory { Models = _model }.With("AgentRuntime:Pause", "00:00:00.001");
+    public AgentTests() => _factory = new ApiFactory { Models = _model }
+        .With("AgentRuntime:Pause", "00:00:00.001")
+        .With("AgentRuntime:PhasePause", "00:00:00.001")
+        .With("AgentRuntime:Outcome:Pause", "00:00:00.001")
+        .With("AgentRuntime:Outcome:MinNodes", "1");
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -120,12 +126,88 @@ public sealed class AgentTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Change_of_phase_lets_the_lead_agent_start()
+    {
+        _model.Script("critic", Text("One risk worries me."));
+        var mapId = _factory.AddMap(members: ("alice", MapRole.Owner));
+        await using var alice = await HubClient.ConnectAsync(_factory.HubOf("alice"));
+        await alice.JoinAsync(mapId);
+
+        await alice.SubmitAsync(mapId, "c1", new SetPhasePayload(Phase.Challenge));
+
+        (await alice.NextAsync<OperationResponse>()).Changes.Phase.ShouldBe(Phase.Challenge);
+        object next = await alice.NextAsync<ChatMessageDeltaResponse>();
+        while (next is ChatMessageDeltaResponse)
+        {
+            next = await alice.NextAsync();
+        }
+
+        next.ShouldBeOfType<ChatMessageResponse>().Author.Id.ShouldBe("critic");
+    }
+
+    [Fact]
+    public async Task People_hear_that_suggestions_were_dropped_with_a_deleted_node()
+    {
+        _model.Script(
+            "structurer",
+            Use(("set_priority", new { priorities = new[] { new { nodeId = "n2", priority = "High" } } })),
+            Text("This matters most."));
+        _model.Script("builder", Text("Nothing"), Text("Nothing"));
+        var mapId = _factory.AddMap(members: ("alice", MapRole.Owner));
+        await using var alice = await HubClient.ConnectAsync(_factory.HubOf("alice"));
+        await alice.JoinAsync(mapId);
+        await alice.SubmitAsync(mapId, "c1", new AddNodePayload("a", "root", "Soup"));
+        await alice.SubmitAsync(mapId, "c2", new SetPhasePayload(Phase.Converge));
+        await MessageAsync(alice);
+
+        await alice.SubmitAsync(mapId, "c3", new DeleteNodePayload("a"));
+
+        var notice = await MessageAsync(alice);
+        notice.Kind.ShouldBe(MessageKind.System);
+        notice.Content.ShouldBe(
+            "1 suggestion was dropped, because what it was about is no longer on the map.");
+
+        static async Task<ChatMessageResponse> MessageAsync(HubClient client)
+        {
+            while (true)
+            {
+                if (await client.NextAsync() is ChatMessageResponse message)
+                {
+                    return message;
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Change_on_the_map_brings_the_outcome_up_to_date()
+    {
+        _model.Script("builder", Use(("update_outcome", new { summary = "It is about soup." })));
+        var mapId = _factory.AddMap(members: ("alice", MapRole.Owner));
+        await using var alice = await HubClient.ConnectAsync(_factory.HubOf("alice"));
+        await alice.JoinAsync(mapId);
+
+        await alice.SubmitAsync(mapId, "c1", new AddNodePayload("a", "root", "Soup"));
+
+        (await alice.NextAsync<OperationResponse>()).Type.ShouldBe(OperationType.AddNode);
+        var update = await alice.NextAsync<OperationResponse>();
+        (update.Type, update.Actor.Id, update.Status)
+            .ShouldBe((OperationType.UpdateOutcome, "builder", SuggestionStatus.Accepted));
+        update.Changes.Outcome.ShouldNotBeNull().Summary.ShouldBe("It is about soup.");
+    }
+
+    [Fact]
     public async Task Web_app_gets_the_agents_that_can_be_used()
     {
         using var client = _factory.ClientOf("alice");
         var agents = await client.GetFromJsonAsync<List<AgentResponse>>("/api/agents", Cancel);
         agents.ShouldNotBeNull().Select(agent => (agent.Id, agent.Name, agent.Color))
-            .ShouldBe([("facilitator", "Facilitator", "blue"), ("explorer", "Explorer", "teal")]);
+            .ShouldBe(
+            [
+                ("facilitator", "Facilitator", "blue"), ("builder", "Builder", "forest"),
+                ("critic", "Critic", "cranberry"), ("explorer", "Explorer", "teal"),
+                ("researcher", "Researcher", "purple"), ("structurer", "Structurer", "brass"),
+            ]);
 
         await using var withoutModels = new ApiFactory();
         using var other = withoutModels.ClientOf("alice");

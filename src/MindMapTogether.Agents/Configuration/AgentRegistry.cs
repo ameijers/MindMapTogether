@@ -15,8 +15,15 @@ public sealed record AgentDefinition(
     int MaxOutputTokens,
     ReasoningEffort? ReasoningEffort,
     IReadOnlyList<string> Tools,
-    string Instructions)
+    string Instructions,
+    Phase? LeadsPhase = null)
 {
+    /// <summary>The Builder, whatever it is called.</summary>
+    public bool KeepsOutcome => Tools.Contains(AgentToolbox.UpdateOutcome);
+
+    /// <summary>The Researcher, whatever it is called.</summary>
+    public bool NeedsDocuments => Tools.Contains(AgentToolbox.SearchDocuments);
+
     public Actor Actor { get; } = new(ActorKind.Agent, Id, Name);
 }
 
@@ -70,7 +77,7 @@ public sealed class AgentRegistry
         return new AgentDefinition(
             section.Key.ToLowerInvariant(), options.DisplayName, options.Role, options.Color, options.Deployment,
             options.MaxOutputTokens, options.ReasoningEffort, [.. options.Tools],
-            $"{PromptFiles.Read("shared.md")}\n\n{PromptFiles.Read(options.PromptFile)}");
+            $"{PromptFiles.Read("shared.md")}\n\n{PromptFiles.Read(options.PromptFile)}", options.LeadsPhase);
     }
 
     private static void Require(IConfigurationSection section, string name, string value)

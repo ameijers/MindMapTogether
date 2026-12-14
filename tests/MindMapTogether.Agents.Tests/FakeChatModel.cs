@@ -5,7 +5,7 @@ using MindMapTogether.Application.Agents;
 namespace MindMapTogether.Agents.Tests;
 
 /// <summary>What the fake model was asked in one call.</summary>
-/// <param name="Speaker">An agent, or <see cref="FakeChatModel.Chooser"/>.</param>
+/// <param name="Speaker">An agent, <see cref="FakeChatModel.Chooser"/> or <see cref="FakeChatModel.Recap"/>.</param>
 internal sealed record ModelCall(
     string Speaker, string Deployment, IReadOnlyList<ChatMessage> Messages, ChatOptions Options)
 {
@@ -25,6 +25,9 @@ internal sealed class FakeChatModel : IChatModelFactory
 {
     /// <summary>The call that decides who speaks.</summary>
     public const string Chooser = "chooser";
+
+    /// <summary>The call that writes a recap.</summary>
+    public const string Recap = "recap";
 
     private readonly Lock _lock = new();
     private readonly Dictionary<string, Queue<Step>> _steps = [];
@@ -89,8 +92,10 @@ internal sealed class FakeChatModel : IChatModelFactory
     {
         var list = messages.ToList();
         var instructions = options?.Instructions ?? list.First(message => message.Role == ChatRole.System).Text;
-        var speaker = instructions.Contains("Your role: Facilitator", StringComparison.Ordinal) ? "facilitator"
-            : instructions.Contains("Your role: Explorer", StringComparison.Ordinal) ? "explorer"
+        const string role = "# Your role: ";
+        var start = instructions.IndexOf(role, StringComparison.Ordinal);
+        var speaker = start >= 0 ? instructions[(start + role.Length)..].Split('\n')[0].ToLowerInvariant()
+            : instructions.Contains("You write a recap", StringComparison.Ordinal) ? Recap
             : Chooser;
         var call = new ModelCall(speaker, deployment, list, options!);
         lock (_lock)

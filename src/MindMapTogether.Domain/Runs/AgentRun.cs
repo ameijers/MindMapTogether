@@ -2,7 +2,8 @@ using MindMapTogether.Domain.Maps;
 
 namespace MindMapTogether.Domain.Runs;
 
-public enum RunMode { Interactive, Autopilot }
+/// <summary>Background: an agent works without taking part in the chat, such as the Builder on the outcome.</summary>
+public enum RunMode { Interactive, Autopilot, Background }
 
 public enum RunStatus { Running, Completed, Stopped, BudgetReached, Failed }
 

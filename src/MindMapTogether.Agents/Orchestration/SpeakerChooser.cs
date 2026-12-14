@@ -13,7 +13,7 @@ internal sealed partial class SpeakerChooser(AgentRuntimeOptions options, ILogge
 
     /// <param name="situation">The conversation and the map.</param>
     /// <returns>At most two agents with their task; empty when nobody needs to answer.</returns>
-    public async Task<IReadOnlyList<(AgentDefinition Agent, string? Task)>> ChooseAsync(
+    public async Task<IReadOnlyList<(AgentDefinition Agent, string? Task, IReadOnlyList<string> Branches)>> ChooseAsync(
         IChatClient client, string situation, IReadOnlyList<AgentDefinition> agents, CancellationToken cancellationToken)
     {
         var team = string.Join('\n', agents.Select(agent => $"- {agent.Id}: {agent.Role}"));
@@ -33,16 +33,17 @@ internal sealed partial class SpeakerChooser(AgentRuntimeOptions options, ILogge
         {
             // Somebody said something, so rather one answer too many than none at all.
             LogUnreadableChoice(response.FinishReason?.Value);
-            return [(agents[0], null)];
+            return [(agents[0], null, [])];
         }
 
         return [.. choice.Speakers
             .Select(speaker => (Agent: agents.FirstOrDefault(agent =>
-                string.Equals(agent.Id, speaker.Agent.Trim(), StringComparison.OrdinalIgnoreCase)), speaker.Task))
+                string.Equals(agent.Id, speaker.Agent.Trim(), StringComparison.OrdinalIgnoreCase)), speaker.Task,
+                speaker.Branches))
             .Where(speaker => speaker.Agent is not null)
             .DistinctBy(speaker => speaker.Agent!.Id)
             .Take(ChatRules.MaxSpeakers)
-            .Select(speaker => (speaker.Agent!, (string?)speaker.Task))];
+            .Select(speaker => (speaker.Agent!, (string?)speaker.Task, speaker.Branches ?? []))];
     }
 
     private static bool TryRead(ChatResponse<SpeakerChoice> response, out SpeakerChoice choice)
@@ -68,4 +69,6 @@ internal sealed record SpeakerChoice(
 
 internal sealed record ChosenSpeaker(
     [property: Description("The id of the agent.")] string Agent,
-    [property: Description("What this agent should do, in one sentence.")] string Task);
+    [property: Description("What this agent should do, in one sentence.")] string Task,
+    [property: Description("Two or three nodes, such as n12, to work on at the same time. Empty in most cases.")]
+    IReadOnlyList<string>? Branches = null);

@@ -1,3 +1,4 @@
+import { withItem, withoutItem, withSummary } from './outcome';
 import {
   activeLinks,
   ancestorsOf,
@@ -8,7 +9,7 @@ import {
   withItems,
   type MapState,
 } from './state';
-import type { Actor, MapLink, MapNode, OperationPayload } from './types';
+import type { Actor, MapLink, MapNode, OperationPayload, Outcome } from './types';
 
 /** Space between siblings. The same number as on the server (OperationRules.Nodes.cs). */
 const orderGap = 1024;
@@ -125,7 +126,18 @@ export function predict(state: MapState, payload: OperationPayload, actor: Actor
       return reject(state, payload.suggestionId);
 
     case 'SetPhase':
-      return { ...state, phase: payload.phase };
+      return withoutPhaseSuggestions({ ...state, phase: payload.phase });
+
+    case 'UpdateOutcome':
+      return payload.summary == null
+        ? state
+        : { ...state, outcome: withSummary(state.outcome, payload.summary, actor) };
+
+    case 'SetOutcomeItem':
+      return changeOutcome(state, withItem(state.outcome, payload, actor));
+
+    case 'RemoveOutcomeItem':
+      return changeOutcome(state, withoutItem(state.outcome, payload.section, payload.itemId));
 
     default:
       return state;
@@ -163,13 +175,7 @@ export function hasLink(
 function accept(state: MapState, id: string, actor: Actor): MapState {
   const node = findNode(state, id);
   if (node) {
-    // The ghosts above it too: an accepted node cannot hang from a ghost.
-    return withNodes(
-      state,
-      [node, ...ancestorsOf(state, node)]
-        .filter((item) => item.status === 'Proposed')
-        .map((item) => ({ ...item, status: 'Accepted' as const })),
-    );
+    return acceptWithAncestors(state, node);
   }
 
   const link = findLink(state, id);
@@ -183,12 +189,44 @@ function accept(state: MapState, id: string, actor: Actor): MapState {
   if (change?.status !== 'Proposed') {
     return state;
   }
+  // Accepting a move into a suggested group accepts the group as well.
+  const group =
+    change.payload.kind === 'MoveNode' ? findNode(state, change.payload.newParentId) : undefined;
+  const ready = group ? acceptWithAncestors(state, group) : state;
   const accepted = {
-    ...state,
-    proposedChanges: withItems(state.proposedChanges, [{ ...change, status: 'Accepted' as const }]),
+    ...ready,
+    proposedChanges: withItems(ready.proposedChanges, [{ ...change, status: 'Accepted' as const }]),
   };
   const result = predict(accepted, change.payload, actor);
   return result === accepted ? state : result;
+}
+
+/** The ghosts above it too: an accepted node cannot hang from a ghost. */
+function acceptWithAncestors(state: MapState, node: MapNode): MapState {
+  return withNodes(
+    state,
+    [node, ...ancestorsOf(state, node)]
+      .filter((item) => item.status === 'Proposed')
+      .map((item) => ({ ...item, status: 'Accepted' as const })),
+  );
+}
+
+/** Somebody has chosen a phase, so other suggestions about it are no longer useful. */
+function withoutPhaseSuggestions(state: MapState): MapState {
+  const open = Object.values(state.proposedChanges).filter(
+    (change) => change.status === 'Proposed' && change.payload.kind === 'SetPhase',
+  );
+  return {
+    ...state,
+    proposedChanges: withItems(
+      state.proposedChanges,
+      open.map((change) => ({ ...change, status: 'Rejected' as const })),
+    ),
+  };
+}
+
+function changeOutcome(state: MapState, outcome: Outcome): MapState {
+  return outcome === state.outcome ? state : { ...state, outcome };
 }
 
 function reject(state: MapState, id: string): MapState {

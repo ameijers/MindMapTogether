@@ -9,10 +9,24 @@ internal static class MapOutline
     private const int MaxBodyLength = 300;
 
     /// <summary>The complete tree and its cross-links. What doesn't fit is left out, deepest levels first.</summary>
-    public static string OfMap(MapState state, NodeAliases aliases, int maxTokens)
+    /// <param name="acceptedOnly">Without what people have not decided about yet.</param>
+    /// <param name="withBodies">With the explanation of every node.</param>
+    public static string OfMap(
+        MapState state, NodeAliases aliases, int maxTokens, bool acceptedOnly = false, bool withBodies = false)
     {
+        if (acceptedOnly)
+        {
+            state = state with
+            {
+                Nodes = state.Nodes.RemoveRange(state.Nodes.Values
+                    .Where(node => node.Status != SuggestionStatus.Accepted).Select(node => node.Id)),
+                Edges = state.Edges.RemoveRange(state.Edges.Values
+                    .Where(edge => edge.Status != SuggestionStatus.Accepted).Select(edge => edge.Id)),
+            };
+        }
+
         var (tree, tokensLeft) = Write(
-            state, state.Nodes[state.RootNodeId], aliases, maxTokens, int.MaxValue, withBodies: false);
+            state, state.Nodes[state.RootNodeId], aliases, maxTokens, int.MaxValue, withBodies);
 
         var text = new StringBuilder(tree);
         foreach (var edge in state.Edges.Values.Where(edge => edge.IsActive()).OrderBy(edge => edge.Id, StringComparer.Ordinal))
@@ -39,6 +53,7 @@ internal static class MapOutline
     {
         var body = withBody && node.Body is { Length: > 0 } text ? $": {Shorten(UntrustedText.OneLine(text))}" : null;
         return $"{aliases.Of(node.Id)} [{node.Type}] {UntrustedText.OneLine(node.Label)}"
+            + (node.Priority is { } priority ? $" (priority {priority})" : null)
             + $"{Suggested(node.Status, node.CreatedBy)}{body}";
     }
 

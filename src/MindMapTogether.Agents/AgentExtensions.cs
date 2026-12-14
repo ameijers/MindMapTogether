@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using MindMapTogether.Agents.Configuration;
 using MindMapTogether.Agents.Orchestration;
+using MindMapTogether.Agents.Tools;
 using MindMapTogether.Application.Agents;
 using MindMapTogether.Application.Live;
 
@@ -20,15 +21,19 @@ public static class AgentExtensions
     {
         var options = builder.Configuration.GetSection(AgentRuntimeOptions.Section).Get<AgentRuntimeOptions>()
             ?? new AgentRuntimeOptions();
-        if (string.IsNullOrWhiteSpace(options.SpeakerChoiceDeployment))
+        if (string.IsNullOrWhiteSpace(options.LightDeployment))
         {
             throw new InvalidOperationException(
-                $"{AgentRuntimeOptions.Section}:{nameof(options.SpeakerChoiceDeployment)} is required.");
+                $"{AgentRuntimeOptions.Section}:{nameof(options.LightDeployment)} is required.");
         }
 
         builder.Services.AddSingleton(options);
         builder.Services.AddSingleton(AgentRegistry.Load(builder.Configuration));
+        builder.Services.AddSingleton<ToolServices>();
+        builder.Services.AddSingleton<ModelConnector>();
+        builder.Services.AddSingleton<RunRecorder>();
         builder.Services.AddSingleton<SpeakerChooser>();
+        builder.Services.AddSingleton<RecapWriter>();
         builder.Services.AddSingleton<RoundRunner>();
         builder.Services.AddSingleton(services => new AgentDispatcher(
             services.GetRequiredService<RoundRunner>(),
@@ -38,6 +43,14 @@ public static class AgentExtensions
             services.GetRequiredService<TimeProvider>(),
             services.GetRequiredService<ILogger<AgentDispatcher>>()));
         builder.Services.AddHostedService(services => services.GetRequiredService<AgentDispatcher>());
+        builder.Services.AddSingleton<OutcomeWriter>();
+        builder.Services.AddSingleton(services => new OutcomeKeeper(
+            services.GetRequiredService<OutcomeWriter>(),
+            services.GetRequiredService<IChatModelFactory>(),
+            options.Outcome,
+            services.GetRequiredService<TimeProvider>(),
+            services.GetRequiredService<ILogger<OutcomeKeeper>>()));
+        builder.Services.AddHostedService(services => services.GetRequiredService<OutcomeKeeper>());
         return builder;
     }
 }

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.AI;
+using MindMapTogether.Domain.Maps;
 
 namespace MindMapTogether.Agents.Configuration;
 
@@ -24,6 +25,9 @@ public sealed class AgentOptions
 
     public ReasoningEffort? ReasoningEffort { get; set; }
 
+    /// <summary>The phase in which this agent has the lead, if any.</summary>
+    public Phase? LeadsPhase { get; set; }
+
     /// <summary>Names of <see cref="Tools.AgentToolbox"/>.</summary>
     public IList<string> Tools { get; } = [];
 }
@@ -33,8 +37,11 @@ public sealed class AgentRuntimeOptions
 {
     public const string Section = "AgentRuntime";
 
-    /// <summary>Deployment for the question who should answer, which is asked for most messages.</summary>
-    public string SpeakerChoiceDeployment { get; set; } = string.Empty;
+    /// <summary>
+    /// Deployment for small jobs that happen often: choosing who answers, recaps, and keeping the
+    /// outcome up to date in the background.
+    /// </summary>
+    public string LightDeployment { get; set; } = string.Empty;
 
     public int SpeakerChoiceMaxOutputTokens { get; set; } = 800;
 
@@ -43,6 +50,9 @@ public sealed class AgentRuntimeOptions
 
     /// <summary>Agents wait for people who are typing, but not forever.</summary>
     public TimeSpan MaxWaitForTyping { get; set; } = TimeSpan.FromSeconds(20);
+
+    /// <summary>The pause after a change of phase, because people often click through several phases.</summary>
+    public TimeSpan PhasePause { get; set; } = TimeSpan.FromSeconds(3);
 
     public TimeSpan MaxRoundTime { get; set; } = TimeSpan.FromMinutes(3);
 
@@ -58,6 +68,42 @@ public sealed class AgentRuntimeOptions
 
     public int MaxMapTokens { get; set; } = 2_500;
 
+    /// <summary>Branches that the same agent may work on at the same time.</summary>
+    public int MaxParallelBranches { get; set; } = 3;
+
+    /// <summary>Messages after which the Facilitator sums up the conversation.</summary>
+    public int RecapAfterMessages { get; set; } = 10;
+
+    /// <summary>The same for somebody who comes back: messages that this person has not seen.</summary>
+    public int RecapAfterMissedMessages { get; set; } = 5;
+
+    public int RecapMaxOutputTokens { get; set; } = 1_000;
+
+    public OutcomeKeeperOptions Outcome { get; set; } = new();
+
     /// <summary>Time between two pieces of a message. Every piece counts towards the limits of SignalR.</summary>
     public TimeSpan StreamInterval { get; set; } = TimeSpan.FromMilliseconds(300);
+}
+
+/// <summary>When the outcome is updated in the background, after changes on the map.</summary>
+public sealed class OutcomeKeeperOptions
+{
+    /// <summary>How long nothing must have changed.</summary>
+    public TimeSpan Pause { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>The same in the phase in which the outcome is written.</summary>
+    public TimeSpan PauseInLeadPhase { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>When people keep changing the map.</summary>
+    public TimeSpan MaxWait { get; set; } = TimeSpan.FromMinutes(3);
+
+    /// <summary>Time between two updates of the same map.</summary>
+    public TimeSpan MinInterval { get; set; } = TimeSpan.FromMinutes(2);
+
+    /// <summary>A map with less on it has no outcome worth writing.</summary>
+    public int MinNodes { get; set; } = 5;
+
+    public int MaxOutputTokens { get; set; } = 3_000;
+
+    public int MaxParallelUpdates { get; set; } = 2;
 }

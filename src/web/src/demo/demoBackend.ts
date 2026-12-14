@@ -1,4 +1,5 @@
 import type { Backend, MapEvents } from '../api/backend';
+import { emptyOutcome } from '../map/outcome';
 import { predict } from '../map/rules';
 import { fromSnapshot, withChanges, type MapState } from '../map/state';
 import type {
@@ -164,7 +165,7 @@ export function createDemoBackend(role: MapRole): Backend {
             nodes: root ? [{ ...root, id: rootNodeId, mapId: id, label: map.title }] : [],
             edges: [],
             proposedChanges: [],
-            outcome: { mapId: id, summary: '', updatedAt: now },
+            outcome: emptyOutcome(id, now),
           }),
         );
         askAgents(id, ['facilitator'], true);
@@ -295,7 +296,7 @@ function difference(before: MapState, after: MapState): OperationChanges | null 
         edges: changed(before.links, after.links),
         proposedChanges: changed(before.proposedChanges, after.proposedChanges),
         phase: before.phase === after.phase ? null : after.phase,
-        outcome: null,
+        outcome: before.outcome === after.outcome ? null : after.outcome,
       };
 }
 
@@ -323,7 +324,7 @@ function revert(room: Room, operationId: string): OperationChanges | null {
       (change) => before.proposedChanges[change.id] ?? [],
     ),
     phase: undone.changes.phase === null ? null : before.phase,
-    outcome: null,
+    outcome: undone.changes.outcome === null ? null : before.outcome,
   };
 }
 
@@ -336,5 +337,6 @@ function emptyLike(state: MapState) {
     nodes: root ? [root] : [],
     edges: [],
     proposedChanges: [],
+    outcome: emptyOutcome(state.mapId, state.outcome.updatedAt),
   };
 }

@@ -39,14 +39,27 @@ internal static partial class OperationRules
         RejectRunPayload p => RejectRun(state, p.RunId),
         SetPhasePayload p => SetPhase(state, p),
         UpdateOutcomePayload p => UpdateOutcome(state, operation, p),
+        SetOutcomeItemPayload p => SetOutcomeItem(state, operation, p),
+        RemoveOutcomeItemPayload p => RemoveOutcomeItem(state, operation, p),
         UndoPayload p => UndoRules.Undo(state, operation, p),
         _ => throw new InvalidOperationException($"No rule for payload {payload.GetType().Name}."),
     };
 
+    /// <summary>
+    /// Carries out what was proposed. A move into a ghost accepts that ghost too, so that an agent can
+    /// suggest a group together with what belongs in it.
+    /// </summary>
+    private static Step PerformProposal(MapState state, Operation operation, OperationPayload payload) =>
+        Perform(
+            payload is MoveNodePayload move && state.FindActiveNode(move.NewParentId) is { } parent
+                ? AcceptWithAncestors(state, parent)
+                : state,
+            operation, payload);
+
     private static Step Propose(MapState state, Operation operation)
     {
         // A proposal that could not be accepted right now is not worth showing.
-        var trial = Perform(state, operation, operation.Payload);
+        var trial = PerformProposal(state, operation, operation.Payload);
         if (!trial.Succeeded)
         {
             return trial.Rejection;
@@ -79,39 +92,16 @@ internal static partial class OperationRules
     private static Step SetPhase(MapState state, SetPhasePayload payload) =>
         PayloadLimits.CheckDefined<Phase>(payload.Phase) is { } rejection
             ? rejection
-            : state with { Phase = payload.Phase };
-
-    private static Step UpdateOutcome(MapState state, Operation operation, UpdateOutcomePayload payload)
-    {
-        if (payload is { Summary: null, KeyIdeas: null, Decisions: null, OpenQuestions: null, NextSteps: null })
-        {
-            return PayloadLimits.Invalid("There is nothing to update.");
-        }
-
-        var rejection = PayloadLimits.CheckText(payload.Summary)
-            ?? PayloadLimits.CheckItems(payload.KeyIdeas)
-            ?? PayloadLimits.CheckItems(payload.Decisions)
-            ?? PayloadLimits.CheckItems(payload.OpenQuestions)
-            ?? PayloadLimits.CheckItems(payload.NextSteps);
-        if (rejection is not null)
-        {
-            return rejection;
-        }
-
-        var outcome = state.Outcome;
-        return state with
-        {
-            Outcome = outcome with
+            : state with
             {
-                Summary = payload.Summary ?? outcome.Summary,
-                KeyIdeas = payload.KeyIdeas ?? outcome.KeyIdeas,
-                Decisions = payload.Decisions ?? outcome.Decisions,
-                OpenQuestions = payload.OpenQuestions ?? outcome.OpenQuestions,
-                NextSteps = payload.NextSteps ?? outcome.NextSteps,
-                UpdatedAt = operation.Timestamp,
-            },
-        };
-    }
+                Phase = payload.Phase,
+
+                // Somebody has chosen, so another suggestion about the phase is no longer useful.
+                ProposedChanges = state.ProposedChanges.SetItems(state.ProposedChanges.Values
+                    .Where(change => change is { Status: SuggestionStatus.Proposed, Payload: SetPhasePayload })
+                    .Select(change => KeyValuePair.Create(
+                        change.Id, change with { Status = SuggestionStatus.Rejected }))),
+            };
 
     private static Rejection? CheckNewId(MapState state, string id)
     {

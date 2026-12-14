@@ -4,6 +4,8 @@ using Microsoft.Extensions.Logging;
 using MindMapTogether.Agents.Configuration;
 using MindMapTogether.Application.Agents;
 using MindMapTogether.Application.Live;
+using MindMapTogether.Domain.Maps;
+using MindMapTogether.Domain.Operations;
 
 namespace MindMapTogether.Agents.Orchestration;
 
@@ -55,6 +57,18 @@ public sealed partial class AgentDispatcher : BackgroundService
         if (_models.IsAvailable && !_queue.Writer.TryWrite(trigger))
         {
             LogQueueFull(trigger.MapId);
+        }
+    }
+
+    /// <summary>Lets the agent that leads the new phase start, when a person has changed the phase.</summary>
+    public void OperationApplied(AppliedOperation applied)
+    {
+        var operation = applied.Operation;
+        if (applied.Changes.Phase is not null && operation.Payload is not UndoPayload
+            && operation.Actor.Kind == ActorKind.Human)
+        {
+            Enqueue(new AgentTrigger(
+                operation.TenantId, operation.MapId, operation.Actor.Id, AgentTriggerKind.PhaseChanged));
         }
     }
 
@@ -180,7 +194,7 @@ public sealed partial class AgentDispatcher : BackgroundService
     /// <summary>Humans first: waits until nobody has said something for a moment and nobody is typing.</summary>
     private async Task WaitForSilenceAsync(MapKey key, CancellationToken stoppingToken)
     {
-        var (count, isNewMap) = Look(key);
+        var (count, pause, isNewMap) = Look(key);
         if (isNewMap)
         {
             return;
@@ -189,24 +203,30 @@ public sealed partial class AgentDispatcher : BackgroundService
         var start = _timeProvider.GetTimestamp();
         var lastMessage = start;
         while (_timeProvider.GetElapsedTime(start) < _options.MaxWaitForTyping
-            && (_timeProvider.GetElapsedTime(lastMessage) < _options.Pause
+            && (_timeProvider.GetElapsedTime(lastMessage) < pause
                 || _activity.IsAnyoneTyping(key.TenantId, key.MapId)))
         {
             await Task.Delay(CheckInterval, _timeProvider, stoppingToken);
-            if (Look(key).Count is var latest && latest > count)
+            var latest = Look(key);
+            if (latest.Count > count)
             {
-                count = latest;
+                (count, pause, _) = latest;
                 lastMessage = _timeProvider.GetTimestamp();
             }
         }
     }
 
-    private (int Count, bool IsNewMap) Look(MapKey key)
+    private (int Count, TimeSpan Pause, bool IsNewMap) Look(MapKey key)
     {
         lock (_lock)
         {
             var waiting = _waiting[key];
-            return (waiting.Count, waiting.Any(trigger => trigger.MessageId is null));
+            return (
+                waiting.Count,
+                waiting.Any(trigger => trigger.Kind == AgentTriggerKind.PhaseChanged)
+                    ? _options.PhasePause
+                    : _options.Pause,
+                waiting.Any(trigger => trigger.Kind == AgentTriggerKind.NewMap));
         }
     }
 
@@ -218,6 +238,6 @@ public sealed partial class AgentDispatcher : BackgroundService
 
     [LoggerMessage(LogLevel.Error, "A round of the agents on map {MapId} failed.")]
     private partial void LogRoundFailed(Exception exception, string mapId);
-
-    private sealed record MapKey(string TenantId, string MapId);
 }
+
+internal sealed record MapKey(string TenantId, string MapId);

@@ -20,6 +20,8 @@ public enum OperationType
     RejectRun,
     SetPhase,
     UpdateOutcome,
+    SetOutcomeItem,
+    RemoveOutcomeItem,
     Undo,
 }
 
@@ -40,6 +42,8 @@ public enum OperationType
 [JsonDerivedType(typeof(RejectRunPayload), nameof(OperationType.RejectRun))]
 [JsonDerivedType(typeof(SetPhasePayload), nameof(OperationType.SetPhase))]
 [JsonDerivedType(typeof(UpdateOutcomePayload), nameof(OperationType.UpdateOutcome))]
+[JsonDerivedType(typeof(SetOutcomeItemPayload), nameof(OperationType.SetOutcomeItem))]
+[JsonDerivedType(typeof(RemoveOutcomeItemPayload), nameof(OperationType.RemoveOutcomeItem))]
 [JsonDerivedType(typeof(UndoPayload), nameof(OperationType.Undo))]
 public abstract record OperationPayload
 {
@@ -167,7 +171,10 @@ public sealed record SetPhasePayload(Phase Phase) : OperationPayload
     public override OperationType Type => OperationType.SetPhase;
 }
 
-/// <summary>Replaces only the sections that are not null.</summary>
+/// <summary>
+/// Replaces only the sections that are not null. The lists are for agents, and what belongs to people
+/// stays in them. People use this for the summary; an empty one gives it back to the Builder.
+/// </summary>
 public sealed record UpdateOutcomePayload(
     string? Summary = null,
     IReadOnlyList<OutcomeItem>? KeyIdeas = null,
@@ -176,6 +183,27 @@ public sealed record UpdateOutcomePayload(
     IReadOnlyList<NextStep>? NextSteps = null) : OperationPayload
 {
     public override OperationType Type => OperationType.UpdateOutcome;
+}
+
+/// <summary>Adds an item to the outcome, or changes it. From then on it belongs to people.</summary>
+/// <param name="ItemId">Chosen by the sender for a new item.</param>
+/// <param name="Detail">Not for next steps.</param>
+/// <param name="Owner">Only for next steps, as is the due date.</param>
+public sealed record SetOutcomeItemPayload(
+    OutcomeSection Section,
+    string ItemId,
+    string Text,
+    string? Detail = null,
+    string? Owner = null,
+    DateOnly? DueDate = null) : OperationPayload
+{
+    public override OperationType Type => OperationType.SetOutcomeItem;
+}
+
+/// <summary>Takes an item out of the outcome. The Builder does not bring it back.</summary>
+public sealed record RemoveOutcomeItemPayload(OutcomeSection Section, string ItemId) : OperationPayload
+{
+    public override OperationType Type => OperationType.RemoveOutcomeItem;
 }
 
 /// <param name="OperationId">The operation to undo.</param>

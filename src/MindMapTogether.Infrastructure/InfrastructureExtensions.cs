@@ -4,11 +4,13 @@ using Microsoft.Extensions.Hosting;
 using MindMapTogether.Application;
 using MindMapTogether.Application.Agents;
 using MindMapTogether.Application.Chat;
+using MindMapTogether.Application.Knowledge;
 using MindMapTogether.Application.Maps;
 using MindMapTogether.Application.Operations;
 using MindMapTogether.Application.Usage;
 using MindMapTogether.Infrastructure.Cosmos;
 using MindMapTogether.Infrastructure.Foundry;
+using MindMapTogether.Infrastructure.Knowledge;
 
 namespace MindMapTogether.Infrastructure;
 
@@ -34,6 +36,7 @@ public static class InfrastructureExtensions
         builder.Services.AddSingleton<IChatRepository, CosmosChatRepository>();
         builder.Services.AddSingleton<IRunRepository, CosmosRunRepository>();
         builder.Services.AddSingleton<IUsageRepository, CosmosUsageRepository>();
+        builder.Services.AddSingleton<IKnowledgeService, NoKnowledgeService>();
 
         builder.Services.AddSingleton<IChatModelFactory>(
             new FoundryChatModelFactory(builder.Configuration[FoundryChatModelFactory.EndpointSetting]));

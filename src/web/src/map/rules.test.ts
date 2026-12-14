@@ -152,4 +152,56 @@ describe('predicting own changes', () => {
     ).toBe('Low');
     expect(run(state, { kind: 'SetPhase', phase: 'Shape' }).phase).toBe('Shape');
   });
+
+  it('accepts the suggested group together with a move into it', () => {
+    const state = mapWith([node('a', 'root'), ghost('group', 'root')], {
+      proposedChanges: [proposal('move', { kind: 'MoveNode', nodeId: 'a', newParentId: 'group' })],
+    });
+
+    const result = run(state, { kind: 'AcceptSuggestion', suggestionId: 'move' });
+
+    expect(ids(result, 'group')).toEqual(['a']);
+    expect(findNode(result, 'group')?.status).toBe('Accepted');
+    expect(openChanges(run(state, { kind: 'RejectSuggestion', suggestionId: 'group' }))).toEqual(
+      [],
+    );
+  });
+
+  it('closes other suggestions for a phase when somebody chooses one', () => {
+    const state = mapWith([node('a', 'root')], {
+      proposedChanges: [
+        proposal('phase', { kind: 'SetPhase', phase: 'Shape' }),
+        proposal('priority', { kind: 'SetPriority', nodeId: 'a', priority: 'High' }),
+      ],
+    });
+
+    const result = run(state, { kind: 'SetPhase', phase: 'Diverge' });
+
+    expect(openChanges(result).map((change) => change.id)).toEqual(['priority']);
+  });
+
+  it('changes one item of the outcome and leaves the rest', () => {
+    const first = run(mapWith([]), {
+      kind: 'SetOutcomeItem',
+      section: 'Decisions',
+      itemId: 'd1',
+      text: ' Rent it ',
+      detail: ' ',
+    });
+    const second = run(first, {
+      kind: 'SetOutcomeItem',
+      section: 'Decisions',
+      itemId: 'd2',
+      text: 'Start in May',
+    });
+
+    expect(first.outcome.decisions).toMatchObject([
+      { id: 'd1', text: 'Rent it', detail: null, editedBy: alice },
+    ]);
+    const removed = run(second, { kind: 'RemoveOutcomeItem', section: 'Decisions', itemId: 'd1' });
+    expect(removed.outcome.decisions.map((item) => item.id)).toEqual(['d2']);
+    expect(run(removed, { kind: 'RemoveOutcomeItem', section: 'Decisions', itemId: 'd1' })).toBe(
+      removed,
+    );
+  });
 });

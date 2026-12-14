@@ -34,14 +34,16 @@ public sealed class OperationRepositoryTests(CosmosFixture cosmos)
         await map.AppliedAsync(Alice, new AcceptSuggestionPayload(change.Id));
         await map.AppliedAsync(Alice, new RejectSuggestionPayload("ghost"));
         await map.AppliedAsync(Alice, new SetPhasePayload(Phase.Converge));
-        await map.AppliedAsync(Alice, new UpdateOutcomePayload(
-            "Summary", [new OutcomeItem("k", "Key")], NextSteps: [new NextStep("n", "Next", "Bob", new DateOnly(2026, 5, 1))]));
+        await map.AppliedAsync(Explorer, new UpdateOutcomePayload("Summary", [new OutcomeItem("k", "Key")]));
+        await map.AppliedAsync(Alice, new SetOutcomeItemPayload(
+            OutcomeSection.NextSteps, "n", "Next", Owner: "Bob", DueDate: new DateOnly(2026, 5, 1)));
+        await map.AppliedAsync(Alice, new RemoveOutcomeItemPayload(OutcomeSection.KeyIdeas, "k"));
         var merge = await map.AppliedAsync(Alice, new MergeNodesPayload(["a", "b"], "AB"));
         await map.AppliedAsync(Alice, new UndoPayload(merge.Id));
         await map.AppliedAsync(Alice, new DeleteNodePayload("c"));
 
         var log = await cosmos.Operations.GetSinceAsync(map.TenantId, map.MapId, 0, 100, Cancel);
-        log.Select(entry => entry.Operation.Seq).ShouldBe(Enumerable.Range(1, 16).Select(number => (long)number));
+        log.Select(entry => entry.Operation.Seq).ShouldBe(Enumerable.Range(1, 18).Select(number => (long)number));
 
         var replayed = log.Aggregate(
             start, (state, entry) => state.Apply(entry.Operation).ShouldBeOfType<OperationResult.Applied>().State);

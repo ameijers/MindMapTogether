@@ -313,7 +313,7 @@ public sealed class RoundTests : IDisposable
         var message = await _fixture.PostAsync(AgentFixture.Alice, "More like this", ["explorer"], ["a"]);
 
         await _fixture.CreateRunner().RunAsync(
-            [new AgentTrigger(AgentFixture.Tenant, AgentFixture.MapId, "alice", message.Id)], new HashSet<string>(),
+            [new AgentTrigger(AgentFixture.Tenant, AgentFixture.MapId, "alice", AgentTriggerKind.Message, message.Id)], new HashSet<string>(),
             TestContext.Current.CancellationToken);
 
         Model.Calls[0].Input.ShouldContain("Food: Only warm dishes.");

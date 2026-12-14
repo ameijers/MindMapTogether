@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Microsoft.Agents.AI;
@@ -18,8 +19,8 @@ namespace MindMapTogether.Agents.Orchestration;
 /// message, not its tool calls.
 /// </summary>
 internal sealed partial class TurnAgent(
-    AIAgent inner, ToolServices services, Round round, SpeakerTurn turn, TurnResult result, ILogger logger)
-    : DelegatingAIAgent(inner)
+    IReadOnlyList<TurnPart> parts, ToolServices services, Round round, SpeakerTurn turn, ILogger logger)
+    : DelegatingAIAgent(parts[0].Agent)
 {
     private const int FocusDepth = 2;
 
@@ -63,22 +64,32 @@ internal sealed partial class TurnAgent(
             using var activity = AgentTelemetry.Start("agent_turn", round, state.Phase, turn.Agent.Id);
             await writer.StartAsync();
 
-            await foreach (var update in InnerAgent.RunStreamingAsync(
-                [.. messages, new ChatMessage(ChatRole.User, DescribeTurn(state))], session, options,
-                cancellationToken))
+            var result = parts[0].Result;
+            if (parts.Count > 1)
             {
-                if (update.Contents.Any(content => content is FunctionCallContent))
+                result = await WorkAtTheSameTimeAsync(writer, messages, state, options, cancellationToken);
+            }
+            else
+            {
+                await foreach (var update in InnerAgent.RunStreamingAsync(
+                    [.. messages, new ChatMessage(ChatRole.User, DescribeTurn(state, branch: null))], session, options,
+                    cancellationToken))
                 {
-                    writer.StartNewPart();
-                }
+                    if (update.Contents.Any(content => content is FunctionCallContent))
+                    {
+                        writer.StartNewPart();
+                    }
 
-                if (!result.HasRaisedHand)
-                {
-                    await writer.AppendAsync(update.Text);
+                    if (!result.HasRaisedHand)
+                    {
+                        await writer.AppendAsync(update.Text);
+                    }
                 }
             }
 
-            return await PostAsync(writer, cancellationToken);
+            var text = await PostAsync(writer, result, cancellationToken);
+            await ReportOutdatedAsync(result);
+            return text;
         }
         catch (Exception exception)
         {
@@ -95,7 +106,65 @@ internal sealed partial class TurnAgent(
         }
     }
 
-    private async Task<string?> PostAsync(MessageWriter writer, CancellationToken cancellationToken)
+    /// <summary>
+    /// One model call per branch, and together one message: people see one agent that did a lot. One
+    /// branch that fails does not spoil the others.
+    /// </summary>
+    private async Task<TurnResult> WorkAtTheSameTimeAsync(
+        MessageWriter writer, IEnumerable<ChatMessage> messages, MapState state, AgentRunOptions? options,
+        CancellationToken cancellationToken)
+    {
+        var conversation = messages.ToList();
+        var answers = await Task.WhenAll(parts.Select(async part =>
+        {
+            try
+            {
+                var response = await part.Agent.RunAsync(
+                    [.. conversation, new ChatMessage(ChatRole.User, DescribeTurn(state, part.Branch))],
+                    session: null, options, cancellationToken);
+                return (part, Text: UntrustedText.OneLine(response.Text), Error: (Exception?)null);
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                LogFailed(exception, turn.Agent.Id, round.MapId);
+                return (part, Text: string.Empty, Error: exception);
+            }
+        }));
+        if (answers.All(answer => answer.Error is not null))
+        {
+            throw new InvalidOperationException("None of the branches worked.", answers[0].Error);
+        }
+
+        var total = new TurnResult();
+        foreach (var (part, _, _) in answers)
+        {
+            total.ProposedNodeIds.AddRange(part.Result.ProposedNodeIds);
+            total.ProposalCount += part.Result.ProposalCount;
+            total.OutdatedCount += part.Result.OutdatedCount;
+        }
+
+        await writer.AppendAsync(string.Join('\n', answers
+            .Where(answer => answer.Text.Length > 0 && answer.part.Branch is not null)
+            .Select(answer => $"- **{UntrustedText.OneLine(answer.part.Branch!.Label).Replace("*", null, StringComparison.Ordinal)}:** {answer.Text}")));
+        return total;
+    }
+
+    /// <summary>People do not see what was refused, so they should know that something is missing.</summary>
+    private async Task ReportOutdatedAsync(TurnResult result)
+    {
+        if (result.OutdatedCount > 0)
+        {
+            var what = result.OutdatedCount == 1 ? "1 suggestion" : $"{result.OutdatedCount} suggestions";
+            var was = result.OutdatedCount == 1 ? "was" : "were";
+            await services.Notifier.MessagePostedAsync(await services.Chat.PostNoticeAsync(
+                round.TenantId, round.MapId,
+                $"{what} of the {turn.Agent.Name} {was} dropped, because the node is no longer on the map.",
+                round.RunId, CancellationToken.None));
+        }
+    }
+
+    private async Task<string?> PostAsync(
+        MessageWriter writer, TurnResult result, CancellationToken cancellationToken)
     {
         if (result.HasRaisedHand)
         {
@@ -109,6 +178,7 @@ internal sealed partial class TurnAgent(
             text = result switch
             {
                 { Questions.Count: > 0 } => "I have a question for you.",
+                { HasUpdatedOutcome: true } => "I have updated the outcome.",
                 { ProposalCount: > 0 } => "I have added some suggestions to the map.",
                 _ => string.Empty,
             };
@@ -148,11 +218,17 @@ internal sealed partial class TurnAgent(
             round.RunId, CancellationToken.None));
 
     /// <summary>The last message before the agent answers: the map as it is now and what to do.</summary>
-    private string DescribeTurn(MapState state)
+    /// <param name="branch">The part of the map to work on, when others do the rest at the same time.</param>
+    private string DescribeTurn(MapState state, Node? branch)
     {
         var text = new StringBuilder("The map as it is now:\n")
-            .Append(round.Untrusted.Wrap(MapOutline.OfMap(state, round.Aliases, services.Options.MaxMapTokens)))
+            .Append(round.Untrusted.Wrap(MapOutline.OfMap(
+                state, round.Aliases, services.Options.MaxMapTokens, acceptedOnly: turn.Agent.KeepsOutcome)))
             .Append('\n');
+        if (turn.Agent.KeepsOutcome)
+        {
+            text.Append('\n').Append(DescribeOutcome(round, state, services.TimeProvider)).Append('\n');
+        }
 
         foreach (var node in turn.FocusNodeIds.Select(state.FindActiveNode).OfType<Node>()
             .Where(node => node.Id != state.RootNodeId))
@@ -164,17 +240,43 @@ internal sealed partial class TurnAgent(
         }
 
         text.Append("\nThe current phase is ").Append(state.Phase).Append(".\n");
-        if (turn.IsNewMap)
+        if (turn.Reason == TurnReason.NewMap)
         {
             text.Append("This map is new. Follow \"Starting a new map\".\n");
+        }
+        else if (turn.Reason == TurnReason.PhaseChanged)
+        {
+            text.Append("The group has just gone to this phase, and you have the lead in it. ")
+                .Append("Nobody has asked you anything: do what your role is for, on the map as a whole.\n");
         }
         else if (turn.Task is { Length: > 0 } task)
         {
             text.Append("What is needed from you now:\n").Append(round.Untrusted.Wrap(task)).Append('\n');
         }
 
+        if (branch is not null)
+        {
+            text.Append("Work only below this node:\n")
+                .Append(round.Untrusted.Wrap(MapOutline.Line(branch, round.Aliases, withBody: true)))
+                .Append("\nAt the same time, others are working below these nodes:\n")
+                .Append(round.Untrusted.Wrap(string.Join('\n', parts.Select(part => part.Branch).OfType<Node>()
+                    .Where(other => other.Id != branch.Id)
+                    .Select(other => MapOutline.Line(other, round.Aliases, withBody: false)))))
+                .Append("\nYou don't see their ideas. So suggest three or four nodes that only fit below your node, ")
+                .Append("and leave out what they could think of as well. In the chat, write one sentence of at most 20 words ")
+                .Append("about the direction you took, without repeating the name of the node.\n");
+        }
+
         return text.Append("It is your turn, ").Append(turn.Agent.Name).Append('.').ToString();
     }
+
+    /// <summary>The outcome so far, for the agent that writes it.</summary>
+    internal static string DescribeOutcome(Round round, MapState state, TimeProvider timeProvider) =>
+        $"""
+        The outcome as it is now:
+        {round.Untrusted.Wrap(OutcomeText.Write(state.Outcome, round.OutcomeAliases, round.Aliases))}
+        Today is {timeProvider.GetUtcNow().ToString("dddd yyyy-MM-dd", CultureInfo.InvariantCulture)}.
+        """;
 
     [LoggerMessage(LogLevel.Error, "Agent {Agent} failed on map {MapId}.")]
     private partial void LogFailed(Exception exception, string agent, string mapId);
@@ -182,3 +284,6 @@ internal sealed partial class TurnAgent(
     [LoggerMessage(LogLevel.Warning, "Agent {Agent} gave no answer on map {MapId}.")]
     private partial void LogNoAnswer(string agent, string mapId);
 }
+
+/// <summary>One model at work within a turn. A turn has several when an agent works on more branches at once.</summary>
+internal sealed record TurnPart(AIAgent Agent, TurnResult Result, Node? Branch);

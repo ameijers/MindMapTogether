@@ -26,7 +26,7 @@ internal static class MapEndpoints
                 map =>
                 {
                     // The Facilitator starts the conversation while the browser opens the map.
-                    agents.Enqueue(new AgentTrigger(user.TenantId, map.Id, user.UserId));
+                    agents.Enqueue(new AgentTrigger(user.TenantId, map.Id, user.UserId, AgentTriggerKind.NewMap));
                     return Results.Created($"/api/maps/{map.Id}", MapResponse.From(map, user.UserId));
                 }));
 

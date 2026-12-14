@@ -1,15 +1,24 @@
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using MindMapTogether.Agents.Configuration;
+using MindMapTogether.Domain.Maps;
 
 namespace MindMapTogether.Agents.Tests;
 
 public sealed class AgentRegistryTests
 {
     [Fact]
-    public void Configuration_of_the_app_describes_both_agents()
+    public void Configuration_of_the_app_describes_the_whole_team()
     {
-        AgentFixture.Registry.All.Select(agent => agent.Id).ShouldBe(["facilitator", "explorer"]);
+        AgentFixture.Registry.All.Select(agent => (agent.Id, agent.LeadsPhase)).ShouldBe(
+        [
+            ("facilitator", Phase.Seed),
+            ("builder", Phase.Shape),
+            ("critic", Phase.Challenge),
+            ("explorer", Phase.Diverge),
+            ("researcher", Phase.Ground),
+            ("structurer", Phase.Converge),
+        ]);
 
         var facilitator = AgentFixture.Facilitator;
         facilitator.Deployment.ShouldBe("reasoning-model");

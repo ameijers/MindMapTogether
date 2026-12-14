@@ -39,11 +39,14 @@ public static class PayloadLimits
 
     internal static Rejection? CheckItems(IReadOnlyList<NextStep>? items) =>
         CheckCount(items)
-        ?? items?.Select(item => CheckId(item.Id) ?? CheckRequiredText(item.Text))
+        ?? items?.Select(item => CheckId(item.Id) ?? CheckRequiredText(item.Text) ?? CheckOwner(item.Owner))
             .FirstOrDefault(rejection => rejection is not null);
 
     internal static Rejection Invalid(string message) => new(RejectionReason.InvalidPayload, message);
 
-    private static Rejection? CheckRequiredText(string text) =>
+    internal static Rejection? CheckOwner(string? owner) =>
+        owner?.Length > MaxLabelLength ? Invalid($"An owner can have at most {MaxLabelLength} characters.") : null;
+
+    internal static Rejection? CheckRequiredText(string text) =>
         string.IsNullOrWhiteSpace(text) ? Invalid("A text cannot be empty.") : CheckText(text);
 }

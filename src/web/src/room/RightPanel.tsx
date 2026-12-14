@@ -1,8 +1,9 @@
 import { CounterBadge, makeStyles, Tab, TabList, tokens } from '@fluentui/react-components';
-import { FlagCheckeredRegular, HistoryRegular } from '@fluentui/react-icons';
+import { HistoryRegular } from '@fluentui/react-icons';
 import { ChatPanel } from '../chat/ChatPanel';
 import { Placeholder } from '../common/Placeholder';
 import { findNode } from '../map/state';
+import { OutcomePanel } from '../outcome/OutcomePanel';
 import { strings } from '../strings';
 import { openSuggestions } from '../suggestions/suggestions';
 import { SuggestionsPanel } from '../suggestions/SuggestionsPanel';
@@ -67,13 +68,7 @@ export function RightPanel() {
       </TabList>
       <div className={styles.content} role="tabpanel" aria-label={strings.room.tabs[tab]}>
         {tab === 'chat' && <ChatPanel />}
-        {tab === 'outcome' && (
-          <Placeholder
-            icon={FlagCheckeredRegular}
-            title={strings.room.outcomePlaceholder}
-            text={strings.room.outcomeHint}
-          />
-        )}
+        {tab === 'outcome' && <OutcomePanel />}
         {tab === 'suggestions' && <SuggestionsPanel />}
         {tab === 'activity' && (
           <Placeholder

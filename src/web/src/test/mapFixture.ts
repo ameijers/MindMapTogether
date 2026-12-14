@@ -1,4 +1,5 @@
 import type { AgentInfo } from '../agents/agents';
+import { emptyOutcome } from '../map/outcome';
 import { fromSnapshot, type MapState } from '../map/state';
 import type {
   Actor,
@@ -89,7 +90,7 @@ export function snapshot(change: Partial<Snapshot> = {}): Snapshot {
     nodes: [node('root', null)],
     edges: [],
     proposedChanges: [],
-    outcome: { mapId: 'map', summary: '', updatedAt: timestamp },
+    outcome: emptyOutcome('map', timestamp),
     ...change,
   };
 }

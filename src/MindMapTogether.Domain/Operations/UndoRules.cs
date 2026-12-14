@@ -41,11 +41,8 @@ internal static class UndoRules
     private static readonly ImmutableArray<IField<Outcome>> OutcomeFields =
     [
         Field<Outcome>.Of(outcome => outcome.Summary, (outcome, value) => outcome with { Summary = value }),
-        Field<Outcome>.OfList(outcome => outcome.KeyIdeas, (outcome, value) => outcome with { KeyIdeas = value }),
-        Field<Outcome>.OfList(outcome => outcome.Decisions, (outcome, value) => outcome with { Decisions = value }),
-        Field<Outcome>.OfList(
-            outcome => outcome.OpenQuestions, (outcome, value) => outcome with { OpenQuestions = value }),
-        Field<Outcome>.OfList(outcome => outcome.NextSteps, (outcome, value) => outcome with { NextSteps = value }),
+        Field<Outcome>.Of(
+            outcome => outcome.SummaryEditedBy, (outcome, value) => outcome with { SummaryEditedBy = value }),
     ];
 
     private interface IField<T>
@@ -82,7 +79,7 @@ internal static class UndoRules
         var outcome = state.Outcome;
         if (original.Outcome is { Before: { } before } outcomeChange)
         {
-            if (Revert(outcome, before, outcomeChange.After, OutcomeFields) is not { } reverted)
+            if (RevertOutcome(outcome, before, outcomeChange.After) is not { } reverted)
             {
                 return Conflict();
             }
@@ -141,6 +138,75 @@ internal static class UndoRules
         }
 
         return result.ToImmutable();
+    }
+
+    /// <summary>
+    /// The lists go back item by item: the Builder often works on the same list at the same time, and
+    /// that must not stop somebody from undoing a change to one item.
+    /// </summary>
+    private static Outcome? RevertOutcome(Outcome current, Outcome before, Outcome after)
+    {
+        if (Revert(current, before, after, OutcomeFields) is not { } result
+            || RevertItems(current.KeyIdeas, before.KeyIdeas, after.KeyIdeas) is not { } keyIdeas
+            || RevertItems(current.Decisions, before.Decisions, after.Decisions) is not { } decisions
+            || RevertItems(current.OpenQuestions, before.OpenQuestions, after.OpenQuestions) is not { } openQuestions
+            || RevertItems(current.NextSteps, before.NextSteps, after.NextSteps) is not { } nextSteps)
+        {
+            return null;
+        }
+
+        var removedBefore = before.Removed ?? [];
+        var removedAfter = after.Removed ?? [];
+        List<RemovedOutcomeItem> removed =
+        [
+            .. (current.Removed ?? [])
+                .Where(item => removedBefore.Contains(item) || !removedAfter.Contains(item))
+                .Union(removedBefore.Except(removedAfter)),
+        ];
+        return result with
+        {
+            KeyIdeas = keyIdeas,
+            Decisions = decisions,
+            OpenQuestions = openQuestions,
+            NextSteps = nextSteps,
+            Removed = removed.Count > 0 ? removed : null,
+        };
+    }
+
+    private static List<T>? RevertItems<T>(
+        IReadOnlyList<T> current, IReadOnlyList<T> before, IReadOnlyList<T> after)
+        where T : class, IOutcomeItem
+    {
+        var result = current.ToList();
+        foreach (var id in before.Concat(after).Select(item => item.Id).Distinct(StringComparer.Ordinal))
+        {
+            var (old, changed) = (Find(before, id), Find(after, id));
+            if (Equals(old, changed))
+            {
+                continue;
+            }
+
+            var index = result.FindIndex(item => item.Id == id);
+            if (!Equals(index < 0 ? null : result[index], changed))
+            {
+                return null;
+            }
+
+            if (index >= 0)
+            {
+                result.RemoveAt(index);
+            }
+
+            if (old is not null)
+            {
+                var place = index >= 0 ? index : before.TakeWhile(item => item.Id != id).Count();
+                result.Insert(Math.Min(place, result.Count), old);
+            }
+        }
+
+        return result;
+
+        static T? Find(IReadOnlyList<T> items, string id) => items.FirstOrDefault(item => item.Id == id);
     }
 
     private static T? Revert<T>(T current, T before, T after, ImmutableArray<IField<T>> fields)

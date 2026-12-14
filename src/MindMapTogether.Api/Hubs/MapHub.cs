@@ -22,7 +22,8 @@ public sealed class MapHub(
     OperationEngine engine,
     PresenceTracker presence,
     HubMapNotifier notifier,
-    AgentDispatcher agents) : Hub<IMapClient>
+    AgentDispatcher agents,
+    OutcomeKeeper outcomes) : Hub<IMapClient>
 {
     public const string Path = "/hubs/map";
 
@@ -47,6 +48,7 @@ public sealed class MapHub(
         await Clients.OthersInGroup(GroupOf(user.TenantId, map.Id)).PresenceChanged(me);
 
         var state = Require(await maps.GetStateAsync(user, map.Id, Context.ConnectionAborted));
+        agents.Enqueue(new AgentTrigger(user.TenantId, map.Id, user.UserId, AgentTriggerKind.PersonJoined));
         return new JoinedMapResponse(
             map.Id, state.Version, map.RoleOf(user.UserId) ?? MapRole.Viewer, me.PresenceId, present,
             notifier.WritingOn(user.TenantId, map.Id));
@@ -89,6 +91,7 @@ public sealed class MapHub(
                 break;
             case SubmitResult.Applied applied:
                 await notifier.OperationAppliedAsync(applied.Operation);
+                await FollowUpAsync(applied.Operation);
                 break;
             case SubmitResult.Rejected rejected:
                 await Clients.Caller.OperationRejected(new OperationRejectedResponse(
@@ -107,7 +110,7 @@ public sealed class MapHub(
         if (posted.IsNew)
         {
             await notifier.MessagePostedAsync(posted.Message);
-            agents.Enqueue(new AgentTrigger(user.TenantId, mapId, user.UserId, posted.Message.Id));
+            agents.Enqueue(new AgentTrigger(user.TenantId, mapId, user.UserId, AgentTriggerKind.Message, posted.Message.Id));
         }
 
         return ChatMessageResponse.From(posted.Message);
@@ -151,6 +154,24 @@ public sealed class MapHub(
 
     /// <summary>Starts with the tenant, so that a group never spans two tenants.</summary>
     internal static string GroupOf(string tenantId, string mapId) => $"{tenantId}/{mapId}";
+
+    /// <summary>What has to happen after a change, besides showing it to everybody.</summary>
+    private async Task FollowUpAsync(AppliedOperation applied)
+    {
+        agents.OperationApplied(applied);
+        outcomes.OperationApplied(applied);
+
+        var (operation, discarded) = (applied.Operation, applied.Changes.CountDiscardedProposals(applied.Operation.Payload));
+        if (discarded > 0)
+        {
+            await notifier.MessagePostedAsync(await chat.PostNoticeAsync(
+                operation.TenantId, operation.MapId,
+                discarded == 1
+                    ? "1 suggestion was dropped, because what it was about is no longer on the map."
+                    : $"{discarded} suggestions were dropped, because what they were about is no longer on the map.",
+                runId: null, CancellationToken.None));
+        }
+    }
 
     private async Task LeaveCurrentMapAsync(string tenantId)
     {

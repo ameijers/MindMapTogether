@@ -23,7 +23,10 @@ public sealed class UndoTests
         new AcceptRunPayload(Scenario.Run),
         new RejectRunPayload(Scenario.Run),
         new SetPhasePayload(Phase.Shape),
-        new UpdateOutcomePayload("Summary", [new OutcomeItem("1", "Idea")]),
+        new UpdateOutcomePayload("Summary"),
+        new SetOutcomeItemPayload(OutcomeSection.KeyIdeas, "idea", "Other idea", "Detail"),
+        new SetOutcomeItemPayload(OutcomeSection.NextSteps, "new", "Call", Owner: "Bob"),
+        new RemoveOutcomeItemPayload(OutcomeSection.KeyIdeas, "idea"),
     ];
 
     [Theory]
@@ -47,7 +50,7 @@ public sealed class UndoTests
     [Fact]
     public void Every_other_operation_type_has_an_undo_test()
     {
-        UndoableOperations.Select(row => row.Data.Type).Append(OperationType.Undo)
+        UndoableOperations.Select(row => row.Data.Type).Distinct().Append(OperationType.Undo)
             .ShouldBe(Enum.GetValues<OperationType>(), ignoreOrder: true);
     }
 
@@ -147,6 +150,30 @@ public sealed class UndoTests
     }
 
     [Fact]
+    public void Undo_of_an_outcome_item_works_while_the_Builder_changes_the_same_list()
+    {
+        _map.DoAs(Scenario.Explorer, new UpdateOutcomePayload(
+            KeyIdeas: [new OutcomeItem("1", "One"), new OutcomeItem("2", "Two")]));
+        var removal = _map.Do(new RemoveOutcomeItemPayload(OutcomeSection.KeyIdeas, "1"));
+        _map.DoAs(Scenario.Explorer, new UpdateOutcomePayload(
+            KeyIdeas: [new OutcomeItem("2", "Two, but better"), new OutcomeItem("3", "Three")]));
+
+        _map.Do(Scenario.UndoOf(removal));
+
+        _map.State.Outcome.KeyIdeas.Select(item => item.Text).ShouldBe(["One", "Two, but better", "Three"]);
+        _map.State.Outcome.Removed.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Undo_of_an_outcome_item_does_not_overwrite_what_somebody_else_made_of_it()
+    {
+        var mine = _map.Do(new SetOutcomeItemPayload(OutcomeSection.Decisions, "1", "Mine"));
+        _map.DoAs(Scenario.Bob, new SetOutcomeItemPayload(OutcomeSection.Decisions, "1", "Bob's"));
+
+        _map.Refused(Scenario.UndoOf(mine)).ShouldBe(RejectionReason.UndoConflict);
+    }
+
+    [Fact]
     public void Undo_without_the_original_changes_is_refused()
     {
         _map.WithNodes("a");
@@ -162,5 +189,7 @@ public sealed class UndoTests
         _map.Propose(new AddNodePayload("ghost", "a", "Ghost"));
         _map.Propose(new AddEdgePayload("ghost-link", "c", "b", RelationType.Supports));
         _map.Propose(new SetPriorityPayload("b", Priority.Low));
+        _map.DoAs(Scenario.Explorer, new UpdateOutcomePayload(
+            KeyIdeas: [new OutcomeItem("first", "First"), new OutcomeItem("idea", "Idea"), new OutcomeItem("last", "Last")]));
     }
 }

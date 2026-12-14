@@ -1,3 +1,5 @@
+using System.Text.Json;
+using MindMapTogether.Application;
 using MindMapTogether.Domain.Maps;
 using MindMapTogether.Infrastructure.Cosmos;
 using static MindMapTogether.Infrastructure.Tests.TestMap;
@@ -25,6 +27,25 @@ public sealed class SnapshotPartsTests
         SnapshotParts.Combine(Header, [Parts[0] with { Version = 1 }]).ShouldBeNull();
         SnapshotParts.Combine(Header, []).ShouldBeNull();
         SnapshotParts.Combine(Header, [.. Parts, Parts[0] with { Number = Parts[0].Number + 1 }]).ShouldBeNull();
+    }
+
+    [Fact]
+    public void Outcome_that_was_stored_before_people_could_edit_it_still_loads()
+    {
+        const string stored = """
+            {
+              "mapId": "map", "summary": "Text", "keyIdeas": [{ "id": "1", "text": "Idea", "detail": null, "nodeId": "a" }],
+              "decisions": [], "openQuestions": [], "nextSteps": [{ "id": "1", "text": "Call", "owner": null, "dueDate": null, "nodeId": null }],
+              "updatedAt": "2026-01-01T00:00:00+00:00"
+            }
+            """;
+
+        var outcome = JsonSerializer.Deserialize<Outcome>(stored, MapJson.CreateOptions()).ShouldNotBeNull();
+
+        outcome.SummaryEditedBy.ShouldBeNull();
+        outcome.KeyIdeas.ShouldHaveSingleItem().EditedBy.ShouldBeNull();
+        outcome.NextSteps.ShouldHaveSingleItem().EditedBy.ShouldBeNull();
+        outcome.Removed.ShouldBeNull();
     }
 
     [Theory]

@@ -85,7 +85,7 @@ public sealed class RandomOperationTests
                 "none",
             ]);
 
-        return random.Next(26) switch
+        return random.Next(29) switch
         {
             <= 7 => new AddNodePayload(
                 $"n{step}", Node(), $"Node {step}", Pick(random, Enum.GetValues<NodeType>()),
@@ -103,7 +103,12 @@ public sealed class RandomOperationTests
             21 => new RejectSuggestionPayload(Suggestion()),
             22 => random.Next(4) == 0 ? new AcceptRunPayload(Scenario.Run) : new SetPhasePayload(RandomPhase(random)),
             23 => random.Next(4) == 0 ? new RejectRunPayload(Scenario.Run) : new SetPhasePayload(RandomPhase(random)),
-            24 => new UpdateOutcomePayload(Summary: $"Summary {step}"),
+            24 => actor.Kind == ActorKind.Human
+                ? new UpdateOutcomePayload(Summary: $"Summary {step}")
+                : new UpdateOutcomePayload(
+                    KeyIdeas: [new OutcomeItem($"o{random.Next(9)}", $"Idea {step}"), new OutcomeItem($"o{step % 9}", "Idea")]),
+            25 => new SetOutcomeItemPayload(OutcomeSection.KeyIdeas, $"o{random.Next(9)}", $"My idea {step}"),
+            26 or 27 => new RemoveOutcomeItemPayload(OutcomeSection.KeyIdeas, $"o{random.Next(9)}"),
             _ => RandomUndo(random, actor, log),
         };
     }

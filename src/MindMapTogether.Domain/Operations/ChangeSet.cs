@@ -25,6 +25,20 @@ public sealed record ChangeSet(
         before.Phase == after.Phase ? null : new PhaseChange(before.Phase, after.Phase),
         ReferenceEquals(before.Outcome, after.Outcome) ? null : new ItemChange<Outcome>(before.Outcome, after.Outcome));
 
+    /// <summary>
+    /// How many open proposals became pointless because of this operation, for example because their
+    /// node was deleted. Not counted: those that somebody turned down, and a phase that was not chosen.
+    /// </summary>
+    public int CountDiscardedProposals(OperationPayload payload) =>
+        payload is RejectSuggestionPayload or RejectRunPayload
+            ? 0
+            : ProposedChanges.Count(change =>
+                change is
+                {
+                    Before.Status: SuggestionStatus.Proposed,
+                    After: { Status: SuggestionStatus.Rejected, Payload: not SetPhasePayload },
+                });
+
     // Items are never removed from a state, only marked, so looking at the new state is enough.
     private static IReadOnlyList<ItemChange<T>> Compare<T>(
         ImmutableDictionary<string, T> before, ImmutableDictionary<string, T> after)

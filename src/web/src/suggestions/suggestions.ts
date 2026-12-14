@@ -1,6 +1,6 @@
 import { nodeIdsOf } from '../map/rules';
 import { activeLinks, childrenOf, findNode, openChanges, type MapState } from '../map/state';
-import type { Actor, NodeType, OperationPayload } from '../map/types';
+import type { Actor, NodeType, OperationPayload, Phase } from '../map/types';
 import { strings } from '../strings';
 
 /** Something an agent proposes: a node, a link, or a change to what is already there. */
@@ -62,6 +62,10 @@ export function openSuggestions(state: MapState): readonly Suggestion[] {
   }
 
   for (const change of openChanges(state)) {
+    // Has its own place in the room (PhaseSuggestion).
+    if (change.payload.kind === 'SetPhase') {
+      continue;
+    }
     result.push({
       id: change.id,
       kind: 'change',
@@ -73,6 +77,19 @@ export function openSuggestions(state: MapState): readonly Suggestion[] {
     });
   }
   return result;
+}
+
+export interface PhaseAdvice {
+  readonly id: string;
+  readonly phase: Phase;
+  readonly agent: Actor;
+}
+
+/** What agents say about the next phase, the latest last. */
+export function openPhaseSuggestions(state: MapState): readonly PhaseAdvice[] {
+  return openChanges(state).flatMap(({ id, payload, createdBy }) =>
+    payload.kind === 'SetPhase' ? [{ id, phase: payload.phase, agent: createdBy }] : [],
+  );
 }
 
 function describe(
@@ -107,8 +124,6 @@ function describe(
           ? text.clearPriority(labelOf(payload.nodeId))
           : text.priority(labelOf(payload.nodeId), strings.priorities[payload.priority]),
       );
-    case 'SetPhase':
-      return of(text.phase(strings.phases[payload.phase].name));
     default:
       return of(text.other);
   }

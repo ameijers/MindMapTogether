@@ -4,7 +4,9 @@ using MindMapTogether.Agents.Configuration;
 using MindMapTogether.Agents.Orchestration;
 using MindMapTogether.Agents.Tools;
 using MindMapTogether.Application.Chat;
+using MindMapTogether.Application.Knowledge;
 using MindMapTogether.Application.Live;
+using MindMapTogether.Application.Maps;
 using MindMapTogether.Application.Operations;
 using MindMapTogether.Application.Security;
 using MindMapTogether.Application.Tests.InMemory;
@@ -44,7 +46,9 @@ internal sealed class AgentFixture : IDisposable
                     ],
                     new MapSettings(
                         1m, 10m, false, AcceptancePolicy.ReviewAtCheckpoint,
-                        enabledAgents.Length > 0 ? enabledAgents : ["facilitator", "explorer"]),
+                        enabledAgents.Length > 0
+                            ? enabledAgents
+                            : [.. MapService.DefaultSettings.EnabledAgents]),
                     0, now, now),
                 MapState.Create(tenantId, MapId, Root, "Lunch club", Alice, now));
         }
@@ -60,9 +64,9 @@ internal sealed class AgentFixture : IDisposable
 
     public static AgentRegistry Registry { get; } = AgentRegistry.Load(Configuration);
 
-    public static AgentDefinition Facilitator { get; } = Registry.All.Single(agent => agent.Id == "facilitator");
+    public static AgentDefinition Facilitator { get; } = Agent("facilitator");
 
-    public static AgentDefinition Explorer { get; } = Registry.All.Single(agent => agent.Id == "explorer");
+    public static AgentDefinition Explorer { get; } = Agent("explorer");
 
     public InMemoryMapStore Store { get; } = new();
 
@@ -76,25 +80,54 @@ internal sealed class AgentFixture : IDisposable
 
     public AgentRuntimeOptions Options { get; } = new()
     {
-        SpeakerChoiceDeployment = "fast-model",
+        LightDeployment = "fast-model",
         Pause = TimeSpan.FromMilliseconds(1),
+        PhasePause = TimeSpan.FromMilliseconds(1),
         MaxWaitForTyping = TimeSpan.FromSeconds(30),
         StreamInterval = TimeSpan.Zero,
+        Outcome =
+        {
+            Pause = TimeSpan.FromMilliseconds(1),
+            PauseInLeadPhase = TimeSpan.FromMilliseconds(1),
+            MinInterval = TimeSpan.Zero,
+            MinNodes = 1,
+        },
     };
 
     public OperationEngine Engine { get; }
 
     public ChatService Chat { get; }
 
-    public ToolServices Tools => new(Store, Engine, Chat, Notifier, Options, Time);
+    public FakeKnowledge Knowledge { get; } = new();
+
+    public ToolServices Tools => new(Store, Knowledge, Engine, Chat, Notifier, Options, Time);
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     private AgentDispatcher? _dispatcher;
+    private OutcomeKeeper? _keeper;
+
+    private ModelConnector Connector => new(Model, Store, Time, NullLogger<ModelConnector>.Instance);
+
+    private RunRecorder Recorder => new(Store, Time);
+
+    public static AgentDefinition Agent(string id) => Registry.All.Single(agent => agent.Id == id);
 
     public RoundRunner CreateRunner() => new(
-        Registry, Options, Model, new SpeakerChooser(Options, NullLogger<SpeakerChooser>.Instance), Store, Store,
-        Store, Store, Engine, Chat, Notifier, Time, NullLogger<RoundRunner>.Instance);
+        Registry, Connector, Recorder, new SpeakerChooser(Options, NullLogger<SpeakerChooser>.Instance),
+        new RecapWriter(Registry, Connector, Recorder, Store, Tools, NullLogger<RecapWriter>.Instance),
+        Store, Tools, NullLogger<RoundRunner>.Instance);
+
+    public OutcomeWriter CreateOutcomeWriter() => new(
+        Registry, Connector, Recorder, Store, Tools, NullLogger<OutcomeWriter>.Instance);
+
+    public async Task<OutcomeKeeper> StartOutcomeKeeperAsync()
+    {
+        _keeper = new OutcomeKeeper(
+            CreateOutcomeWriter(), Model, Options.Outcome, Time, NullLogger<OutcomeKeeper>.Instance);
+        await _keeper.StartAsync(Cancel);
+        return _keeper;
+    }
 
     public async Task<AgentDispatcher> StartDispatcherAsync()
     {
@@ -109,11 +142,14 @@ internal sealed class AgentFixture : IDisposable
     {
         var message = await PostAsync(author, content, mentions);
         await CreateRunner().RunAsync(
-            [new AgentTrigger(Tenant, MapId, author.Id, message.Id)], new HashSet<string>(), Cancel);
+            [new AgentTrigger(Tenant, MapId, author.Id, AgentTriggerKind.Message, message.Id)], new HashSet<string>(), Cancel);
     }
 
-    public Task StartMapAsync() => CreateRunner().RunAsync(
-        [new AgentTrigger(Tenant, MapId, Alice.Id)], new HashSet<string>(), Cancel);
+    public Task StartMapAsync() => TriggerAsync(AgentTriggerKind.NewMap, Alice);
+
+    /// <summary>Something else than a message happens.</summary>
+    public Task TriggerAsync(AgentTriggerKind kind, Actor person) => CreateRunner().RunAsync(
+        [new AgentTrigger(Tenant, MapId, person.Id, kind)], new HashSet<string>(), Cancel);
 
     public async Task<ChatMessage> PostAsync(
         Actor author, string content, string[]? mentions = null, string[]? linkedNodeIds = null)
@@ -127,11 +163,12 @@ internal sealed class AgentFixture : IDisposable
             Cancel);
     }
 
-    public async Task ApplyAsync(Actor actor, OperationPayload payload) =>
+    public async Task<AppliedOperation> ApplyAsync(Actor actor, OperationPayload payload) =>
         (await Engine.SubmitAsync(new OperationIntent(Tenant, MapId, actor, null, 0, payload), Cancel))
-            .ShouldBeOfType<SubmitResult.Applied>();
+            .ShouldBeOfType<SubmitResult.Applied>().Operation;
 
-    public Task AddNodeAsync(string id, string label, string parentId = Root, string? body = null) =>
+    public Task<AppliedOperation> AddNodeAsync(
+        string id, string label, string parentId = Root, string? body = null) =>
         ApplyAsync(Alice, new AddNodePayload(id, parentId, label, Body: body));
 
     public async Task<MapState> StateAsync(string tenantId = Tenant) =>
@@ -140,7 +177,11 @@ internal sealed class AgentFixture : IDisposable
     public Task<IReadOnlyList<ChatMessage>> MessagesAsync(string tenantId = Tenant) =>
         Store.GetLatestAsync(tenantId, MapId, null, 100, Cancel);
 
-    public void Dispose() => _dispatcher?.Dispose();
+    public void Dispose()
+    {
+        _dispatcher?.Dispose();
+        _keeper?.Dispose();
+    }
 
     /// <summary>The real time, but never the same twice, so that messages have a fixed order.</summary>
     private sealed class SteppingTimeProvider : TimeProvider
@@ -198,6 +239,26 @@ internal sealed class RecordingNotifier : IMapNotifier
 
         return Task.CompletedTask;
     }
+}
+
+/// <summary>Documents of a map. A search finds everything there is on that map, whatever the question.</summary>
+internal sealed class FakeKnowledge : IKnowledgeService
+{
+    private readonly List<(string TenantId, string MapId, KnowledgePassage Passage)> _passages = [];
+
+    public void Add(string title, string text, string tenantId = AgentFixture.Tenant) => _passages.Add((
+        tenantId, AgentFixture.MapId,
+        new KnowledgePassage(text, new SourceRef(SourceKind.Document, title, title, "page 2", Snippet: null, Url: null))));
+
+    public Task<bool> HasDocumentsAsync(string tenantId, string mapId, CancellationToken cancellationToken) =>
+        Task.FromResult(Of(tenantId, mapId).Count > 0);
+
+    public Task<IReadOnlyList<KnowledgePassage>> SearchAsync(
+        string tenantId, string mapId, string query, int maxCount, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<KnowledgePassage>>([.. Of(tenantId, mapId).Take(maxCount)]);
+
+    private List<KnowledgePassage> Of(string tenantId, string mapId) =>
+        [.. _passages.Where(item => item.TenantId == tenantId && item.MapId == mapId).Select(item => item.Passage)];
 }
 
 internal sealed class FakeActivity : IMapActivity
