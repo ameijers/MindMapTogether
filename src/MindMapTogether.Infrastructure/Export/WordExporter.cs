@@ -148,10 +148,7 @@ internal static class WordExporter
             if (!string.IsNullOrWhiteSpace(outcome.Summary))
             {
                 Heading(ExportText.Summary);
-                foreach (var paragraph in Paragraphs(outcome.Summary))
-                {
-                    body.Append(Paragraph(paragraph));
-                }
+                Notes(outcome.Summary, indent: 0, muted: false);
             }
 
             Items(ExportText.KeyIdeas, outcome.KeyIdeas);
@@ -341,12 +338,15 @@ internal static class WordExporter
         {
             var label = ExportText.Kind(node.Node) is { } kind ? $"{node.Node.Label} ({kind})" : node.Node.Label;
             body.Append(Bullet(label, detail: null, depth, isBold: depth == 0));
+            var indent = ((depth + 1) * IndentPerLevel) + 240;
+            if (ExportText.Tags(node.Node) is { } tags)
+            {
+                body.Append(Paragraph(tags, muted: true, indent: indent));
+            }
+
             if (!string.IsNullOrWhiteSpace(node.Node.Body))
             {
-                foreach (var paragraph in Paragraphs(node.Node.Body))
-                {
-                    body.Append(Paragraph(paragraph, muted: true, indent: ((depth + 1) * IndentPerLevel) + 240));
-                }
+                Notes(node.Node.Body, indent, muted: true);
             }
 
             foreach (var child in node.Children)
@@ -401,6 +401,106 @@ internal static class WordExporter
                     body.Append(Paragraph(ExportText.Line(source.Snippet), style: "Quote"));
                 }
             }
+        }
+
+        /// <summary>Text with Markdown in it, such as an explanation, with its formatting.</summary>
+        private void Notes(string text, int indent, bool muted)
+        {
+            foreach (var block in MarkdownText.Read(text))
+            {
+                body.Append(Block(block, indent, muted));
+            }
+        }
+
+        private Paragraph Block(MarkdownBlock block, int indent, bool muted)
+        {
+            // The children of paragraph properties have a fixed order.
+            var properties = new ParagraphProperties();
+            if (block.Kind == MarkdownBlockKind.Quote)
+            {
+                properties.Append(new ParagraphStyleId { Val = "Quote" });
+            }
+
+            var prefix = block.Kind switch
+            {
+                MarkdownBlockKind.Bullet => "•\t",
+                MarkdownBlockKind.Numbered => $"{block.Number}.\t",
+                _ => null,
+            };
+            if (prefix is not null)
+            {
+                properties.Append(new SpacingBetweenLines { After = "60" });
+            }
+
+            var left = indent + (block.Level * IndentPerLevel) + (prefix is null ? 0 : IndentPerLevel);
+            if (left > 0)
+            {
+                properties.Append(prefix is null
+                    ? new Indentation { Left = left.ToString() }
+                    : new Indentation { Left = left.ToString(), Hanging = "240" });
+            }
+
+            var paragraph = new Paragraph(properties);
+            if (prefix is not null)
+            {
+                paragraph.Append(TextRun(prefix, muted: muted));
+            }
+
+            foreach (var run in block.Runs)
+            {
+                paragraph.Append(FormattedRun(run, muted, isBold: block.Kind == MarkdownBlockKind.Heading));
+            }
+
+            return paragraph;
+        }
+
+        private OpenXmlElement FormattedRun(MarkdownRun part, bool muted, bool isBold)
+        {
+            // The children of run properties have a fixed order too.
+            var properties = new RunProperties();
+            if (part.Link is not null)
+            {
+                properties.Append(new RunStyle { Val = "Hyperlink" });
+            }
+
+            if (part.IsCode)
+            {
+                properties.Append(new RunFonts { Ascii = "Consolas", HighAnsi = "Consolas", ComplexScript = "Consolas" });
+            }
+
+            if (part.IsBold || isBold)
+            {
+                properties.Append(new Bold());
+            }
+
+            if (part.IsItalic)
+            {
+                properties.Append(new Italic());
+            }
+
+            if (muted && part.Link is null)
+            {
+                properties.Append(new Color { Val = Muted });
+            }
+
+            var run = new Run(properties);
+            var lines = part.Text.Split('\n');
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if (i > 0)
+                {
+                    run.Append(new Break());
+                }
+
+                run.Append(Text(lines[i]));
+            }
+
+            if (part.Link is { } address)
+            {
+                return new Hyperlink(run) { Id = main.AddHyperlinkRelationship(address, isExternal: true).Id };
+            }
+
+            return run;
         }
 
         private void Heading(string text, bool pageBreakBefore = false)

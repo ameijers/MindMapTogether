@@ -140,6 +140,11 @@ internal static class MarkdownExporter
         }
 
         text.AppendLine(depth == 0 ? $"**{Escape(node.Node.Label)}**" : Escape(node.Node.Label));
+        if (ExportText.Tags(node.Node) is { } tags)
+        {
+            text.Append(indent).Append("  *").Append(Escape(tags)).AppendLine("*");
+        }
+
         if (!string.IsNullOrWhiteSpace(node.Node.Body))
         {
             // Under the list item, so that Markdown in the body stays part of this node.

@@ -54,6 +54,7 @@ internal static class MapOutline
         var body = withBody && node.Body is { Length: > 0 } text ? $": {Shorten(UntrustedText.OneLine(text))}" : null;
         return $"{aliases.Of(node.Id)} [{node.Type}] {UntrustedText.OneLine(node.Label)}"
             + (node.Priority is { } priority ? $" (priority {priority})" : null)
+            + (node.Tags.Count > 0 ? $" (tags: {string.Join(", ", node.Tags.Select(UntrustedText.OneLine))})" : null)
             + $"{Suggested(node.Status, node.CreatedBy)}{body}";
     }
 

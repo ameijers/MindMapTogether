@@ -11,15 +11,23 @@ import {
   MenuTrigger,
   Option,
   Subtitle2,
+  Tag,
+  TagPicker,
+  TagPickerControl,
+  TagPickerGroup,
+  TagPickerInput,
+  TagPickerList,
+  TagPickerOption,
   Textarea,
   tokens,
   Tooltip,
 } from '@fluentui/react-components';
-import { ChatRegular, DismissRegular } from '@fluentui/react-icons';
+import { ChatRegular, DismissRegular, EditRegular } from '@fluentui/react-icons';
 import { useState, type ReactNode } from 'react';
 import { ActorAvatar } from '../agents/ActorAvatar';
 import { agentsOn, useAgents, useLookOf } from '../agents/agents';
 import { timeAgo, timeOf } from '../common/time';
+import { Markdown } from '../chat/Markdown';
 import { Source } from '../documents/Source';
 import {
   limits,
@@ -31,8 +39,9 @@ import {
   type Priority,
 } from '../map/types';
 import { strings } from '../strings';
+import { allTags, maxTagLength, tagOptions, withTag } from '../tags/tags';
 import { useHistory } from './history';
-import { useCanEdit, useRoom } from './RoomContext';
+import { useCanEdit, useMapState, useRoom } from './RoomContext';
 
 const useStyles = makeStyles({
   header: {
@@ -69,6 +78,12 @@ const useStyles = makeStyles({
     flexDirection: 'column',
     rowGap: tokens.spacingVerticalS,
   },
+  sectionHeader: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: '24px',
+  },
   heading: {
     margin: 0,
     fontSize: tokens.fontSizeBase300,
@@ -76,11 +91,6 @@ const useStyles = makeStyles({
   },
   muted: {
     color: tokens.colorNeutralForeground3,
-  },
-  text: {
-    margin: 0,
-    whiteSpace: 'pre-wrap',
-    overflowWrap: 'anywhere',
   },
 
   list: {
@@ -171,14 +181,9 @@ export function NodeDetails({ node }: { readonly node: MapNode }) {
             </Dropdown>
           </Field>
         </div>
-        {canEdit ? (
-          // A new text from somebody else replaces what is in the box.
-          <BodyEditor key={node.body} node={node} />
-        ) : (
-          <Section title={strings.details.text}>
-            <p className={styles.text}>{node.body ?? strings.details.noText}</p>
-          </Section>
-        )}
+        <TagField node={node} />
+        {/* A new text from somebody else replaces what is in the box. */}
+        <Notes key={node.body} node={node} />
         <Section title={strings.details.sources}>
           {node.sources.length === 0 ? (
             <Caption1 className={styles.muted}>{strings.details.noSources}</Caption1>
@@ -194,11 +199,21 @@ export function NodeDetails({ node }: { readonly node: MapNode }) {
 
 const noPriority = 'None';
 
-function Section({ title, children }: { readonly title: string; readonly children: ReactNode }) {
+interface SectionProps {
+  readonly title: string;
+  readonly children: ReactNode;
+  /** A button next to the title. */
+  readonly action?: ReactNode;
+}
+
+function Section({ title, children, action }: SectionProps) {
   const styles = useStyles();
   return (
     <section className={styles.section}>
-      <h3 className={styles.heading}>{title}</h3>
+      <div className={styles.sectionHeader}>
+        <h3 className={styles.heading}>{title}</h3>
+        {action}
+      </div>
       {children}
     </section>
   );
@@ -235,30 +250,125 @@ function AskAgent({ node }: { readonly node: MapNode }) {
   ) : null;
 }
 
-/** Saves when somebody leaves the box, like every other change on the map. */
-function BodyEditor({ node }: { readonly node: MapNode }) {
+/**
+ * The explanation, shown as Markdown. Editing is plain text, and it saves when somebody leaves the
+ * box, like every other change on the map.
+ */
+function Notes({ node }: { readonly node: MapNode }) {
+  const styles = useStyles();
   const { actions } = useRoom();
+  const canEdit = useCanEdit();
   const [text, setText] = useState(node.body ?? '');
+  const [isEditing, setEditing] = useState(false);
+
+  if (canEdit && isEditing) {
+    return (
+      <Field label={strings.details.text} hint={strings.details.markdownHint}>
+        <Textarea
+          autoFocus
+          value={text}
+          rows={6}
+          resize="vertical"
+          maxLength={limits.text}
+          placeholder={strings.details.textPlaceholder}
+          onChange={(_, { value }) => {
+            setText(value);
+          }}
+          onBlur={() => {
+            setEditing(false);
+            if (text.trim() !== (node.body ?? '').trim()) {
+              actions.submit({ kind: 'UpdateNode', nodeId: node.id, body: text.trim() });
+            }
+          }}
+        />
+      </Field>
+    );
+  }
+
+  const edit = canEdit && (
+    <Button
+      size="small"
+      appearance="subtle"
+      icon={<EditRegular />}
+      onClick={() => {
+        setEditing(true);
+      }}
+    >
+      {node.body ? strings.details.editText : strings.details.addText}
+    </Button>
+  );
   return (
-    <Field label={strings.details.text}>
-      <Textarea
-        value={text}
-        rows={5}
-        resize="vertical"
-        maxLength={limits.text}
-        placeholder={strings.details.textPlaceholder}
-        onChange={(_, { value }) => {
-          setText(value);
-        }}
-        onBlur={() => {
-          if (text.trim() !== (node.body ?? '').trim()) {
-            actions.submit({ kind: 'UpdateNode', nodeId: node.id, body: text.trim() });
+    <Section title={strings.details.text} action={edit}>
+      {node.body ? (
+        <Markdown text={node.body} />
+      ) : (
+        <Caption1 className={styles.muted}>{strings.details.noText}</Caption1>
+      )}
+    </Section>
+  );
+}
+
+/** Tags of the node. A new one is typed and added with Enter; tags already on the map are offered. */
+function TagField({ node }: { readonly node: MapNode }) {
+  const { actions } = useRoom();
+  const canEdit = useCanEdit();
+  const state = useMapState();
+  const [query, setQuery] = useState('');
+  const { options, isNew } = tagOptions(allTags(state), node.tags, query);
+
+  function change(tags: readonly string[]) {
+    setQuery('');
+    actions.setTags(node.id, tags);
+  }
+
+  return (
+    <Field label={strings.tags.title}>
+      <TagPicker
+        disabled={!canEdit}
+        selectedOptions={[...node.tags]}
+        onOptionSelect={(_, { value, selectedOptions }) => {
+          if (value === noOptions) {
+            return;
           }
+          // Removing a tag gives the list without it; choosing one gives the list with it.
+          change(node.tags.includes(value) ? selectedOptions : withTag(node.tags, value));
         }}
-      />
+      >
+        <TagPickerControl>
+          <TagPickerGroup aria-label={strings.tags.title}>
+            {node.tags.map((tag) => (
+              <Tag key={tag} shape="rounded" value={tag}>
+                {tag}
+              </Tag>
+            ))}
+          </TagPickerGroup>
+          <TagPickerInput
+            aria-label={strings.tags.add}
+            placeholder={node.tags.length === 0 ? strings.tags.add : undefined}
+            value={query}
+            maxLength={maxTagLength}
+            onChange={(event) => {
+              setQuery(event.target.value);
+            }}
+          />
+        </TagPickerControl>
+        <TagPickerList>
+          {options.length > 0 ? (
+            options.map((option, index) => (
+              <TagPickerOption key={option} value={option}>
+                {index === 0 && isNew ? strings.tags.create(option) : option}
+              </TagPickerOption>
+            ))
+          ) : (
+            <TagPickerOption value={noOptions}>{strings.tags.typeOne}</TagPickerOption>
+          )}
+        </TagPickerList>
+      </TagPicker>
     </Field>
   );
 }
+
+const noOptions = 'no-options';
 
 function History({ nodeId }: { readonly nodeId: string }) {
   const styles = useStyles();

@@ -11,7 +11,15 @@ import type {
   SourceRef,
 } from '../map/types';
 import { neighbour, type Direction } from './neighbour';
-import { notify, type RightTab, type UiState, type UiStore } from './uiStore';
+import {
+  notify,
+  saveBranchColors,
+  type RightTab,
+  type Search,
+  type TypingPlace,
+  type UiState,
+  type UiStore,
+} from './uiStore';
 
 export type Actions = ReturnType<typeof createActions>;
 
@@ -34,7 +42,11 @@ export function createActions(map: MapStore, ui: UiStore, canEdit: () => boolean
     }));
   }
 
-  function startDraft(parentId: string, beforeNodeId: string | null): void {
+  function startDraft(
+    parentId: string,
+    beforeNodeId: string | null,
+    typingIn: TypingPlace = 'canvas',
+  ): void {
     const state = view();
     // A ghost cannot have accepted nodes below it.
     if (!canEdit() || !state || findNode(state, parentId)?.status !== 'Accepted') {
@@ -43,30 +55,31 @@ export function createActions(map: MapStore, ui: UiStore, canEdit: () => boolean
     ui.setState(({ collapsed }) => ({
       draft: { nodeId: crypto.randomUUID(), parentId, beforeNodeId },
       editingNodeId: null,
+      typingIn,
       collapsed: without(collapsed, parentId),
     }));
   }
 
-  function addChild(nodeId: string | null): void {
+  function addChild(nodeId: string | null, typingIn: TypingPlace = 'canvas'): void {
     const parentId = nodeId ?? view()?.rootNodeId;
     if (parentId !== undefined) {
-      startDraft(parentId, null);
+      startDraft(parentId, null, typingIn);
     }
   }
 
-  function addSibling(nodeId: string): void {
+  function addSibling(nodeId: string, typingIn: TypingPlace = 'canvas'): void {
     const state = view();
     const node = state && findNode(state, nodeId);
     if (!state || !node) {
       return;
     }
     if (node.parentId === null || ui.getState().focusId === node.id) {
-      addChild(nodeId);
+      addChild(nodeId, typingIn);
       return;
     }
     const siblings = childrenOf(state, node.parentId);
     const next = siblings[siblings.findIndex((sibling) => sibling.id === node.id) + 1];
-    startDraft(node.parentId, next?.id ?? null);
+    startDraft(node.parentId, next?.id ?? null, typingIn);
   }
 
   function finishDraft(label: string): void {
@@ -83,10 +96,90 @@ export function createActions(map: MapStore, ui: UiStore, canEdit: () => boolean
     }
   }
 
-  function edit(nodeId: string): void {
+  function edit(nodeId: string, typingIn: TypingPlace = 'canvas'): void {
     if (canEdit()) {
-      ui.setState({ editingNodeId: nodeId, selectedNodeId: nodeId, selectedLinkId: null });
+      ui.setState({
+        editingNodeId: nodeId,
+        selectedNodeId: nodeId,
+        selectedLinkId: null,
+        typingIn,
+      });
     }
+  }
+
+  /** Moves a node to another place in the tree, as the outline does with the keyboard. */
+  function moveTo(nodeId: string, newParentId: string, beforeNodeId: string | null): boolean {
+    const state = view();
+    const node = state && findNode(state, nodeId);
+    const parent = state && findNode(state, newParentId);
+    if (!canEdit() || !state || !node || !parent || !canMove(state, node, parent)) {
+      return false;
+    }
+    if (node.parentId === newParentId) {
+      const siblings = childrenOf(state, newParentId);
+      const after = siblings[siblings.findIndex((sibling) => sibling.id === node.id) + 1];
+      // Already there.
+      if ((after?.id ?? null) === beforeNodeId) {
+        return false;
+      }
+    }
+    // A place set by hand belongs to the old parent.
+    if (node.manualPosition && node.parentId !== newParentId) {
+      submit({ kind: 'SetNodePosition', nodeId, position: null });
+    }
+    submit({ kind: 'MoveNode', nodeId, newParentId, beforeNodeId });
+    return true;
+  }
+
+  /** The siblings of a node and its place among them. */
+  function placeOf(nodeId: string) {
+    const state = view();
+    const node = state && findNode(state, nodeId);
+    if (!state || !node || node.parentId === null) {
+      return null;
+    }
+    const siblings = childrenOf(state, node.parentId);
+    return {
+      state,
+      node,
+      parentId: node.parentId,
+      siblings,
+      index: siblings.findIndex((sibling) => sibling.id === nodeId),
+    };
+  }
+
+  /** Makes a node the last child of the sibling above it. */
+  function indent(nodeId: string): boolean {
+    const place = placeOf(nodeId);
+    const above = place?.siblings[place.index - 1];
+    return above ? moveTo(nodeId, above.id, null) : false;
+  }
+
+  /** Puts a node right after its parent. */
+  function outdent(nodeId: string): boolean {
+    const place = placeOf(nodeId);
+    const parent = place && findNode(place.state, place.parentId);
+    if (!place || !parent || parent.parentId === null) {
+      return false;
+    }
+    const uncles = childrenOf(place.state, parent.parentId);
+    const after = uncles[uncles.findIndex((uncle) => uncle.id === parent.id) + 1];
+    return moveTo(nodeId, parent.parentId, after?.id ?? null);
+  }
+
+  /** One place up or down among its siblings. */
+  function shift(nodeId: string, step: 1 | -1): boolean {
+    const place = placeOf(nodeId);
+    if (!place) {
+      return false;
+    }
+    const target = place.index + step;
+    if (target < 0 || target >= place.siblings.length) {
+      return false;
+    }
+    // Before the sibling above, or before the one after the sibling below.
+    const before = step === -1 ? place.siblings[target] : place.siblings[target + 1];
+    return moveTo(nodeId, place.parentId, before?.id ?? null);
   }
 
   function finishEdit(nodeId: string, label: string): void {
@@ -215,6 +308,10 @@ export function createActions(map: MapStore, ui: UiStore, canEdit: () => boolean
     ui.setState({ rightTab, isRightOpen: true, detailsNodeId: null, reviewedRunId: null });
   }
 
+  function setSlide(slide: number | null): void {
+    ui.setState(slide === null ? { slide } : { slide, selectedNodeId: null, selectedLinkId: null });
+  }
+
   return {
     submit,
     select,
@@ -244,6 +341,28 @@ export function createActions(map: MapStore, ui: UiStore, canEdit: () => boolean
     setPriority: (nodeId: string, priority: Priority | null) => {
       submit({ kind: 'SetPriority', nodeId, priority });
     },
+    setTags: (nodeId: string, tags: readonly string[]) => {
+      submit({ kind: 'UpdateNode', nodeId, tags: [...tags] });
+    },
+    indent,
+    outdent,
+    moveUp: (nodeId: string) => shift(nodeId, -1),
+    moveDown: (nodeId: string) => shift(nodeId, 1),
+    openSearch: () => {
+      ui.setState(({ search }) => ({ search: search ?? { query: '', index: 0 } }));
+    },
+    setSearch: (search: Search) => {
+      ui.setState({ search });
+    },
+    closeSearch: () => {
+      ui.setState({ search: null });
+    },
+    toggleBranchColors: () => {
+      const isOn = !ui.getState().branchColors;
+      saveBranchColors(isOn);
+      ui.setState({ branchColors: isOn });
+    },
+    setSlide,
     remove,
     toggleCollapsed,
     reveal,

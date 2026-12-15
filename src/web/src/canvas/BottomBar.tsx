@@ -1,5 +1,6 @@
 import {
   makeStyles,
+  mergeClasses,
   tokens,
   Toolbar,
   ToolbarButton,
@@ -10,6 +11,7 @@ import {
   AddRegular,
   ArrowRedoRegular,
   ArrowUndoRegular,
+  ColorRegular,
   OrganizationRegular,
   TargetRegular,
 } from '@fluentui/react-icons';
@@ -41,6 +43,10 @@ const useStyles = makeStyles({
   mainText: {
     '@container (max-width: 560px)': { display: 'none' },
   },
+  // A personal preference; on a phone the room is for the rest.
+  wideOnly: {
+    '@container (max-width: 560px)': { display: 'none' },
+  },
   // Only the icons when there is little room.
   text: {
     '@container (max-width: 900px)': { display: 'none' },
@@ -58,6 +64,7 @@ export function BottomBar() {
   const isFocused = useUi((ui) => ui.focusId !== null);
   const canFocus = isFocused || (selectedNodeId !== null && selectedNodeId !== rootNodeId);
   const focusLabel = isFocused ? strings.canvas.leaveFocus : strings.canvas.focus;
+  const branchColors = useUi((ui) => ui.branchColors);
 
   return (
     <Toolbar className={styles.bar} aria-label={strings.canvas.label}>
@@ -113,6 +120,15 @@ export function BottomBar() {
         >
           <span className={styles.text}>{focusLabel}</span>
         </ToolbarButton>
+      </Tooltip>
+      <Tooltip content={strings.canvas.branchColors} relationship="label">
+        <ToolbarButton
+          className={mergeClasses(styles.button, styles.wideOnly)}
+          aria-pressed={branchColors}
+          icon={<ColorRegular />}
+          appearance={branchColors ? 'primary' : 'subtle'}
+          onClick={actions.toggleBranchColors}
+        />
       </Tooltip>
       {canEdit && (
         <>

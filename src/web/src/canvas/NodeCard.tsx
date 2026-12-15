@@ -68,6 +68,13 @@ const useStyles = makeStyles({
   dimmed: {
     opacity: 0.22,
   },
+  faded: {
+    opacity: 0.6,
+  },
+  match: {
+    boxShadow: `0 0 0 3px ${tokens.colorPaletteMarigoldBorderActive}, ${tokens.shadow4}`,
+    opacity: 1,
+  },
   highlighted: {
     boxShadow: `0 0 0 4px ${tokens.colorBrandStroke2}, ${tokens.shadow8}`,
     opacity: 1,
@@ -174,6 +181,25 @@ const useStyles = makeStyles({
     padding: 0,
     borderRadius: tokens.borderRadiusCircular,
   },
+  tags: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: '4px',
+    marginTop: '4px',
+    marginLeft: '22px',
+  },
+  tag: {
+    maxWidth: '120px',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    padding: '0 6px',
+    borderRadius: tokens.borderRadiusCircular,
+    backgroundColor: tokens.colorNeutralBackground3,
+    color: tokens.colorNeutralForeground2,
+    fontSize: tokens.fontSizeBase100,
+    lineHeight: tokens.lineHeightBase200,
+  },
   foldRight: { right: '-30px' },
   foldLeft: { left: '-30px' },
 });
@@ -191,13 +217,18 @@ export function NodeCard({ data }: NodeCardProps) {
   const isHighlighted = useUi((ui) => ui.highlighted.has(node.id));
   const isDropTarget = useUi((ui) => ui.dropTargetId === node.id);
   const isDraft = useUi((ui) => ui.draft?.nodeId === node.id);
-  const isEditing = useUi((ui) => ui.editingNodeId === node.id);
+  // Typing in the outline leaves the card as it is.
+  const isEditing = useUi((ui) => ui.editingNodeId === node.id && ui.typingIn === 'canvas');
+  const isTypingHere = useUi((ui) => ui.typingIn === 'canvas');
 
   const lookOf = useLookOf();
   const { icon: Icon, color, line } = nodeLook[node.type];
   const isGhost = node.status === 'Proposed';
   const agent = isGhost ? lookOf(node.createdBy) : null;
-  const colors = { '--line': agent?.line ?? line ?? color, '--tint': agent?.tint } as CSSProperties;
+  const colors = {
+    '--line': agent?.line ?? data.branchColor ?? line ?? color,
+    '--tint': agent?.tint,
+  } as CSSProperties;
 
   function save(text: string) {
     if (isDraft) {
@@ -214,6 +245,8 @@ export function NodeCard({ data }: NodeCardProps) {
         isRoot && styles.root,
         isGhost && styles.ghost,
         data.isDimmed && styles.dimmed,
+        !data.isDimmed && data.isFaded && styles.faded,
+        data.isMatch && styles.match,
         isHighlighted && styles.highlighted,
         (isSelected || isDraft) && styles.selected,
         isDropTarget && styles.dropTarget,
@@ -236,7 +269,7 @@ export function NodeCard({ data }: NodeCardProps) {
             aria-label={strings.nodeTypes[node.type]}
           />
         )}
-        {isDraft || isEditing ? (
+        {(isDraft && isTypingHere) || isEditing ? (
           <div className={styles.label}>
             <NodeEditor
               text={isDraft ? '' : node.label}
@@ -259,6 +292,7 @@ export function NodeCard({ data }: NodeCardProps) {
           </div>
         )}
       </div>
+      {!isRoot && <Tags tags={node.tags} />}
       <Badges data={data} />
       {agent && (
         <>
@@ -312,6 +346,31 @@ function FoldButton({ data: { node, hidden, side } }: NodeCardProps) {
     >
       {hidden > 0 ? `+${String(hidden)}` : '–'}
     </button>
+  );
+}
+
+const shownTags = 2;
+
+/** The first tags, and how many more there are. */
+function Tags({ tags }: { readonly tags: readonly string[] }) {
+  const styles = useStyles();
+  if (tags.length === 0) {
+    return null;
+  }
+  const more = tags.length - shownTags;
+  return (
+    <div className={styles.tags} aria-label={strings.tags.label(tags.join(', '))}>
+      {tags.slice(0, shownTags).map((tag) => (
+        <span key={tag} className={styles.tag} title={tag}>
+          {tag}
+        </span>
+      ))}
+      {more > 0 && (
+        <span className={styles.tag} title={tags.slice(shownTags).join(', ')}>
+          +{more}
+        </span>
+      )}
+    </div>
   );
 }
 

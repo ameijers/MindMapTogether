@@ -10,6 +10,7 @@ import {
 } from '../map/state';
 import type { ChatMessage, MapNode } from '../map/types';
 import type { Filters } from '../room/uiStore';
+import { branchColor, branchNumbers, connectedTo } from './emphasis';
 
 /** Everything that a node on the canvas shows, apart from selection and editing. */
 export interface NodeData extends Record<string, unknown> {
@@ -26,13 +27,29 @@ export interface NodeData extends Record<string, unknown> {
   readonly lastMessageId: string | null;
   readonly changes: number;
   readonly isDimmed: boolean;
+  /** Not connected to the selected node, so it steps back a little. */
+  readonly isFaded: boolean;
+  /** Found by the search. */
+  readonly isMatch: boolean;
+  /** The colour of its main branch, when branch colours are on. */
+  readonly branchColor: string | null;
 }
+
+/** What else changes the look of the nodes. */
+export interface Emphasis {
+  readonly selectedId: string | null;
+  readonly matches: ReadonlySet<string>;
+  readonly branchColors: boolean;
+}
+
+export const noEmphasis: Emphasis = { selectedId: null, matches: new Set(), branchColors: false };
 
 export function matches(node: MapNode, filters: Filters): boolean {
   return (
     filters.types.has(node.type) &&
     (node.status === 'Proposed' ? filters.showSuggestions : filters.showAccepted) &&
-    !(node.createdBy.kind === 'Agent' && filters.hiddenAgents.has(node.createdBy.id))
+    !(node.createdBy.kind === 'Agent' && filters.hiddenAgents.has(node.createdBy.id)) &&
+    (filters.tags.size === 0 || node.tags.some((tag) => filters.tags.has(tag)))
   );
 }
 
@@ -42,7 +59,13 @@ export function describeNodes(
   collapsed: ReadonlySet<string>,
   filters: Filters,
   messages: readonly ChatMessage[],
+  { selectedId, matches: found, branchColors }: Emphasis = noEmphasis,
 ): ReadonlyMap<string, NodeData> {
+  // Selecting the central topic is about the whole map.
+  const connected =
+    selectedId === null || selectedId === state.rootNodeId ? null : connectedTo(state, selectedId);
+  const branches = branchColors ? branchNumbers(state) : null;
+
   const risks = new Map<string, number>();
   for (const id of Object.keys(state.nodes)) {
     const node = findNode(state, id);
@@ -86,6 +109,9 @@ export function describeNodes(
         lastMessageId: lastMessages.get(id) ?? null,
         changes: changes.get(id) ?? 0,
         isDimmed: !isRoot && !matches(node, filters),
+        isFaded: connected !== null && !connected.has(id),
+        isMatch: found.has(id),
+        branchColor: node.status === 'Accepted' ? branchColor(branches?.get(id)) : null,
       });
     }
   }

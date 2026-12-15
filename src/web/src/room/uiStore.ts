@@ -17,6 +17,8 @@ export interface Filters {
   readonly showSuggestions: boolean;
   /** The agents whose nodes are hidden. */
   readonly hiddenAgents: ReadonlySet<string>;
+  /** Only nodes with one of these tags; empty for all nodes. */
+  readonly tags: ReadonlySet<string>;
 }
 
 export const noFilters: Filters = {
@@ -24,7 +26,17 @@ export const noFilters: Filters = {
   showAccepted: true,
   showSuggestions: true,
   hiddenAgents: new Set(),
+  tags: new Set(),
 };
+
+/** Where somebody types a new node or a new label. */
+export type TypingPlace = 'canvas' | 'outline';
+
+export interface Search {
+  readonly query: string;
+  /** The match that is shown, counted from 0. */
+  readonly index: number;
+}
 
 export interface Composer {
   readonly text: string;
@@ -72,6 +84,13 @@ export interface UiState {
   } | null;
   /** Makes an image of the whole map; only while the canvas is there. */
   readonly takePicture: ((format: ImageFormat) => Promise<Blob>) | null;
+  readonly typingIn: TypingPlace;
+  /** The search box over the canvas; null while it is closed. */
+  readonly search: Search | null;
+  /** Each main branch has its own colour. A personal choice, kept in the browser. */
+  readonly branchColors: boolean;
+  /** The slide that is shown while somebody presents the map; null otherwise. */
+  readonly slide: number | null;
 }
 
 export type UiStore = StoreApi<UiState>;
@@ -101,10 +120,38 @@ export function createUiStore(isWide: boolean): UiStore {
     uploads: [],
     openDocument: null,
     takePicture: null,
+    typingIn: 'canvas',
+    search: null,
+    branchColors: readBranchColors(),
+    slide: null,
   }));
 }
 
 /** Shows a short message at the top. */
 export function notify(ui: UiStore, text: string): void {
   ui.setState(({ notice }) => ({ notice: { id: (notice?.id ?? 0) + 1, text } }));
+}
+
+const branchColorsKey = 'mindmap.branchColors';
+
+function readBranchColors(): boolean {
+  try {
+    return localStorage.getItem(branchColorsKey) !== 'off';
+  } catch {
+    // Storage can be switched off; then the colours are on.
+    return true;
+  }
+}
+
+export function saveBranchColors(isOn: boolean): void {
+  try {
+    localStorage.setItem(branchColorsKey, isOn ? 'on' : 'off');
+  } catch {
+    // Then the choice lasts until the page is closed.
+  }
+}
+
+/** Presenting is for looking only; nothing on the map changes meanwhile. */
+export function isPresenting(state: UiState): boolean {
+  return state.slide !== null;
 }

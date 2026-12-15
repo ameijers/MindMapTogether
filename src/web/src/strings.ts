@@ -254,6 +254,8 @@ export const strings = {
   left: {
     documents: 'Documents',
     outline: 'Outline',
+    outlineHint:
+      'Enter adds a node, Tab and Shift+Tab move it in and out, Alt with the arrow keys moves it up and down, F2 renames it.',
     filters: 'Filters',
     types: 'Type',
     status: 'Status',
@@ -404,6 +406,33 @@ export const strings = {
     zoomIn: 'Zoom in',
     zoomOut: 'Zoom out',
     fit: 'Show everything',
+    branchColors: 'Colour each main branch',
+  },
+  search: {
+    open: 'Search the map (Ctrl+F)',
+    label: 'Search the map',
+    placeholder: 'Search the map…',
+    none: 'No matches',
+    count: (index: number, count: number) => `${String(index)} of ${String(count)}`,
+    next: 'Next match (Enter)',
+    previous: 'Previous match (Shift+Enter)',
+  },
+  tags: {
+    title: 'Tags',
+    add: 'Add a tag…',
+    create: (tag: string) => `Add “${tag}”`,
+    typeOne: 'Type a new tag',
+    label: (tags: string) => `Tags: ${tags}`,
+  },
+  present: {
+    start: 'Present the map',
+    label: 'Presentation',
+    title: 'Title',
+    hint: 'Arrow keys, Space or Page Down go on; Escape stops.',
+    previous: 'Previous slide',
+    next: 'Next slide',
+    stop: 'Stop presenting',
+    count: (slide: number, count: number) => `${String(slide)} / ${String(count)}`,
   },
 
   details: {
@@ -411,6 +440,9 @@ export const strings = {
     text: 'Explanation',
     textPlaceholder: 'Add an explanation…',
     noText: 'No explanation yet.',
+    addText: 'Add',
+    editText: 'Edit',
+    markdownHint: 'Markdown works here: **bold**, *italic*, lists and links.',
     type: 'Type',
     priority: 'Priority',
     noPriority: 'Not set',

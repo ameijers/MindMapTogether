@@ -64,6 +64,11 @@ public sealed class ExportTests
         text.ShouldNotContain("Old idea");
         document.MainDocumentPart.HyperlinkRelationships.ShouldHaveSingleItem().Uri
             .ShouldBe(new Uri("https://example.com/rents"));
+
+        // Markdown in an explanation becomes formatting, and tags are shown.
+        text.ShouldContain("Tags: guests");
+        text.ShouldNotContain("**");
+        body.Descendants<Word.Run>().ShouldContain(run => run.InnerText == "before 9" && run.RunProperties!.Bold != null);
     }
 
     [Fact]
@@ -111,7 +116,7 @@ public sealed class ExportTests
         text.ShouldContain("- Risk: Rent goes up after year one\n");
         text.ShouldContain("| Ask the council about the permit | Sam | 15 January 2027 |\n");
         text.ShouldContain("- **Coffee bar for cyclists**\n  - *Question:* Who comes here?\n    - *high priority:* Commuters on the fast route\n");
-        text.ShouldContain("      Most pass **before 9**.\n");
+        text.ShouldContain("Commuters on the fast route\n      *Tags: guests*\n\n      Most pass **before 9**.\n");
         text.ShouldContain(@"Fees & \<taxes\> \| 10% \*net\*");
         text.ShouldContain("- Commuters on the fast route supports Money\n");
         text.ShouldContain("2. [Rents in the city, example.com, found on the internet](<https://example.com/rents>)\n   > Rents rise by 4% a year.\n");
@@ -136,7 +141,8 @@ public sealed class ExportTests
             .ShouldBe(["Rent goes up after year one", "Fees & <taxes> | 10% *net*"]);
 
         var commuters = root.Descendants("outline").Single(element => Text(element) == "Commuters on the fast route");
-        commuters.Attribute("_note")!.Value.ShouldBe("high priority\n\nMost pass **before 9**.\n\nThey want to be quick.");
+        commuters.Attribute("_note")!.Value.ShouldBe(
+            "high priority\n\nTags: guests\n\nMost pass before 9.\n\nThey want to be quick.");
     }
 
     [Fact]

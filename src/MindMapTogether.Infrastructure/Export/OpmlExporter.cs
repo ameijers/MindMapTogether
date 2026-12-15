@@ -41,7 +41,7 @@ internal static class OpmlExporter
         // "_note" is not in the standard, but it is how most outliners keep the text below an item.
         var note = string.Join(
             "\n\n",
-            new[] { ExportText.Kind(node.Node), ExportText.Clean(node.Node.Body).Trim() }
+            new[] { ExportText.Kind(node.Node), ExportText.Tags(node.Node), MarkdownText.Plain(node.Node.Body) }
                 .Where(part => !string.IsNullOrWhiteSpace(part)));
         if (note.Length > 0)
         {

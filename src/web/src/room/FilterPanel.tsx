@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 import { useAgents } from '../agents/agents';
 import { nodeTypes } from '../map/types';
 import { strings } from '../strings';
-import { useRoom, useUi } from './RoomContext';
+import { allTags } from '../tags/tags';
+import { useMapState, useRoom, useUi } from './RoomContext';
 import { noFilters, type Filters } from './uiStore';
 
 const useStyles = makeStyles({
@@ -36,6 +37,7 @@ export function FilterPanel() {
   const { actions } = useRoom();
   const filters = useUi((ui) => ui.filters);
   const agents = useAgents();
+  const tags = allTags(useMapState());
 
   function change(part: Partial<Filters>) {
     actions.setUi({ filters: { ...filters, ...part } });
@@ -81,6 +83,20 @@ export function FilterPanel() {
               checked={!filters.hiddenAgents.has(id)}
               onChange={() => {
                 change({ hiddenAgents: toggled(filters.hiddenAgents, id) });
+              }}
+            />
+          ))}
+        </Group>
+      )}
+      {tags.length > 0 && (
+        <Group title={strings.tags.title}>
+          {tags.map((tag) => (
+            <Checkbox
+              key={tag}
+              label={tag}
+              checked={filters.tags.has(tag)}
+              onChange={() => {
+                change({ tags: toggled(filters.tags, tag) });
               }}
             />
           ))}

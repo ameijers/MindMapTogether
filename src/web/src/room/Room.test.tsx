@@ -92,6 +92,9 @@ describe('Room', () => {
       room.actions.openDetails('a');
     });
 
+    // Shown as Markdown first; Edit opens the text.
+    expect(screen.getByText('More about a')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: strings.details.editText }));
     const text = screen.getByRole('textbox', { name: strings.details.text });
     expect(text).toHaveValue('More about a');
     await user.clear(text);

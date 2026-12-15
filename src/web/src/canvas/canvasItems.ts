@@ -64,13 +64,16 @@ export function edgesOf(
   state: MapState,
   layout: Layout,
   data: ReadonlyMap<string, NodeData>,
+  selectedId: string | null = null,
 ): (BranchEdgeType | LinkEdgeType)[] {
   const isDimmed = (id: string) => data.get(id)?.isDimmed ?? false;
+  const isFaded = (id: string) => data.get(id)?.isFaded ?? false;
   const edges: (BranchEdgeType | LinkEdgeType)[] = [];
 
   for (const place of layout.values()) {
     const parent = place.parentId === null ? undefined : layout.get(place.parentId);
-    const node = data.get(place.id)?.node;
+    const item = data.get(place.id);
+    const node = item?.node;
     if (parent && node) {
       const isLeft = place.x < parent.x;
       edges.push({
@@ -85,6 +88,8 @@ export function edgesOf(
           suggestedBy: node.status === 'Proposed' ? node.createdBy : null,
           isMain: parent.id === state.rootNodeId,
           isDimmed: isDimmed(place.id),
+          isFaded: isFaded(place.id),
+          color: item.branchColor,
         },
       });
     }
@@ -106,7 +111,14 @@ export function edgesOf(
         sourceHandle: start,
         targetHandle: isStacked ? start : isLeft ? 'right' : 'left',
         ...(link.status === 'Proposed' && { className: suggestionClass }),
-        data: { link, isStacked, isDimmed: isDimmed(from.id) || isDimmed(to.id) },
+        data: {
+          link,
+          isStacked,
+          isDimmed: isDimmed(from.id) || isDimmed(to.id),
+          isFaded: isFaded(from.id) || isFaded(to.id),
+          isEmphasized:
+            selectedId !== null && (link.fromId === selectedId || link.toId === selectedId),
+        },
       });
     }
   }

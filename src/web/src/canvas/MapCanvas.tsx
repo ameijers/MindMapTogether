@@ -16,8 +16,10 @@ import { suggestionClass, takePicture } from '../export/mapImage';
 import type { Size } from '../map/layout';
 import { layoutMap } from '../map/layoutMap';
 import { canLink, canMove, predict } from '../map/rules';
-import { findNode } from '../map/state';
+import { acceptedOnly, findNode } from '../map/state';
 import { useCanEdit, useChat, useMapState, useRoom, useUi } from '../room/RoomContext';
+import { isPresenting } from '../room/uiStore';
+import { findMatches } from '../search/search';
 import { strings } from '../strings';
 import { usePrefersReducedMotion } from '../theme/useSystemTheme';
 import { boundsOf, edgesOf, nodeAt, withDragged } from './canvasItems';
@@ -62,6 +64,7 @@ const useStyles = makeStyles({
 });
 
 const nodeTypes = { map: CanvasNode };
+const nothingFolded: ReadonlySet<string> = new Set();
 const edgeTypes = { branch: BranchEdge, link: LinkEdge };
 const zoomRange = { min: 0.2, max: 2 } as const;
 // Tells Fluent's focus management that the canvas uses Tab itself.
@@ -79,20 +82,30 @@ export function MapCanvas() {
   const view = useMapState();
   const messages = useChat((chat) => chat.messages);
   const draft = useUi((state) => state.draft);
-  const collapsed = useUi((state) => state.collapsed);
+  const folded = useUi((state) => state.collapsed);
   const focusId = useUi((state) => state.focusId);
   const filters = useUi((state) => state.filters);
   const dragged = useUi((state) => state.dragged);
   const fitRequest = useUi((state) => state.fitRequest);
   const selectedNodeId = useUi((state) => state.selectedNodeId);
   const isTyping = useUi((state) => state.draft !== null || state.editingNodeId !== null);
+  const search = useUi((state) => state.search);
+  const branchColors = useUi((state) => state.branchColors);
+  const presenting = useUi(isPresenting);
+  // A presentation shows every branch, whatever is folded on this screen.
+  const collapsed = presenting ? nothingFolded : folded;
 
-  const state = useMemo(
-    () =>
-      draft
-        ? predict(view, { kind: 'AddNode', ...draft, label: strings.canvas.newNodePlaceholder }, me)
-        : view,
-    [view, draft, me],
+  const state = useMemo(() => {
+    if (presenting) {
+      return acceptedOnly(view);
+    }
+    return draft
+      ? predict(view, { kind: 'AddNode', ...draft, label: strings.canvas.newNodePlaceholder }, me)
+      : view;
+  }, [view, draft, me, presenting]);
+  const found = useMemo(
+    () => new Set(search ? findMatches(state, search.query) : []),
+    [state, search],
   );
 
   const [sizes, setSizes] = useState<ReadonlyMap<string, Size>>(new Map());
@@ -104,8 +117,13 @@ export function MapCanvas() {
   const shown = useGlide(target, dragged !== null || prefersReducedMotion);
 
   const data = useMemo(
-    () => describeNodes(state, layout, collapsed, filters, messages),
-    [state, layout, collapsed, filters, messages],
+    () =>
+      describeNodes(state, layout, collapsed, filters, messages, {
+        selectedId: presenting ? null : selectedNodeId,
+        matches: found,
+        branchColors,
+      }),
+    [state, layout, collapsed, filters, messages, presenting, selectedNodeId, found, branchColors],
   );
   const nodes = useMemo(() => {
     const result: CanvasNodeType[] = [];
@@ -131,7 +149,10 @@ export function MapCanvas() {
     }
     return result;
   }, [shown, data, sizes, canEdit, dragged?.nodeId, draft?.nodeId]);
-  const edges = useMemo(() => edgesOf(state, shown, data), [state, shown, data]);
+  const edges = useMemo(
+    () => edgesOf(state, shown, data, presenting ? null : selectedNodeId),
+    [state, shown, data, presenting, selectedNodeId],
+  );
 
   // The export menu is outside the canvas; it asks for an image through the UI store.
   const latest = useRef({ shown, state });

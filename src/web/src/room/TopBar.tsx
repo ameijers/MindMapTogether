@@ -17,6 +17,8 @@ import {
   PanelLeftExpandRegular,
   PanelRightContractRegular,
   PanelRightExpandRegular,
+  SearchRegular,
+  SlidePlayRegular,
 } from '@fluentui/react-icons';
 import { useNavigate } from 'react-router';
 import { CostMeter } from '../cost/CostMeter';
@@ -53,6 +55,10 @@ const useStyles = makeStyles({
   },
   optional: {
     '@media (max-width: 700px)': { display: 'none' },
+  },
+  // On a phone, Ctrl+F is not at hand, but there is no room either.
+  search: {
+    '@media (max-width: 480px)': { display: 'none' },
   },
 });
 
@@ -100,7 +106,32 @@ export function TopBar() {
         <span className={styles.optional}>
           <People />
         </span>
+        <Tooltip content={strings.search.open} relationship="label">
+          <Button
+            className={styles.search}
+            appearance="subtle"
+            icon={<SearchRegular />}
+            onClick={actions.openSearch}
+          />
+        </Tooltip>
         <CostMeter />
+        {isLoaded && (
+          <span className={styles.optional}>
+            <Tooltip content={strings.present.start} relationship="label">
+              <Button
+                appearance="subtle"
+                icon={<SlidePlayRegular />}
+                onClick={() => {
+                  // Full screen is only allowed right after a click. Some browsers do not have it.
+                  const page: Partial<Pick<HTMLElement, 'requestFullscreen'>> =
+                    document.documentElement;
+                  void page.requestFullscreen?.().catch(() => undefined);
+                  actions.setSlide(0);
+                }}
+              />
+            </Tooltip>
+          </span>
+        )}
         <ExportMenu />
         <Tooltip content={rightLabel} relationship="label">
           <Button

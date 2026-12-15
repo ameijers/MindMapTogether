@@ -135,3 +135,13 @@ export function openChanges(state: MapState): ProposedChange[] {
     .filter((change) => change.status === 'Proposed')
     .sort((a, b) => a.seq - b.seq);
 }
+
+/** The map without suggestions, as it is shown in a presentation and in exports. */
+export function acceptedOnly(state: MapState): MapState {
+  const isAccepted = (item: { status: string }) => item.status === 'Accepted';
+  return {
+    ...state,
+    nodes: Object.fromEntries(Object.entries(state.nodes).filter(([, node]) => isAccepted(node))),
+    links: Object.fromEntries(Object.entries(state.links).filter(([, link]) => isAccepted(link))),
+  };
+}

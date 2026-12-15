@@ -74,6 +74,9 @@ internal static class ExportText
         return parts.Count == 0 ? null : string.Join(", ", parts);
     }
 
+    public static string? Tags(Node node) =>
+        node.Tags.Count == 0 ? null : $"Tags: {string.Join(", ", node.Tags.Select(tag => Line(tag)))}";
+
     public static string Source(SourceRef source)
     {
         var parts = new List<string> { source.Title };

@@ -15,7 +15,7 @@ import type {
 } from '../map/types';
 import { strings } from '../strings';
 import { createActions, type Actions } from './actions';
-import { createUiStore, notify, type UiStore } from './uiStore';
+import { createUiStore, isPresenting, notify, type UiStore } from './uiStore';
 
 export interface LiveState {
   readonly status: ConnectionStatus;
@@ -169,7 +169,11 @@ export function createRoomSession(backend: Backend, info: MapInfo, isWide: boole
     chat,
     ui,
     live,
-    actions: createActions(map, ui, () => live.getState().role !== 'Viewer'),
+    actions: createActions(
+      map,
+      ui,
+      () => live.getState().role !== 'Viewer' && !isPresenting(ui.getState()),
+    ),
     setTyping: (isTyping) => {
       if (live.getState().status === 'connected') {
         connection.sendTyping(isTyping);

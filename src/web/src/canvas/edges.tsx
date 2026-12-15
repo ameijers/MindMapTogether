@@ -17,7 +17,14 @@ import { aroundPath } from './aroundPath';
 
 /** The line between a node and its parent. A suggestion has the colour of its agent. */
 export type BranchEdgeType = Edge<
-  { readonly suggestedBy: Actor | null; readonly isMain: boolean; readonly isDimmed: boolean },
+  {
+    readonly suggestedBy: Actor | null;
+    readonly isMain: boolean;
+    readonly isDimmed: boolean;
+    readonly isFaded: boolean;
+    /** The colour of the main branch; null for the usual grey. */
+    readonly color: string | null;
+  },
   'branch'
 >;
 
@@ -27,11 +34,21 @@ export type LinkEdgeType = Edge<
     /** Both nodes are in the same column, so the line goes around what is in between. */
     readonly isStacked: boolean;
     readonly isDimmed: boolean;
+    readonly isFaded: boolean;
+    /** It starts or ends at the selected node. */
+    readonly isEmphasized: boolean;
   },
   'link'
 >;
 
 const dimmed = 0.22;
+const faded = 0.5;
+
+function opacityOf(
+  data: { readonly isDimmed: boolean; readonly isFaded: boolean } | undefined,
+): number {
+  return data?.isDimmed ? dimmed : data?.isFaded ? faded : 1;
+}
 
 const useStyles = makeStyles({
   label: {
@@ -60,17 +77,17 @@ const useStyles = makeStyles({
 export const BranchEdge = memo(function BranchEdge({ data, ...places }: EdgeProps<BranchEdgeType>) {
   const [path] = getBezierPath(places);
   const lookOf = useLookOf();
-  const color = data?.suggestedBy ? lookOf(data.suggestedBy).line : null;
+  const agentColor = data?.suggestedBy ? lookOf(data.suggestedBy).line : null;
   return (
     <BaseEdge
       path={path}
       interactionWidth={0}
       style={{
-        stroke: color ?? tokens.colorNeutralStroke1Pressed,
+        stroke: agentColor ?? data?.color ?? tokens.colorNeutralStroke1Pressed,
         strokeWidth: data?.isMain ? 2.5 : 1.5,
         strokeLinecap: 'round',
-        strokeDasharray: color ? '5 5' : undefined,
-        opacity: data?.isDimmed ? dimmed : 1,
+        strokeDasharray: agentColor ? '5 5' : undefined,
+        opacity: opacityOf(data),
       }}
     />
   );
@@ -92,7 +109,8 @@ export const LinkEdge = memo(function LinkEdge({ data, ...places }: EdgeProps<Li
     ? aroundPath(places)
     : getBezierPath({ ...places, curvature: 0.35 });
   const isGhost = link.status === 'Proposed';
-  const opacity = data.isDimmed ? dimmed : 1;
+  const opacity = opacityOf(data);
+  const isStrong = isSelected || data.isEmphasized;
 
   return (
     <>
@@ -100,8 +118,8 @@ export const LinkEdge = memo(function LinkEdge({ data, ...places }: EdgeProps<Li
         path={path}
         interactionWidth={16}
         style={{
-          stroke: colorOf(link, isSelected, lookOf(link.createdBy)),
-          strokeWidth: isSelected ? 2 : 1.25,
+          stroke: colorOf(link, isStrong, lookOf(link.createdBy)),
+          strokeWidth: isStrong ? 2 : 1.25,
           strokeDasharray: isGhost ? '2 5' : '6 4',
           opacity,
         }}

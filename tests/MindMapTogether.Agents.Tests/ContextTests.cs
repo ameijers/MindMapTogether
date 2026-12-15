@@ -44,6 +44,15 @@ public sealed class ContextTests : IDisposable
     }
 
     [Fact]
+    public async Task A_node_line_shows_its_tags()
+    {
+        await _fixture.AddNodeAsync("a", "Food");
+        var node = (await _fixture.StateAsync()).Nodes["a"] with { Tags = ["menu", "cost\nnow"] };
+
+        MapOutline.Line(node, new NodeAliases(), withBody: false).ShouldEndWith("Food (tags: menu, cost now)");
+    }
+
+    [Fact]
     public async Task Outline_that_is_too_long_loses_its_deepest_level_first()
     {
         await _fixture.AddNodeAsync("a", "Food");

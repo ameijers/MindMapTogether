@@ -17,6 +17,8 @@ import { LinkDialog } from '../canvas/LinkDialog';
 import { MapCanvas } from '../canvas/MapCanvas';
 import { DocumentPreview } from '../documents/DocumentPreview';
 import { useDocumentUpdates } from '../documents/documents';
+import { Presenter } from '../present/Presenter';
+import { SearchBox } from '../search/SearchBox';
 import { strings } from '../strings';
 import { wideScreen } from '../theme/useSystemTheme';
 import { ConnectionBanner } from './ConnectionBanner';
@@ -25,6 +27,7 @@ import { RightPanel } from './RightPanel';
 import { PhaseSuggestion } from './PhaseSuggestion';
 import { useMapStore, useUi } from './RoomContext';
 import { TopBar } from './TopBar';
+import { isPresenting } from './uiStore';
 
 const wide = `@media ${wideScreen}`;
 const line = `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`;
@@ -91,33 +94,49 @@ export function Room() {
   const isLoaded = useMapStore((state) => state.view !== null);
   const isLeftOpen = useUi((ui) => ui.isLeftOpen);
   const isRightOpen = useUi((ui) => ui.isRightOpen);
+  const presenting = useUi(isPresenting);
   useDocumentUpdates();
 
   return (
     <div className={styles.room}>
-      <TopBar />
+      {!presenting && <TopBar />}
       <ConnectionBanner />
-      {isLoaded && <PhaseSuggestion />}
+      {isLoaded && !presenting && <PhaseSuggestion />}
       <div className={styles.body}>
         {isLoaded ? (
           <>
             <aside
-              className={mergeClasses(styles.panel, styles.left, !isLeftOpen && styles.closed)}
+              className={mergeClasses(
+                styles.panel,
+                styles.left,
+                (!isLeftOpen || presenting) && styles.closed,
+              )}
               aria-label={`${strings.left.documents}, ${strings.left.outline}`}
             >
-              {isLeftOpen && <LeftPanel />}
+              {isLeftOpen && !presenting && <LeftPanel />}
             </aside>
             <main className={styles.middle}>
               <ReactFlowProvider>
                 <MapCanvas />
               </ReactFlowProvider>
-              <BottomBar />
+              {presenting ? (
+                <Presenter />
+              ) : (
+                <>
+                  <SearchBox />
+                  <BottomBar />
+                </>
+              )}
             </main>
             <aside
-              className={mergeClasses(styles.panel, styles.right, !isRightOpen && styles.closed)}
+              className={mergeClasses(
+                styles.panel,
+                styles.right,
+                (!isRightOpen || presenting) && styles.closed,
+              )}
               aria-label={strings.room.tabs.chat}
             >
-              {isRightOpen && <RightPanel />}
+              {isRightOpen && !presenting && <RightPanel />}
             </aside>
             <LinkDialog />
             <DocumentPreview />

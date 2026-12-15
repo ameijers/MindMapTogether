@@ -79,7 +79,8 @@ Language: **English** (UI and agents). Internationalisation is a later option; k
 
 ```
 ┌───────────────────────────────────────────────────────────────────────────┐
-│ Top bar: map title · phase stepper · participants · cost meter · export   │
+│ Top bar: map title · phases · participants · search · cost · present ·    │
+│ export                                                                    │
 ├───────────────┬───────────────────────────────────────┬───────────────────┤
 │ Left panel    │                                       │ Right panel       │
 │ (collapsible) │          Mind-map canvas              │ (tabs)            │
@@ -90,8 +91,8 @@ Language: **English** (UI and agents). Internationalisation is a later option; k
 │ • Filters     │   minimap · zoom · auto-layout        │   (review queue)  │
 │               │                                       │ • Activity/cost   │
 ├───────────────┴───────────────────────────────────────┴───────────────────┤
-│ Bottom bar (canvas): add node · auto-layout · focus mode · "Let the team  │
-│ work" (autopilot) button with rounds + budget                             │
+│ Bottom bar (canvas): add node · auto-layout · focus mode · branch colours │
+│ · "Let the team work" (autopilot) button with rounds + budget             │
 └───────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -107,6 +108,13 @@ Language: **English** (UI and agents). Internationalisation is a later option; k
 - A detail panel shows the selected node: full text, sources (with links to the document passage), history (who created/changed it), and "Ask an agent about this". It opens with the info button on the selected node or Ctrl+Enter, not by selecting alone, because it covers the chat. While it is open, it follows the selection.
 - Keyboard first: Enter = sibling, Tab = child, Delete, F2 = edit, Space = collapse/expand, arrows = navigate, Ctrl+Z and Ctrl+Y = undo and redo your own changes, Escape = clear the selection. Tab while typing saves the node and starts a child, so a branch can be typed without the mouse.
 - Focus mode: show one branch only.
+- **Search** (Ctrl+F or the search button): finds every word of the query in labels, explanations and tags, suggestions included, without caring about capitals or accents. Matches are marked; Enter and Shift+Enter step through them, opening folded branches on the way.
+- **Tags:** a node can have tags (a word or two each, at most 20). The detail panel adds them and offers tags already on the map; a node shows two of them and how many more. The filters can show only nodes with certain tags.
+- **Explanations are Markdown:** bold, italic, lists, links and code. The detail panel shows them formatted; Edit opens the plain text. HTML and images stay out, as in the chat.
+- **Branch colours:** each main branch has its own colour, on its lines and on the edge of its nodes; suggestions keep the colour of their agent. A personal choice, on by default and kept in the browser. Images of the map follow the screen.
+- **Connections:** selecting a node lets the rest of the map step back a little, except the way to the central topic, everything below the node and the nodes it is linked with. Its cross-links are drawn stronger.
+- **The outline can be written too**, with the keys of the canvas: Enter adds a node, Tab and Shift+Tab move it in and out, Alt with the arrow keys moves it up and down, F2 renames it and Delete removes it. The outline and the canvas share the selection.
+- **Present** shows the map full screen, slide by slide: the title and goal, the central topic with its main branches, then every branch with something below it (two levels deep) on the canvas itself, with its explanation and tags next to it, and at the end the Outcome. Only accepted items are shown, and nothing on the map can change meanwhile. Arrow keys, Space and Page Down go on; Escape stops. Viewers can present too.
 - A Viewer can read and chat, and doesn't see the editing controls.
 - On narrow screens the side panels slide over the canvas.
 - When a chat message refers to nodes, hovering the message highlights the nodes; clicking a node badge scrolls to the related message.
@@ -323,6 +331,7 @@ Everybody on a map can export it, Viewers too: they could copy it anyway. Export
 
 - **Only what was accepted.** Open and rejected suggestions are left out of every export, the image too. An export says how many suggestions were still waiting for review.
 - **Made on request, not stored.** The server writes Markdown, Word, JSON and OPML (`IExportService`) and sends them straight back. The browser makes the image of the whole map, also what is outside the screen, in the colours of the theme in use. The Word report gets that same image along as a PNG.
+- **Tags and explanations** are in every export. Word turns the Markdown of an explanation and of the summary into formatting (bold, italic, lists, links, code); Markdown keeps it as written; OPML gets the text without the marks.
 - **The Word report** has a title page (title, goal, phase, date, people), the summary, key ideas, decisions, open questions and risks (from the Outcome, plus risk nodes that the Outcome doesn't mention), a table of next steps, the map image, and as an appendix the whole map, the links between ideas and the sources. It uses Word's own heading styles.
 
 ### Import
