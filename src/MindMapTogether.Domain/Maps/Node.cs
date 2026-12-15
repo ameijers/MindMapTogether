@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 namespace MindMapTogether.Domain.Maps;
 
 /// <summary>One item on the map. Only the root node has no parent.</summary>
+/// <param name="Style">How it looks, chosen by people. Everyone sees the same.</param>
 /// <param name="Task">Only for actions: whether it is done, who does it and when. Kept when the type changes.</param>
 public sealed record Node(
     string Id,
@@ -20,7 +21,8 @@ public sealed record Node(
     IReadOnlyList<string> Tags,
     string? RunId,
     bool IsDeleted = false,
-    NodeTask? Task = null);
+    NodeTask? Task = null,
+    NodeStyle? Style = null);
 
 /// <summary>An action as a task. Set by people only.</summary>
 /// <param name="Owner">Free text: a name, a team or an email address.</param>
@@ -29,6 +31,25 @@ public sealed record NodeTask(bool Done, string? Owner, DateOnly? DueDate)
     [JsonIgnore]
     public bool IsEmpty => !Done && Owner is null && DueDate is null;
 }
+
+/// <summary>The look of a node, chosen by people. Null fields keep the standard look.</summary>
+public sealed record NodeStyle(NodeColor? Color, NodeIcon? Icon, NodeShape? Shape)
+{
+    [JsonIgnore]
+    public bool IsEmpty => Color is null && Icon is null && Shape is null;
+}
+
+/// <summary>Named colours, so that every client picks a shade that works in light and dark mode.</summary>
+public enum NodeColor { Red, Orange, Yellow, Green, Teal, Blue, Purple, Pink, Grey }
+
+public enum NodeIcon
+{
+    Star, Flag, Heart, Lightbulb, Warning, Question, Check, Clock, Calendar, Money, People, Person,
+    Location, Target, Rocket, Lock, Chat, Document, Leaf, Trophy, ThumbUp, ThumbDown, Fire, Pin,
+}
+
+/// <summary>Rounded is the standard card; Underline is only the text on a line.</summary>
+public enum NodeShape { Rounded, Pill, Square, Underline }
 
 /// <summary>Canvas position set by hand. Nodes without one are placed by auto-layout.</summary>
 public sealed record Position(double X, double Y);

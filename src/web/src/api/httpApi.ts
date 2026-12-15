@@ -1,4 +1,4 @@
-import type { MapInfo } from '../map/types';
+import type { MapInfo, RelationSuggestion } from '../map/types';
 import { fileNameFrom } from '../common/download';
 import type { MapApi } from './backend';
 
@@ -53,6 +53,10 @@ export function createHttpApi(getToken: GetToken, baseUrl = ''): MapApi {
     listDeletedMaps: () => get('/maps/deleted'),
     restoreMap: async (id) =>
       (await (await request(`${map(id)}/restore`, 'POST')).json()) as MapInfo,
+    suggestRelation: async (id, fromId, toId) => {
+      const response = await request(`${map(id)}/relation-suggestion`, 'POST', { fromId, toId });
+      return response.status === 204 ? null : ((await response.json()) as RelationSuggestion);
+    },
     updateSettings: async (id, change) => {
       await request(map(id), 'PATCH', change);
     },

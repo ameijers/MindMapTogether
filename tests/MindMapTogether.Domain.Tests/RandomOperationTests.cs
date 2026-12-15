@@ -87,7 +87,7 @@ public sealed class RandomOperationTests
                 "none",
             ]);
 
-        return random.Next(31) switch
+        return random.Next(32) switch
         {
             <= 7 => new AddNodePayload(
                 $"n{step}", Node(), $"Node {step}", Pick(random, Enum.GetValues<NodeType>()),
@@ -116,6 +116,8 @@ public sealed class RandomOperationTests
                 BeforeNodeId: random.Next(2) == 0 ? Node() : null),
             29 => new SetTaskPayload(
                 Action(), random.Next(4) == 0 ? null : new NodeTask(random.Next(2) == 0, $"Owner {step % 3}", null)),
+            30 => new SetStylePayload(
+                Node(), random.Next(4) == 0 ? null : new NodeStyle(Pick(random, Enum.GetValues<NodeColor>()), null, null)),
             _ => RandomUndo(random, actor, log),
         };
     }

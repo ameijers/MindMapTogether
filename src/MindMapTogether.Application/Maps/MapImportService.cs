@@ -165,6 +165,14 @@ public sealed class MapImportService(IMapRepository maps, TimeProvider timeProvi
                 + $"{PayloadLimits.MaxLabelLength} characters.";
         }
 
+        if (node.Style is { } style
+            && !((style.Color is not { } color || Enum.IsDefined(color))
+                && (style.Icon is not { } icon || Enum.IsDefined(icon))
+                && (style.Shape is not { } shape || Enum.IsDefined(shape))))
+        {
+            return "A node has a colour, icon or shape that does not exist.";
+        }
+
         return node.Sources.Any(source => !IsValid(source)) ? "A source is not complete or too long." : null;
     }
 
@@ -229,7 +237,8 @@ public sealed class MapImportService(IMapRepository maps, TimeProvider timeProvi
                     source.Kind, source.FoundOnInternet ? string.Empty : MapFileSource.ImportedDocumentId, source.Title, source.Location, source.Snippet,
                     source.Url))],
                 node.Priority, node.Position, place, [.. node.Tags.Select(tag => tag.Trim())], RunId: null,
-                Task: node.Task is { IsEmpty: false } task ? task with { Owner = task.Owner?.Trim() } : null);
+                Task: node.Task is { IsEmpty: false } task ? task with { Owner = task.Owner?.Trim() } : null,
+                Style: node.Style is { IsEmpty: false } style ? style : null);
         }
 
         var edges = ImmutableDictionary.CreateBuilder<string, Edge>(StringComparer.Ordinal);

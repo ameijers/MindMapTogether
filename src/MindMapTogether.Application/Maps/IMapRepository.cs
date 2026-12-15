@@ -38,9 +38,11 @@ public sealed record DeletedMap(Map Map, DateTimeOffset DeletedAt);
 /// <param name="RunBudget">The same for the budget of a run.</param>
 /// <param name="MapBudget">The same for the budget of the map.</param>
 /// <param name="Layout">The same for the layout. Editors may change only this one.</param>
+/// <param name="SuggestRelations">The same for suggesting the relation of a new link.</param>
 public sealed record MapUpdate(
     string? Title = null, string? Goal = null, OutcomeType? OutcomeType = null, MapSettings? Settings = null,
-    bool? WebResearchEnabled = null, decimal? RunBudget = null, decimal? MapBudget = null, MapLayout? Layout = null)
+    bool? WebResearchEnabled = null, decimal? RunBudget = null, decimal? MapBudget = null, MapLayout? Layout = null,
+    bool? SuggestRelations = null)
 {
     /// <summary>True when the update changes the layout and nothing else.</summary>
     public bool IsLayoutOnly => Layout is not null && this == new MapUpdate(Layout: Layout);

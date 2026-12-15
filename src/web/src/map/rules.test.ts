@@ -57,6 +57,21 @@ describe('predicting own changes', () => {
     });
   });
 
+  it('gives a node its look, and an empty look is the standard one', () => {
+    const state = mapWith([node('a', 'root')]);
+    const style = { color: 'Teal', icon: null, shape: 'Square' } as const;
+
+    const styled = run(state, { kind: 'SetStyle', nodeId: 'a', style });
+    const cleared = run(styled, {
+      kind: 'SetStyle',
+      nodeId: 'a',
+      style: { color: null, icon: null, shape: null },
+    });
+
+    expect(findNode(styled, 'a')?.style).toEqual(style);
+    expect(findNode(cleared, 'a')?.style).toBeNull();
+  });
+
   it('moves a branch, but not into itself', () => {
     const state = mapWith([node('a', 'root'), node('a1', 'a'), node('b', 'root', { order: 1 })]);
 

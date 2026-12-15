@@ -39,6 +39,14 @@ internal static class MapEndpoints
                 await service.RestoreAsync(user, id, cancellationToken),
                 map => Results.Ok(MapResponse.From(map, user.UserId))));
 
+        // While somebody chooses what a new link means. No content means: choose without help.
+        maps.MapPost("/{id}/relation-suggestion", async (
+            string id, RelationSuggestionRequest request, ICurrentUser user, RelationSuggester suggester,
+            CancellationToken cancellationToken) =>
+            ApiResults.From(
+                await suggester.SuggestAsync(user, id, request.FromId, request.ToId, cancellationToken),
+                answer => answer.Suggestion is { } suggestion ? Results.Ok(suggestion) : Results.NoContent()));
+
         maps.MapGet("/{id}", async (
             string id, ICurrentUser user, MapService service, CancellationToken cancellationToken) =>
             ApiResults.From(

@@ -1,4 +1,5 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
+import { readNodeInfo, type NodeInfo } from '../canvas/nodeInfo';
 import type { ImageFormat } from '../export/mapImage';
 import { nodeTypes, type NodeType, type Position, type SourceRef } from '../map/types';
 import type { Timeline } from '../history/timeline';
@@ -94,6 +95,8 @@ export interface UiState {
   readonly search: Search | null;
   /** Each main branch has its own colour. A personal choice, kept in the browser. */
   readonly branchColors: boolean;
+  /** What node cards show besides their label. A personal choice, kept in the browser. */
+  readonly nodeInfo: NodeInfo;
   /** The slide that is shown while somebody presents the map; null otherwise. */
   readonly slide: number | null;
   /** The history being played back; null otherwise. */
@@ -141,6 +144,7 @@ export function createUiStore(isWide: boolean): UiStore {
     typingIn: 'canvas',
     search: null,
     branchColors: readBranchColors(),
+    nodeInfo: readNodeInfo(),
     slide: null,
     playback: null,
   }));

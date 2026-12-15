@@ -139,6 +139,24 @@ public sealed class MapImportServiceTests
     }
 
     [Fact]
+    public async Task The_look_of_nodes_comes_along_and_unknown_looks_are_refused()
+    {
+        var style = new NodeStyle(NodeColor.Teal, NodeIcon.Rocket, NodeShape.Underline);
+        var exported = Exported();
+        var file = exported with
+        {
+            Nodes = [.. exported.Nodes.Select(node => node.Id == SampleMap.Sunday ? node with { Style = style } : node)],
+        };
+
+        var map = await ImportAsync(file);
+        var state = (await _store.GetStateAsync(Carol.TenantId, map.Id, Cancel)).ShouldNotBeNull();
+        state.Nodes.Values.Single(node => node.Label == "Sunday groups").Style.ShouldBe(style);
+
+        var wrong = JsonSerializer.Serialize(file, Json).Replace("\"Rocket\"", "\"Unicorn\"", StringComparison.Ordinal);
+        (await _service.ImportAsync(Carol, Stream(wrong), Cancel)).Status.ShouldBe(ServiceStatus.Invalid);
+    }
+
+    [Fact]
     public async Task A_file_from_before_layouts_is_balanced()
     {
         var file = JsonNode.Parse(JsonSerializer.Serialize(Exported(), Json))!.AsObject();

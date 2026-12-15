@@ -41,6 +41,7 @@ import {
 import { strings } from '../strings';
 import { allTags, maxTagLength, tagOptions, withTag } from '../tags/tags';
 import { useHistory } from './history';
+import { LookFields } from './LookFields';
 import { TaskFields } from './TaskFields';
 import { useCanEdit, useMapState, useRoom } from './RoomContext';
 
@@ -188,6 +189,7 @@ export function NodeDetails({ node }: { readonly node: MapNode }) {
           <TaskFields key={node.task?.owner ?? ''} node={node} />
         )}
         <TagField node={node} />
+        {node.status === 'Accepted' && node.parentId !== null && <LookFields node={node} />}
         {/* A new text from somebody else replaces what is in the box. */}
         <Notes key={node.body} node={node} />
         <Section title={strings.details.sources}>

@@ -139,6 +139,45 @@ describe('NodeCard', () => {
     });
   });
 
+  it('shows the look that somebody chose', async () => {
+    const { card } = await renderNode(
+      node('a', 'root', {
+        label: 'Opening',
+        style: { color: 'Green', icon: 'Rocket', shape: 'Pill' },
+      }),
+    );
+
+    expect(card).toHaveAttribute('data-color', 'Green');
+    expect(card).toHaveAttribute('data-shape', 'Pill');
+    expect(
+      screen.getByRole('img', { name: strings.look.iconLabel(strings.look.icons.Rocket) }),
+    ).toBeInTheDocument();
+    // The type stays visible next to the chosen icon.
+    expect(screen.getByRole('img', { name: strings.nodeTypes.Idea })).toBeInTheDocument();
+  });
+
+  it('shows only what this person chose, and everything when the node is selected', async () => {
+    const item = node('a', 'root', {
+      label: 'Opening',
+      priority: 'High',
+      tags: ['money'],
+      body: '**Before** the summer',
+    });
+    const { room } = await renderNode(item);
+    expect(screen.getByText(strings.priorities.High)).toBeInTheDocument();
+    expect(screen.queryByText('Before the summer')).not.toBeInTheDocument();
+
+    room.actions.setNodeInfo(new Set(['notes']));
+    expect(await screen.findByText('Before the summer')).toBeInTheDocument();
+    expect(screen.queryByText(strings.priorities.High)).not.toBeInTheDocument();
+    expect(screen.queryByText('money')).not.toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: strings.nodeTypes.Idea })).not.toBeInTheDocument();
+
+    room.actions.select('a');
+    expect(await screen.findByText(strings.priorities.High)).toBeInTheDocument();
+    expect(screen.getByText('money')).toBeInTheDocument();
+  });
+
   it('cancels with Escape', async () => {
     const { submit, room } = await renderNode(node('a', 'root'));
     const user = userEvent.setup();

@@ -1,4 +1,5 @@
 import type { Backend, MapEvents } from '../api/backend';
+import { demoRelation } from './demoRelations';
 import { emptyOutcome } from '../map/outcome';
 import { predict } from '../map/rules';
 import { fromSnapshot, withChanges, type MapState } from '../map/state';
@@ -333,6 +334,16 @@ export function createDemoBackend(role: MapRole): Backend {
         deleted.delete(mapId);
         rooms.set(mapId, found.room);
         return found.room.info;
+      },
+      suggestRelation: async (mapId, fromId, toId) => {
+        await wait();
+        const room = roomOf(mapId);
+        if (room.info.settings.suggestRelations === false) {
+          return null;
+        }
+        const from = room.state.nodes[fromId];
+        const to = room.state.nodes[toId];
+        return from && to ? demoRelation(from, to) : null;
       },
       updateSettings: async (mapId, change) => {
         await wait();

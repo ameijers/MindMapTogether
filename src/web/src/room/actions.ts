@@ -1,9 +1,11 @@
 import type { Placed } from '../map/layout';
+import { saveNodeInfo, type NodeInfo } from '../canvas/nodeInfo';
 import type { MapStore } from '../map/mapStore';
-import { canLink, canMove, cleanTask } from '../map/rules';
+import { canLink, canMove, cleanStyle, cleanTask } from '../map/rules';
 import { ancestorsOf, childrenOf, findNode, type MapState } from '../map/state';
 import {
   limits,
+  type NodeStyle,
   type NodeTask,
   type NodeType,
   type OperationPayload,
@@ -349,6 +351,9 @@ export function createActions(map: MapStore, ui: UiStore, canEdit: () => boolean
     setTask: (nodeId: string, task: NodeTask) => {
       submit({ kind: 'SetTask', nodeId, task: cleanTask(task) });
     },
+    setStyle: (nodeId: string, style: NodeStyle) => {
+      submit({ kind: 'SetStyle', nodeId, style: cleanStyle(style) });
+    },
     setDone: (nodeId: string, done: boolean) => {
       const node = view()?.nodes[nodeId];
       const task = node?.task ?? { done: false, owner: null, dueDate: null };
@@ -395,6 +400,10 @@ export function createActions(map: MapStore, ui: UiStore, canEdit: () => boolean
       ui.setState(({ collapsed }) => ({ collapsed: without(collapsed, parent.id) }));
       notify(ui, strings.paste.added(nodes.length, parent.label), 'success');
       return true;
+    },
+    setNodeInfo: (nodeInfo: NodeInfo) => {
+      saveNodeInfo(nodeInfo);
+      ui.setState({ nodeInfo });
     },
     toggleBranchColors: () => {
       const isOn = !ui.getState().branchColors;

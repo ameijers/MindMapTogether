@@ -15,6 +15,12 @@ export type Priority = (typeof priorities)[number];
 export const relations = ['RelatedTo', 'DependsOn', 'Contradicts', 'Supports'] as const;
 export type Relation = (typeof relations)[number];
 
+/** What the Facilitator thinks a new link means, while somebody chooses. */
+export interface RelationSuggestion {
+  readonly relation: Relation;
+  readonly reason: string;
+}
+
 /** The lists of the outcome. The summary is a single text. */
 export const outcomeSections = ['KeyIdeas', 'Decisions', 'OpenQuestions', 'NextSteps'] as const;
 export type OutcomeSection = (typeof outcomeSections)[number];
@@ -108,6 +114,58 @@ export interface NodeTask {
   readonly dueDate: string | null;
 }
 
+export const nodeColors = [
+  'Red',
+  'Orange',
+  'Yellow',
+  'Green',
+  'Teal',
+  'Blue',
+  'Purple',
+  'Pink',
+  'Grey',
+] as const;
+export type NodeColor = (typeof nodeColors)[number];
+
+export const nodeIcons = [
+  'Star',
+  'Flag',
+  'Heart',
+  'Lightbulb',
+  'Warning',
+  'Question',
+  'Check',
+  'Clock',
+  'Calendar',
+  'Money',
+  'People',
+  'Person',
+  'Location',
+  'Target',
+  'Rocket',
+  'Lock',
+  'Chat',
+  'Document',
+  'Leaf',
+  'Trophy',
+  'ThumbUp',
+  'ThumbDown',
+  'Fire',
+  'Pin',
+] as const;
+export type NodeIcon = (typeof nodeIcons)[number];
+
+/** Rounded is the standard card; Underline is only the text on a line. */
+export const nodeShapes = ['Rounded', 'Pill', 'Square', 'Underline'] as const;
+export type NodeShape = (typeof nodeShapes)[number];
+
+/** The look of a node, chosen by people. Everyone sees the same. */
+export interface NodeStyle {
+  readonly color: NodeColor | null;
+  readonly icon: NodeIcon | null;
+  readonly shape: NodeShape | null;
+}
+
 /** A node of a pasted list. Without a parent it goes below the parent of the list. */
 export interface NewNode {
   readonly nodeId: string;
@@ -134,6 +192,8 @@ export interface MapNode {
   readonly isDeleted: boolean;
   /** Only shown on actions. Kept when the type changes. Older snapshots do not have it. */
   readonly task?: NodeTask | null;
+  /** Older snapshots do not have it. */
+  readonly style?: NodeStyle | null;
 }
 
 /** A cross-link between two nodes. Branches of the tree follow from the parent of a node. */
@@ -225,6 +285,7 @@ export type OperationPayload =
       readonly beforeNodeId?: string | null;
     }
   | { readonly kind: 'SetTask'; readonly nodeId: string; readonly task: NodeTask | null }
+  | { readonly kind: 'SetStyle'; readonly nodeId: string; readonly style: NodeStyle | null }
   | { readonly kind: 'Undo'; readonly operationId: string };
 
 /** An agent's proposal to change something that is already on the map. */
@@ -508,6 +569,8 @@ export interface MapSettings {
   readonly mapBudget: number;
   /** The same for everybody on the map. Older servers do not send it. */
   readonly layout?: MapLayout;
+  /** Whether an agent suggests the relation of a new link. Older servers do not send it. */
+  readonly suggestRelations?: boolean;
 }
 
 export interface MapSettingsChange extends MapSettings {

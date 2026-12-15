@@ -9,7 +9,15 @@ import {
   withItems,
   type MapState,
 } from './state';
-import type { Actor, MapLink, MapNode, NodeTask, OperationPayload, Outcome } from './types';
+import type {
+  Actor,
+  MapLink,
+  MapNode,
+  NodeStyle,
+  NodeTask,
+  OperationPayload,
+  Outcome,
+} from './types';
 
 /** Space between siblings. The same number as on the server (OperationRules.Nodes.cs). */
 const orderGap = 1024;
@@ -108,6 +116,11 @@ export function predict(state: MapState, payload: OperationPayload, actor: Actor
       return node?.type === 'Action'
         ? withNodes(state, [{ ...node, task: cleanTask(payload.task) }])
         : state;
+    }
+
+    case 'SetStyle': {
+      const node = findNode(state, payload.nodeId);
+      return node ? withNodes(state, [{ ...node, style: cleanStyle(payload.style) }]) : state;
     }
 
     case 'DeleteNode': {
@@ -318,6 +331,7 @@ export function nodeIdsOf(payload: OperationPayload): readonly string[] {
     case 'SetNodePosition':
     case 'SetPriority':
     case 'SetTask':
+    case 'SetStyle':
     case 'DeleteNode':
       return [payload.nodeId];
     case 'AddNodes':
@@ -390,6 +404,11 @@ export function cleanTask(task: NodeTask | null): NodeTask | null {
   }
   const owner = task.owner?.trim() || null;
   return !task.done && !owner && !task.dueDate ? null : { ...task, owner };
+}
+
+/** The same as the server: a style without anything in it is the standard look. */
+export function cleanStyle(style: NodeStyle | null): NodeStyle | null {
+  return style && (style.color || style.icon || style.shape) ? style : null;
 }
 
 function textOrNull(text: string | null | undefined): string | null {

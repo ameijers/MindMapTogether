@@ -144,6 +144,11 @@ internal sealed class CosmosMapRepository(CosmosContainers containers) : IMapRep
             changes.Add(PatchOperation.Set("/map/settings/layout", layout));
         }
 
+        if (update.SuggestRelations is { } suggest)
+        {
+            changes.Add(PatchOperation.Set("/map/settings/suggestRelations", suggest));
+        }
+
         return PatchAsync(tenantId, mapId, changes, cancellationToken);
     }
 

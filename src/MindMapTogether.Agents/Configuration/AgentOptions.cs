@@ -45,6 +45,12 @@ public sealed class AgentRuntimeOptions
 
     public int SpeakerChoiceMaxOutputTokens { get; set; } = 800;
 
+    /// <summary>For suggesting what a new link means, with the light deployment.</summary>
+    public int RelationSuggestionMaxOutputTokens { get; set; } = 800;
+
+    /// <summary>The person is waiting in the dialog: after this they choose without help.</summary>
+    public TimeSpan RelationSuggestionTime { get; set; } = TimeSpan.FromSeconds(15);
+
     /// <summary>How long nobody must have said anything before agents react.</summary>
     public TimeSpan Pause { get; set; } = TimeSpan.FromSeconds(1.2);
 

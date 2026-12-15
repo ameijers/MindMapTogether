@@ -35,6 +35,7 @@ public static class AgentExtensions
         builder.Services.AddSingleton<WebSearcher>();
         builder.Services.AddSingleton<RunRecorder>();
         builder.Services.AddSingleton<SpeakerChooser>();
+        builder.Services.AddSingleton<RelationSuggester>();
         builder.Services.AddSingleton<RecapWriter>();
         builder.Services.AddSingleton<GroupChat>();
         builder.Services.AddSingleton<RoundRunner>();

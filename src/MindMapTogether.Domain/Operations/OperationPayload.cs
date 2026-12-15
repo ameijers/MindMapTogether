@@ -25,6 +25,7 @@ public enum OperationType
     Undo,
     AddNodes,
     SetTask,
+    SetStyle,
 }
 
 /// <summary>What an operation does. There is exactly one payload type per <see cref="OperationType"/>.</summary>
@@ -49,6 +50,7 @@ public enum OperationType
 [JsonDerivedType(typeof(UndoPayload), nameof(OperationType.Undo))]
 [JsonDerivedType(typeof(AddNodesPayload), nameof(OperationType.AddNodes))]
 [JsonDerivedType(typeof(SetTaskPayload), nameof(OperationType.SetTask))]
+[JsonDerivedType(typeof(SetStylePayload), nameof(OperationType.SetStyle))]
 public abstract record OperationPayload
 {
     [JsonIgnore]
@@ -102,6 +104,14 @@ public sealed record NewNode(string NodeId, string? ParentId, string Label, Node
 public sealed record SetTaskPayload(string NodeId, NodeTask? Task) : OperationPayload
 {
     public override OperationType Type => OperationType.SetTask;
+
+    internal override IEnumerable<string> RequiredNodeIds => [NodeId];
+}
+
+/// <summary>Sets the look of a node. The whole style is replaced; null gives the standard look.</summary>
+public sealed record SetStylePayload(string NodeId, NodeStyle? Style) : OperationPayload
+{
+    public override OperationType Type => OperationType.SetStyle;
 
     internal override IEnumerable<string> RequiredNodeIds => [NodeId];
 }

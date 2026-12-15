@@ -25,6 +25,10 @@ internal static class UndoRules
         Field<Node>.Of(node => node.Task?.Done ?? false, (node, value) => WithTask(node, task => task with { Done = value })),
         Field<Node>.Of(node => node.Task?.Owner, (node, value) => WithTask(node, task => task with { Owner = value })),
         Field<Node>.Of(node => node.Task?.DueDate, (node, value) => WithTask(node, task => task with { DueDate = value })),
+        // The look too: undoing a new colour leaves a new icon alone.
+        Field<Node>.Of(node => node.Style?.Color, (node, value) => WithStyle(node, style => style with { Color = value })),
+        Field<Node>.Of(node => node.Style?.Icon, (node, value) => WithStyle(node, style => style with { Icon = value })),
+        Field<Node>.Of(node => node.Style?.Shape, (node, value) => WithStyle(node, style => style with { Shape = value })),
         // Siblings can be renumbered by somebody else's insert. That must not block an undo.
         Field<Node>.Of(node => node.Order, (node, value) => node with { Order = value }, canConflict: false),
     ];
@@ -234,6 +238,12 @@ internal static class UndoRules
     {
         var task = change(node.Task ?? new NodeTask(Done: false, Owner: null, DueDate: null));
         return node with { Task = task.IsEmpty ? null : task };
+    }
+
+    private static Node WithStyle(Node node, Func<NodeStyle, NodeStyle> change)
+    {
+        var style = change(node.Style ?? new NodeStyle(Color: null, Icon: null, Shape: null));
+        return node with { Style = style.IsEmpty ? null : style };
     }
 
     private static Step Conflict() => Step.Reject(

@@ -24,6 +24,7 @@ import type {
   OperationPayload,
   OperationRejection,
   Presence,
+  RelationSuggestion,
   RunEstimate,
   Snapshot,
   TeamRun,
@@ -41,6 +42,12 @@ export interface MapApi {
   readonly listDeletedMaps: () => Promise<readonly DeletedMap[]>;
   /** Brings back a map without its documents. */
   readonly restoreMap: (mapId: string) => Promise<MapInfo>;
+  /** Null when there is no suggestion: then people choose without help. */
+  readonly suggestRelation: (
+    mapId: string,
+    fromId: string,
+    toId: string,
+  ) => Promise<RelationSuggestion | null>;
   /** Only for the owner, apart from the layout, which editors can change too. */
   readonly updateSettings: (mapId: string, change: Partial<MapSettings>) => Promise<void>;
   /** What this map has cost. */

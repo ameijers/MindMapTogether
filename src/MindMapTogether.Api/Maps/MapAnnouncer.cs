@@ -21,7 +21,7 @@ internal sealed class MapAnnouncer(
         var isOn = now.WebResearchEnabled;
         var isInternetChanged = old.WebResearchEnabled != isOn;
         if (!isInternetChanged && old.MapBudget == now.MapBudget && old.RunBudget == now.RunBudget
-            && old.Layout == now.Layout)
+            && old.Layout == now.Layout && old.SuggestRelations == now.SuggestRelations)
         {
             return;
         }

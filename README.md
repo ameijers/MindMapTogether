@@ -91,7 +91,7 @@ Language: **English** (UI and agents). Internationalisation is a later option; k
 │ • Filters     │   minimap · zoom                      │   (review queue)  │
 │               │                                       │ • Activity/cost   │
 ├───────────────┴───────────────────────────────────────┴───────────────────┤
-│ Bottom bar (canvas): add node · layout · focus mode · branch colours ·    │
+│ Bottom bar (canvas): add node · layout · focus · branch colours · shown · │
 │ "Let the team work" (autopilot) button with rounds + budget               │
 └───────────────────────────────────────────────────────────────────────────┘
 ```
@@ -101,7 +101,7 @@ Language: **English** (UI and agents). Internationalisation is a later option; k
 - Tree layout from a central topic, laid out automatically, with manual dragging allowed. Manual positions are kept; "Put everything back in its automatic place" resets them.
 - **Layouts:** each map has one layout, the same for everybody: *Balanced* (left and right, the default), *To the right*, *Top down* (like an organisation chart) and *Around the centre* (each level on a ring). Owners and Editors choose it in the bottom bar. Places set by hand only fit the layout they were set in, so changing the layout puts them back in automatic places, after a question. In every layout nodes never overlap; the tests check that on random trees.
 - Dragging a node takes its branch along. Dropping it on another node makes it a child of that node.
-- A cross-link is made by dragging from the handle of a node to another node, and then choosing the relation.
+- A cross-link is made by dragging from the handle of a node to another node, and then choosing the relation. **Meanwhile the Facilitator suggests one:** the light model reads the two labels, the nodes above them and the map's title and goal (as untrusted text), and the dialog pre-selects its answer with a short reason; Enter takes it. The choices work without waiting, and without an answer (no models, no budget left, too slow, unclear) the dialog works as before. A call costs a fraction of a cent and counts for the Facilitator on the map's cost; the Owner switches it off in the same dialog (`MapSettings.SuggestRelations`).
 - Node visuals by **type**: idea (default), question (?), risk (warning), evidence (document/quote), decision (check), action (task).
 - Node visuals by **status**: accepted (solid), proposed (ghost: dashed border, transparent, coloured by agent, with Accept / Reject / Edit buttons), rejected (hidden, recoverable from history).
 - **Edit** on a ghost changes its text. Saving also accepts it.
@@ -113,6 +113,8 @@ Language: **English** (UI and agents). Internationalisation is a later option; k
 - **Tags:** a node can have tags (a word or two each, at most 20). The detail panel adds them and offers tags already on the map; a node shows two of them and how many more. The filters can show only nodes with certain tags.
 - **Explanations are Markdown:** bold, italic, lists, links and code. The detail panel shows them formatted; Edit opens the plain text. HTML and images stay out, as in the chat.
 - **Branch colours:** each main branch has its own colour, on its lines and on the edge of its nodes; suggestions keep the colour of their agent. A personal choice, on by default and kept in the browser. Images of the map follow the screen.
+- **The look of a node:** people give a node a colour (nine named colours that work in light and dark mode), an icon (24 to choose from, next to the icon of its type) and a shape (rounded, pill, square, or only the text on a line), in the detail panel. Everyone sees the same (`SetStyle`, people only; agents don't change it). Its own colour wins over the branch colour; a suggestion keeps the colour of its agent. JSON export and import and images keep the look; Markdown, Word and OPML leave it out.
+- **What nodes show** is a personal choice in the bottom bar, kept in the browser: the type icon, priority, tags, the task's owner and date, progress, sources, risks, conversation, proposed changes and the start of the notes (off by default). *Compact* shows only the text and the type, *Detailed* everything. The selected node always shows everything but the start of the notes, which its details show in full.
 - **Connections:** selecting a node lets the rest of the map step back a little, except the way to the central topic, everything below the node and the nodes it is linked with. Its cross-links are drawn stronger.
 - **The outline can be written too**, with the keys of the canvas: Enter adds a node, Tab and Shift+Tab move it in and out, Alt with the arrow keys moves it up and down, F2 renames it and Delete removes it. The outline and the canvas share the selection.
 - **Paste a list:** pasting text with more than one line on the canvas or in the outline puts it below the selected node (or the central topic) as a branch. Indentation with tabs or spaces sets the depth; bullets (`-`, `*`, `+`), numbers (`1.`, `1)`), task boxes and heading marks are left off. It is one operation (`AddNodes`) of at most 200 nodes, so one Undo removes it. One line is pasted as text.
@@ -378,7 +380,8 @@ Each agent is mapped to a Foundry model **deployment** in configuration, so mode
   "Builder":     { "Deployment": "reasoning-model", "MaxOutputTokens": 3000 }
 },
 "AgentRuntime": {
-  // For small jobs that happen often: picking a speaker, recaps, and the Outcome in the background.
+  // For small jobs that happen often: picking a speaker, recaps, the Outcome in the background, and
+  // suggesting the relation of a new link.
   "LightDeployment": "fast-model"
 }
 ```
@@ -575,7 +578,8 @@ record Map(
 record MapSettings(
   decimal RunBudget, decimal MapBudget, bool WebResearchEnabled,
   AcceptancePolicy DefaultAcceptancePolicy, IReadOnlyList<string> EnabledAgents,
-  MapLayout Layout);        // Balanced, Right, Down, Radial; the same for everybody
+  MapLayout Layout,         // Balanced, Right, Down, Radial; the same for everybody
+  bool SuggestRelations);   // the Facilitator suggests the relation of a new link
 
 record Node(
   string Id, string MapId, string? ParentId, string Label, string? Body,
@@ -585,10 +589,14 @@ record Node(
   Priority? Priority,       // Low, Medium, High
   Position? ManualPosition, int Order,
   IReadOnlyList<string> Tags, string? RunId, bool IsDeleted,
-  NodeTask? Task);          // only shown on actions; kept when the type changes
+  NodeTask? Task,           // only shown on actions; kept when the type changes
+  NodeStyle? Style);        // the look, chosen by people; null is the standard look
 
 // Set by people only. Owner is free text.
 record NodeTask(bool Done, string? Owner, DateOnly? DueDate);
+
+// Set by people only. Named values, so every client picks shades that work in light and dark mode.
+record NodeStyle(NodeColor? Color, NodeIcon? Icon, NodeShape? Shape);   // Shape: Rounded, Pill, Square, Underline
 
 record Edge(string Id, string MapId, string FromId, string ToId,
   RelationType Relation,    // RelatedTo, DependsOn, Contradicts, Supports
@@ -683,11 +691,11 @@ Every change to a map is an operation. Clients and agents send **intents**; the 
 
 ### Operation types
 
-`AddNode`, `UpdateNode`, `MoveNode` (re-parent/reorder), `SetNodePosition`, `DeleteNode` (soft), `AddEdge`, `DeleteEdge`, `MergeNodes`, `SetPriority`, `AcceptSuggestion`, `RejectSuggestion`, `AcceptRun`, `RejectRun`, `SetPhase`, `UpdateOutcome`, `SetOutcomeItem`, `RemoveOutcomeItem`, `AddNodes` (a pasted list: up to 200 new nodes below one parent, all or nothing), `SetTask` (done, owner and due date of an action), `Undo` (inverse of a previous operation by the same actor).
+`AddNode`, `UpdateNode`, `MoveNode` (re-parent/reorder), `SetNodePosition`, `DeleteNode` (soft), `AddEdge`, `DeleteEdge`, `MergeNodes`, `SetPriority`, `AcceptSuggestion`, `RejectSuggestion`, `AcceptRun`, `RejectRun`, `SetPhase`, `UpdateOutcome`, `SetOutcomeItem`, `RemoveOutcomeItem`, `AddNodes` (a pasted list: up to 200 new nodes below one parent, all or nothing), `SetTask` (done, owner and due date of an action), `SetStyle` (colour, icon and shape of a node), `Undo` (inverse of a previous operation by the same actor).
 
 ### Rules
 
-- **Status:** the server decides whether an operation is `Accepted` or `Proposed`; the sender can't choose. Only humans can accept, reject, undo, set a node's position, paste a list, set a task or change single items of the Outcome.
+- **Status:** the server decides whether an operation is `Accepted` or `Proposed`; the sender can't choose. Only humans can accept, reject, undo, set a node's position, paste a list, set a task, set the look of a node or change single items of the Outcome.
 - **Root:** the central topic can't be moved, merged or deleted.
 - **Delete** removes the whole branch and its cross-links.
 - **Merge:** the first node survives with the new label and takes over the children, cross-links, sources, tags and text of the others.
@@ -729,7 +737,7 @@ Server → client: `OperationApplied`, `OperationRejected`, `ChatMessagePosted`,
 
 ### REST API (examples)
 
-`GET /api/config`, `GET /api/agents`, `GET/POST /api/maps`, `GET/PATCH/DELETE /api/maps/{id}`, `GET /api/maps/deleted`, `POST /api/maps/{id}/restore` (owner, within 30 days), `GET /api/maps/{id}/snapshot`, `GET /api/maps/{id}/operations?since=`, `GET /api/maps/{id}/messages?before=&count=`, `GET/POST /api/maps/{id}/documents`, `POST /api/maps/{id}/documents/links`, `DELETE /api/maps/{id}/documents/{docId}`, `GET …/{docId}/text`, `GET …/{docId}/file`, `POST …/{docId}/read-again`, `POST …/{docId}/draft`, `GET /api/maps/{id}/runs`, `GET /api/maps/{id}/runs/estimate?rounds=`, `GET /api/maps/{id}/usage`, `GET /api/maps/{id}/export/{format}` (`markdown`, `word`, `json`, `opml`), `POST /api/maps/{id}/export/word` (with a PNG of the map as the body), `POST /api/maps/import` (an exported JSON file as the body), `GET /api/me/usage`.
+`GET /api/config`, `GET /api/agents`, `GET/POST /api/maps`, `GET/PATCH/DELETE /api/maps/{id}`, `GET /api/maps/deleted`, `POST /api/maps/{id}/restore` (owner, within 30 days), `POST /api/maps/{id}/relation-suggestion` (Owner and Editor; `{ fromId, toId }`, 204 when there is no suggestion), `GET /api/maps/{id}/snapshot`, `GET /api/maps/{id}/operations?since=`, `GET /api/maps/{id}/messages?before=&count=`, `GET/POST /api/maps/{id}/documents`, `POST /api/maps/{id}/documents/links`, `DELETE /api/maps/{id}/documents/{docId}`, `GET …/{docId}/text`, `GET …/{docId}/file`, `POST …/{docId}/read-again`, `POST …/{docId}/draft`, `GET /api/maps/{id}/runs`, `GET /api/maps/{id}/runs/estimate?rounds=`, `GET /api/maps/{id}/usage`, `GET /api/maps/{id}/export/{format}` (`markdown`, `word`, `json`, `opml`), `POST /api/maps/{id}/export/word` (with a PNG of the map as the body), `POST /api/maps/import` (an exported JSON file as the body), `GET /api/me/usage`.
 
 Errors are [problem details](https://www.rfc-editor.org/rfc/rfc9457). Operations come in pages of 200, with `hasMore`; in the log each operation also has `before`, what the items it changed were before it, for history playback. `PATCH /api/maps/{id}` with only `layout` is open to Editors; every other setting is for the owner. A file is uploaded as the body of the request, with its name in `?fileName=`.
 
@@ -808,6 +816,7 @@ Multi-tenancy is mostly a configuration and data-partitioning concern. Rules to 
 - Outcome tab maintained by the Builder
 - Export: Markdown, Word, PNG/SVG, JSON, OPML
 - Map features (step 9b): search, tags, Markdown in explanations, branch colours, highlighted connections, an editable outline, presenting, pasting an indented list, four layouts, actions as tasks, history playback, and restoring a deleted map
+- Map features (step 9c): the look of a node, a personal choice of what nodes show, and a suggested relation for a new link
 - Cost meter, price table, budgets
 - Bicep + azd deployment, CI pipeline, Application Insights
 

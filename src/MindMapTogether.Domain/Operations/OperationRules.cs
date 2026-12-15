@@ -44,6 +44,7 @@ internal static partial class OperationRules
         UndoPayload p => UndoRules.Undo(state, operation, p),
         AddNodesPayload p => AddNodes(state, operation, p),
         SetTaskPayload p => SetTask(state, p),
+        SetStylePayload p => SetStyle(state, p),
         _ => throw new InvalidOperationException($"No rule for payload {payload.GetType().Name}."),
     };
 

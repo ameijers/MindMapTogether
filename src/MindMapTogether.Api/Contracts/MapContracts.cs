@@ -116,3 +116,6 @@ public sealed record OperationPageResponse(IReadOnlyList<OperationResponse> Oper
     public static OperationPageResponse From(OperationPage page) =>
         new([.. page.Operations.Select(applied => OperationResponse.From(applied, withBefore: true))], page.HasMore);
 }
+
+/// <summary>The two ends of a link that somebody is drawing.</summary>
+public sealed record RelationSuggestionRequest(string FromId, string ToId);

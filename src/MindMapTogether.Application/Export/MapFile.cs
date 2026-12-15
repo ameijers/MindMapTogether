@@ -45,6 +45,7 @@ public sealed record MapFile(
 /// <param name="ParentId">Null for the root. The nodes are in the order of the outline.</param>
 /// <param name="Position">Only when somebody placed the node by hand.</param>
 /// <param name="Task">Only on an Action node that has one.</param>
+/// <param name="Style">Only when somebody chose a look.</param>
 public sealed record MapFileNode(
     string Id,
     string? ParentId,
@@ -55,7 +56,8 @@ public sealed record MapFileNode(
     IReadOnlyList<string> Tags,
     IReadOnlyList<MapFileSource> Sources,
     Position? Position,
-    NodeTask? Task = null)
+    NodeTask? Task = null,
+    NodeStyle? Style = null)
 {
     public static MapFileNode From(Node node) =>
         new(
@@ -64,7 +66,8 @@ public sealed record MapFileNode(
                 source.Kind, source.Title, source.Location, source.Snippet, source.Url,
                 FoundOnInternet: source.DocumentId.Length == 0))],
             node.ManualPosition,
-            node.Type == NodeType.Action ? node.Task : null);
+            node.Type == NodeType.Action ? node.Task : null,
+            node.Style);
 }
 
 /// <summary>Where a node got its information. The document itself is not in the file.</summary>

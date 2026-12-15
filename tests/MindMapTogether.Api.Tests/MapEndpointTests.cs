@@ -94,6 +94,26 @@ public sealed class MapEndpointTests(ApiFactory factory) : IClassFixture<ApiFact
         wrong.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
+    [Fact]
+    public async Task Only_editors_ask_for_a_relation_and_only_about_nodes_on_the_map()
+    {
+        var (editorId, viewerId) = (NewUser(), NewUser());
+        var mapId = factory.AddMap(members: [(NewUser(), MapRole.Owner), (editorId, MapRole.Editor), (viewerId, MapRole.Viewer)]);
+        using var editor = factory.ClientOf(editorId);
+        using var viewer = factory.ClientOf(viewerId);
+        var elsewhere = factory.AddMap(TestTokens.OtherTenantId, (editorId, MapRole.Owner));
+        var path = $"/api/maps/{mapId}/relation-suggestion";
+        var request = new RelationSuggestionRequest("root", "nowhere");
+
+        using var asViewer = await viewer.PostAsJsonAsync(path, request, Cancel);
+        asViewer.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        using var asStranger = await editor.PostAsJsonAsync(
+            $"/api/maps/{elsewhere}/relation-suggestion", request, Cancel);
+        asStranger.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        using var wrong = await editor.PostAsJsonAsync(path, request, Cancel);
+        wrong.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
     [Theory]
     [InlineData(MapRole.Editor)]
     [InlineData(MapRole.Viewer)]

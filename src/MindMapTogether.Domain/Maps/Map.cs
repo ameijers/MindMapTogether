@@ -32,7 +32,8 @@ public sealed record MapSettings(
     bool WebResearchEnabled,
     AcceptancePolicy DefaultAcceptancePolicy,
     IReadOnlyList<string> EnabledAgents,
-    MapLayout Layout = MapLayout.Balanced);
+    MapLayout Layout = MapLayout.Balanced,
+    bool SuggestRelations = true);
 
 /// <summary>
 /// The shape of the map on the canvas. Balanced puts branches left and right of the central topic, Right

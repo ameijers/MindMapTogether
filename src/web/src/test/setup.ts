@@ -29,4 +29,6 @@ document.body.getBoundingClientRect = () => new DOMRect(0, 0, 1280, 800);
 
 afterEach(() => {
   cleanup();
+  // Personal choices kept in the browser must not carry over to the next test.
+  localStorage.clear();
 });

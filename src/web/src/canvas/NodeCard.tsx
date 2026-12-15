@@ -23,11 +23,13 @@ import type { CSSProperties } from 'react';
 import { ActorAvatar } from '../agents/ActorAvatar';
 import { useLookOf } from '../agents/agents';
 import { clampLines } from '../common/clamp';
+import { colorLook, iconLook, styleOf } from '../look/look';
 import { nodeWidth } from '../map/layoutMap';
 import { useCanEdit, useMapStore, useRoom, useUi } from '../room/RoomContext';
 import { strings } from '../strings';
 import { formatDue, isOverdue, taskOf } from '../tasks/tasks';
 import type { NodeData } from './nodeData';
+import { notePreview, type NodeInfoItem } from './nodeInfo';
 import { NodeEditor } from './NodeEditor';
 import { nodeLook } from './nodeLook';
 
@@ -73,6 +75,24 @@ const useStyles = makeStyles({
     boxShadow: 'none',
     opacity: 0.88,
     ':hover': { opacity: 1 },
+  },
+  filled: {
+    backgroundColor: 'var(--fill)',
+  },
+  pill: {
+    borderRadius: tokens.borderRadiusCircular,
+    paddingLeft: tokens.spacingHorizontalL,
+    paddingRight: tokens.spacingHorizontalL,
+  },
+  square: {
+    borderRadius: tokens.borderRadiusNone,
+  },
+  underline: {
+    border: 'none',
+    borderBottom: '2px solid var(--line)',
+    borderRadius: tokens.borderRadiusNone,
+    backgroundColor: 'transparent',
+    boxShadow: 'none',
   },
   dimmed: {
     opacity: 0.22,
@@ -230,6 +250,13 @@ const useStyles = makeStyles({
     color: tokens.colorPaletteRedForeground1,
     fontWeight: tokens.fontWeightSemibold,
   },
+  note: {
+    ...clampLines(2),
+    marginTop: tokens.spacingVerticalXXS,
+    color: tokens.colorNeutralForeground3,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
   progress: {
     display: 'flex',
     flexDirection: 'column',
@@ -260,6 +287,11 @@ export function NodeCard({ data }: NodeCardProps) {
   // Typing in the outline leaves the card as it is.
   const isEditing = useUi((ui) => ui.editingNodeId === node.id && ui.typingIn === 'canvas');
   const isTypingHere = useUi((ui) => ui.typingIn === 'canvas');
+  const info = useUi((ui) => ui.nodeInfo);
+  // The selected node shows everything, apart from the notes that its details show in full; the
+  // rest shows what this person chose.
+  const shows = (item: NodeInfoItem) => info.has(item) || (isSelected && item !== 'notes');
+  const note = shows('notes') && !isRoot ? notePreview(node.body) : null;
 
   const lookOf = useLookOf();
   const { icon: Icon, color, line } = nodeLook[node.type];
@@ -267,9 +299,14 @@ export function NodeCard({ data }: NodeCardProps) {
   const isTask = node.type === 'Action' && !isGhost;
   const task = taskOf(node);
   const agent = isGhost ? lookOf(node.createdBy) : null;
+  // The central topic keeps its own look; a suggestion keeps the colour of its agent.
+  const look = isRoot ? null : styleOf(node);
+  const own = look?.color && !isGhost ? colorLook[look.color] : null;
+  const OwnIcon = look?.icon ? iconLook[look.icon] : null;
   const colors = {
-    '--line': agent?.line ?? data.branchColor ?? line ?? color,
+    '--line': agent?.line ?? own?.line ?? data.branchColor ?? line ?? color,
     '--tint': agent?.tint,
+    '--fill': own?.tint,
   } as CSSProperties;
 
   function save(text: string) {
@@ -285,6 +322,10 @@ export function NodeCard({ data }: NodeCardProps) {
       className={mergeClasses(
         styles.card,
         isRoot && styles.root,
+        own !== null && styles.filled,
+        look?.shape === 'Pill' && styles.pill,
+        look?.shape === 'Square' && styles.square,
+        look?.shape === 'Underline' && !isGhost && styles.underline,
         isGhost && styles.ghost,
         data.isDimmed && styles.dimmed,
         !data.isDimmed && data.isFaded && styles.faded,
@@ -297,6 +338,8 @@ export function NodeCard({ data }: NodeCardProps) {
       data-node={node.id}
       data-status={node.status}
       data-type={node.type}
+      data-color={own ? look?.color : undefined}
+      data-shape={look?.shape ?? undefined}
       onDoubleClick={() => {
         actions.edit(node.id);
       }}
@@ -305,7 +348,8 @@ export function NodeCard({ data }: NodeCardProps) {
         {isTask ? (
           <TaskBox nodeId={node.id} label={node.label} />
         ) : (
-          !isRoot && (
+          !isRoot &&
+          shows('type') && (
             // The colour of the type, also on a suggestion with the border of its agent.
             <Icon
               className={styles.icon}
@@ -314,6 +358,14 @@ export function NodeCard({ data }: NodeCardProps) {
               aria-label={strings.nodeTypes[node.type]}
             />
           )
+        )}
+        {OwnIcon && look?.icon && (
+          <OwnIcon
+            className={styles.icon}
+            style={{ color: own?.text ?? tokens.colorNeutralForeground2 }}
+            role="img"
+            aria-label={strings.look.iconLabel(strings.look.icons[look.icon])}
+          />
         )}
         {(isDraft && isTypingHere) || isEditing ? (
           <div className={styles.label}>
@@ -338,7 +390,8 @@ export function NodeCard({ data }: NodeCardProps) {
           </div>
         )}
       </div>
-      {isTask && task && (task.owner ?? task.dueDate) && (
+      {note && <div className={styles.note}>{note}</div>}
+      {isTask && shows('task') && task && (task.owner ?? task.dueDate) && (
         <div className={styles.meta}>
           {task.owner}
           {task.owner && task.dueDate && ' · '}
@@ -351,8 +404,8 @@ export function NodeCard({ data }: NodeCardProps) {
           )}
         </div>
       )}
-      {!isRoot && <Tags tags={node.tags} />}
-      {data.tasksTotal > 0 && (
+      {!isRoot && shows('tags') && <Tags tags={node.tags} />}
+      {shows('progress') && data.tasksTotal > 0 && (
         <div className={styles.progress}>
           {strings.tasks.progress(data.tasksDone, data.tasksTotal)}
           <ProgressBar
@@ -363,7 +416,7 @@ export function NodeCard({ data }: NodeCardProps) {
           />
         </div>
       )}
-      <Badges data={data} />
+      <Badges data={data} shows={shows} />
       {agent && (
         <>
           <span
@@ -477,7 +530,11 @@ interface BadgeInfo {
   readonly onClick: () => void;
 }
 
-function Badges({ data }: NodeCardProps) {
+interface BadgesProps extends NodeCardProps {
+  readonly shows: (item: NodeInfoItem) => boolean;
+}
+
+function Badges({ data, shows }: BadgesProps) {
   const { node, isRoot, risks, messages, lastMessageId, changes } = data;
   const styles = useStyles();
   const { actions } = useRoom();
@@ -488,21 +545,21 @@ function Badges({ data }: NodeCardProps) {
   }
 
   const badges: BadgeInfo[] = [];
-  if (node.priority) {
+  if (shows('priority') && node.priority) {
     const text = strings.priorities[node.priority];
     const label = `${strings.details.priority}: ${text}`;
     badges.push({ icon: FlagRegular, text, label, onClick: openDetails });
   }
-  if (node.sources.length > 0) {
+  if (shows('sources') && node.sources.length > 0) {
     const count = node.sources.length;
     const label = strings.canvas.sources(count);
     badges.push({ icon: LinkRegular, text: String(count), label, onClick: openDetails });
   }
-  if (risks > 0) {
+  if (shows('risks') && risks > 0) {
     const label = strings.canvas.risks(risks);
     badges.push({ icon: WarningRegular, text: String(risks), label, onClick: openDetails });
   }
-  if (lastMessageId !== null) {
+  if (shows('messages') && lastMessageId !== null) {
     badges.push({
       icon: ChatRegular,
       text: String(messages),
@@ -512,7 +569,7 @@ function Badges({ data }: NodeCardProps) {
       },
     });
   }
-  if (changes > 0) {
+  if (shows('changes') && changes > 0) {
     badges.push({
       icon: ArrowSyncRegular,
       text: String(changes),

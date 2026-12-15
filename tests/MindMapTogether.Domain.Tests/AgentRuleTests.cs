@@ -37,6 +37,7 @@ public sealed class AgentRuleTests
         new UndoPayload("op-1"),
         new AddNodesPayload(Scenario.Root, [new NewNode("x", null, "X")]),
         new SetTaskPayload("a", null),
+        new SetStylePayload("a", new NodeStyle(NodeColor.Red, null, null)),
     ];
 
     [Theory]

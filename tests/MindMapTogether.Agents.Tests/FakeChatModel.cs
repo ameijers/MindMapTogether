@@ -38,6 +38,9 @@ internal sealed class FakeChatModel : IChatModelFactory
     /// <summary>The call that writes the message at the end of a run.</summary>
     public const string Checkpoint = "checkpoint";
 
+    /// <summary>The call that suggests what a new link means.</summary>
+    public const string Relation = "relation";
+
     private readonly Lock _lock = new();
     private readonly Dictionary<string, Queue<Step>> _steps = [];
     private readonly List<ModelCall> _calls = [];
@@ -142,6 +145,7 @@ internal sealed class FakeChatModel : IChatModelFactory
             : instructions.Contains("what you find on the internet", StringComparison.Ordinal) ? Search
             : instructions.Contains("You plan one round at a time", StringComparison.Ordinal) ? Planner
             : instructions.Contains("Now the people come back", StringComparison.Ordinal) ? Checkpoint
+            : instructions.Contains("drew a link", StringComparison.Ordinal) ? Relation
             : Chooser;
         var call = new ModelCall(speaker, deployment, list, options!);
         lock (_lock)

@@ -16,6 +16,7 @@ import {
 } from '@fluentui/react-icons';
 import { useCanEdit, useMapState, useMapStore, useRoom, useUi } from '../room/RoomContext';
 import { RunButton } from '../runs/RunButton';
+import { NodeInfoMenu } from './NodeInfoMenu';
 import { strings } from '../strings';
 import { LayoutMenu } from './LayoutMenu';
 
@@ -121,6 +122,7 @@ export function BottomBar() {
           onClick={actions.toggleBranchColors}
         />
       </Tooltip>
+      <NodeInfoMenu className={mergeClasses(styles.button, styles.wideOnly)} />
       {canEdit && (
         <>
           <ToolbarDivider />

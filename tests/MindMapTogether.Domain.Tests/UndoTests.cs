@@ -20,6 +20,7 @@ public sealed class UndoTests
         new SetPriorityPayload("a", Priority.High),
         new AddNodesPayload("c", [new NewNode("p", null, "P"), new NewNode("q", "p", "Q")]),
         new SetTaskPayload("t", new NodeTask(true, "Bob", new DateOnly(2027, 1, 15))),
+        new SetStylePayload("a", new NodeStyle(NodeColor.Blue, NodeIcon.Rocket, NodeShape.Square)),
         new AcceptSuggestionPayload("ghost"),
         new RejectSuggestionPayload("ghost"),
         new AcceptRunPayload(Scenario.Run),

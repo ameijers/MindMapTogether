@@ -94,6 +94,24 @@ internal static partial class OperationRules
         return state.With(node with { Task = task is { IsEmpty: true } ? null : task });
     }
 
+    private static Step SetStyle(MapState state, SetStylePayload payload)
+    {
+        if (state.FindActiveNode(payload.NodeId) is not { } node)
+        {
+            return NodeNotFound(payload.NodeId);
+        }
+
+        var style = payload.Style;
+        if (style is not null && !(IsKnown(style.Color) && IsKnown(style.Icon) && IsKnown(style.Shape)))
+        {
+            return PayloadLimits.Invalid("This colour, icon or shape does not exist.");
+        }
+
+        return state.With(node with { Style = style is { IsEmpty: true } ? null : style });
+    }
+
+    private static bool IsKnown<T>(T? value) where T : struct, Enum => value is not { } known || Enum.IsDefined(known);
+
     private static Step UpdateNode(MapState state, UpdateNodePayload payload)
     {
         if (payload is { Label: null, Body: null, NodeType: null, Sources: null, Tags: null })

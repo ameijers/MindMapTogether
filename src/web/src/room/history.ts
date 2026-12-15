@@ -62,6 +62,7 @@ export function isAbout({ payload, changes }: Operation, nodeId: string): boolea
     case 'SetNodePosition':
     case 'SetPriority':
     case 'SetTask':
+    case 'SetStyle':
       return nodeIdsOf(payload).includes(nodeId);
     default:
       return changes.nodes.some((node) => node.id === nodeId);
