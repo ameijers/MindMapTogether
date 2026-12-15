@@ -332,7 +332,6 @@ The map is the primary result. The **Outcome tab** is a live, structured view of
 | PNG / SVG | Image of the map (client-side render) | 1 |
 | JSON | Full map in MindMapTogether's own format (re-importable) | 1 |
 | OPML | Outline for other mind-map / outliner tools | 1 |
-| PDF | Outcome report | 2 |
 | Planner tasks | Next steps created as Microsoft Planner tasks via Graph | 2 |
 
 Everybody on a map can export it, Viewers too: they could copy it anyway. Exports use no models, so they cost nothing.
@@ -842,7 +841,7 @@ In this order:
 After that:
 
 - OneDrive/SharePoint document picker
-- PDF export, Planner export
+- Planner export (no PDF: the Word report is enough)
 - AI Gateway (API Management) with token quotas
 - Optional domain specialist agents
 

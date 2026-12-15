@@ -262,6 +262,6 @@ Give me a list of what you found and fixed, and anything you recommend before ph
 
 ## Later phases (prompts to write when we get there)
 
-- **Phase 2 (together):** sharing and roles UI, presence and live cursors, Teams tab (Teams JS + Microsoft 365 Agents Toolkit), Teams agent via Microsoft 365 Agents SDK, OneDrive/SharePoint picker, PDF and Planner export, AI Gateway with token quotas, domain specialist agents.
+- **Phase 2 (together):** sharing and roles UI, presence and live cursors, Teams tab (Teams JS + Microsoft 365 Agents Toolkit), Teams agent via Microsoft 365 Agents SDK, OneDrive/SharePoint picker, Planner export, AI Gateway with token quotas, domain specialist agents.
 - **Phase 3 (voice):** Voice Live conversation with the Facilitator in the web app, "one voice, many minds".
 - **Later:** Facilitator in Teams meetings via a Graph real-time media bot, multi-tenant onboarding and billing, templates, Dutch.
