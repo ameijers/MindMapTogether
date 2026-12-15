@@ -29,6 +29,9 @@ internal static class UndoRules
         Field<Node>.Of(node => node.Style?.Color, (node, value) => WithStyle(node, style => style with { Color = value })),
         Field<Node>.Of(node => node.Style?.Icon, (node, value) => WithStyle(node, style => style with { Icon = value })),
         Field<Node>.Of(node => node.Style?.Shape, (node, value) => WithStyle(node, style => style with { Shape = value })),
+        Field<Node>.OfList(
+            node => node.ExtraParentsOf(), (node, value) => node with { ExtraParentIds = value.Count == 0 ? null : value }),
+        Field<Node>.OfList(node => node.GroupsOf(), (node, value) => node with { Groups = value.Count == 0 ? null : value }),
         // Siblings can be renumbered by somebody else's insert. That must not block an undo.
         Field<Node>.Of(node => node.Order, (node, value) => node with { Order = value }, canConflict: false),
     ];

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Xml;
+using MindMapTogether.Application.Export;
 using MindMapTogether.Domain.Maps;
 
 namespace MindMapTogether.Infrastructure.Export;
@@ -73,6 +74,11 @@ internal static class ExportText
 
         return parts.Count == 0 ? null : string.Join(", ", parts);
     }
+
+    public static string? AlsoUnder(ReportNode node) =>
+        node.AlsoUnder is [_, ..] parents ? $"Also under: {string.Join(", ", parents.Select(parent => Line(parent.Label)))}" : null;
+
+    public static string Group(NodeGroup group) => $"Group: {Line(group.Label)}";
 
     public static string? Tags(Node node) =>
         node.Tags.Count == 0 ? null : $"Tags: {string.Join(", ", node.Tags.Select(tag => Line(tag)))}";

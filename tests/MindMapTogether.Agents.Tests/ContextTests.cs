@@ -44,6 +44,24 @@ public sealed class ContextTests : IDisposable
     }
 
     [Fact]
+    public async Task Outline_shows_groups_and_extra_parents()
+    {
+        await _fixture.AddNodeAsync("a", "Food");
+        await _fixture.AddNodeAsync("b", "Soup", "a");
+        await _fixture.AddNodeAsync("c", "Money");
+        await _fixture.ApplyAsync(AgentFixture.Alice, new SetGroupPayload("a", "g", "Warm\nmeals", NodeColor.Red, ["b"]));
+        await _fixture.ApplyAsync(AgentFixture.Alice, new AddParentPayload("b", "c"));
+
+        MapOutline.OfMap(await _fixture.StateAsync(), new NodeAliases(), 1_000).ShouldBe(
+            """
+            - n1 [Idea] Lunch club
+              - n2 [Idea] Food
+                - n4 [Idea] Soup (group "Warm meals") (also under n3)
+              - n3 [Idea] Money
+            """.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
     public async Task A_node_line_shows_its_tags()
     {
         await _fixture.AddNodeAsync("a", "Food");

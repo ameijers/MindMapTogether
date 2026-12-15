@@ -66,5 +66,9 @@ public static class SuggestionPolicy
             or UndoPayload
             or AddNodesPayload
             or SetTaskPayload
-            or SetStylePayload;
+            or SetStylePayload
+            or SetGroupPayload
+            or DeleteGroupPayload
+            or AddParentPayload
+            or RemoveParentPayload;
 }

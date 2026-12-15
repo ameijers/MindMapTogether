@@ -26,6 +26,10 @@ public enum OperationType
     AddNodes,
     SetTask,
     SetStyle,
+    SetGroup,
+    DeleteGroup,
+    AddParent,
+    RemoveParent,
 }
 
 /// <summary>What an operation does. There is exactly one payload type per <see cref="OperationType"/>.</summary>
@@ -51,6 +55,10 @@ public enum OperationType
 [JsonDerivedType(typeof(AddNodesPayload), nameof(OperationType.AddNodes))]
 [JsonDerivedType(typeof(SetTaskPayload), nameof(OperationType.SetTask))]
 [JsonDerivedType(typeof(SetStylePayload), nameof(OperationType.SetStyle))]
+[JsonDerivedType(typeof(SetGroupPayload), nameof(OperationType.SetGroup))]
+[JsonDerivedType(typeof(DeleteGroupPayload), nameof(OperationType.DeleteGroup))]
+[JsonDerivedType(typeof(AddParentPayload), nameof(OperationType.AddParent))]
+[JsonDerivedType(typeof(RemoveParentPayload), nameof(OperationType.RemoveParent))]
 public abstract record OperationPayload
 {
     [JsonIgnore]
@@ -112,6 +120,42 @@ public sealed record SetTaskPayload(string NodeId, NodeTask? Task) : OperationPa
 public sealed record SetStylePayload(string NodeId, NodeStyle? Style) : OperationPayload
 {
     public override OperationType Type => OperationType.SetStyle;
+
+    internal override IEnumerable<string> RequiredNodeIds => [NodeId];
+}
+
+/// <summary>
+/// Makes a group of children of one node, or changes it. Its members leave any other group they were in.
+/// </summary>
+/// <param name="ParentId">The node whose children are in the group.</param>
+public sealed record SetGroupPayload(
+    string ParentId, string GroupId, string Label, NodeColor Color, IReadOnlyList<string> NodeIds) : OperationPayload
+{
+    public override OperationType Type => OperationType.SetGroup;
+
+    internal override IEnumerable<string> RequiredNodeIds => [ParentId, .. NodeIds];
+}
+
+/// <summary>Removes the frame; its nodes stay where they are.</summary>
+public sealed record DeleteGroupPayload(string ParentId, string GroupId) : OperationPayload
+{
+    public override OperationType Type => OperationType.DeleteGroup;
+
+    internal override IEnumerable<string> RequiredNodeIds => [ParentId];
+}
+
+/// <summary>Puts a node under another node too, next to its home parent.</summary>
+public sealed record AddParentPayload(string NodeId, string ParentId) : OperationPayload
+{
+    public override OperationType Type => OperationType.AddParent;
+
+    internal override IEnumerable<string> RequiredNodeIds => [NodeId, ParentId];
+}
+
+/// <summary>Takes a node away from under one of its extra parents.</summary>
+public sealed record RemoveParentPayload(string NodeId, string ParentId) : OperationPayload
+{
+    public override OperationType Type => OperationType.RemoveParent;
 
     internal override IEnumerable<string> RequiredNodeIds => [NodeId];
 }

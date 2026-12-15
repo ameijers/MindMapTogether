@@ -13,6 +13,11 @@ public static class PayloadLimits
     /// <summary>Nodes in one AddNodes, such as a pasted list.</summary>
     public const int MaxNewNodes = 200;
 
+    /// <summary>Besides its home parent.</summary>
+    public const int MaxExtraParents = 5;
+
+    public const int MaxGroupMembers = 50;
+
     internal static Rejection? CheckId(string id) =>
         string.IsNullOrWhiteSpace(id) || id.Length > MaxIdLength
             ? Invalid($"An id must have 1 to {MaxIdLength} characters.")

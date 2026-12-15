@@ -56,10 +56,13 @@ internal static partial class OperationRules
             Priority = nodes.Select(node => node.Priority).FirstOrDefault(priority => priority is not null),
             Sources = [.. nodes.SelectMany(node => node.Sources).Distinct()],
             Tags = [.. nodes.SelectMany(node => node.Tags).Distinct(StringComparer.Ordinal)],
+            // The groups of children come along with the children.
+            Groups = NullIfEmpty([.. nodes.SelectMany(node => node.GroupsOf())]),
         };
 
         var next = AdoptChildren(state.With(merged), merged.Id, absorbed, absorbedIds);
         next = RedirectEdges(next, merged.Id, absorbed, absorbedIds);
+        next = RedirectParents(next, merged.Id, place.ParentId, absorbedIds);
         next = next.With(absorbed.Select(node => node with { IsDeleted = true }));
         return DiscardOrphanedProposals(next);
     }
@@ -76,6 +79,35 @@ internal static partial class OperationRules
             .ToList();
 
         return state.With(adopted);
+    }
+
+    /// <summary>
+    /// What was also below an absorbed node is now also below the survivor, and an absorbed node in a
+    /// group is replaced by the survivor. Loops and duplicates are dropped when the map is tidied.
+    /// </summary>
+    private static MapState RedirectParents(
+        MapState state, string survivorId, string? parentId, HashSet<string> absorbedIds)
+    {
+        string Redirect(string id) => absorbedIds.Contains(id) ? survivorId : id;
+
+        var changed = state.Nodes.Values
+            .Where(node => node.IsActive() && !absorbedIds.Contains(node.Id)
+                && node.ExtraParentsOf().Any(absorbedIds.Contains))
+            .Select(node => node with { ExtraParentIds = [.. node.ExtraParentsOf().Select(Redirect).Distinct()] })
+            .ToList();
+        state = state.With(changed);
+
+        if (parentId is not null && state.Nodes.TryGetValue(parentId, out var parent)
+            && parent.GroupsOf().Any(group => group.NodeIds.Any(absorbedIds.Contains)))
+        {
+            state = state.With(parent with
+            {
+                Groups = [.. parent.GroupsOf().Select(group =>
+                    group with { NodeIds = [.. group.NodeIds.Select(Redirect).Distinct()] })],
+            });
+        }
+
+        return state;
     }
 
     private static MapState RedirectEdges(

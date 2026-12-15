@@ -23,8 +23,9 @@ import { isPresenting } from '../room/uiStore';
 import { findMatches } from '../search/search';
 import { strings } from '../strings';
 import { usePrefersReducedMotion } from '../theme/useSystemTheme';
-import { boundsOf, edgesOf, nodeAt, withDragged } from './canvasItems';
+import { boundsOf, edgesOf, framesOf, nodeAt, withDragged } from './canvasItems';
 import { CanvasNode, type CanvasNodeType } from './CanvasNode';
+import { GroupFrame, type FrameNodeType } from './GroupFrame';
 import { BranchEdge, LinkEdge, type BranchEdgeType, type LinkEdgeType } from './edges';
 import { handleKey } from './keys';
 import { describeNodes } from './nodeData';
@@ -64,7 +65,9 @@ const useStyles = makeStyles({
   },
 });
 
-const nodeTypes = { map: CanvasNode };
+type FlowNode = CanvasNodeType | FrameNodeType;
+
+const nodeTypes = { map: CanvasNode, frame: GroupFrame };
 const nothingFolded: ReadonlySet<string> = new Set();
 const edgeTypes = { branch: BranchEdge, link: LinkEdge };
 const zoomRange = { min: 0.2, max: 2 } as const;
@@ -138,7 +141,22 @@ export function MapCanvas() {
     [state, layout, collapsed, filters, messages, presenting, selectedNodeId, found, branchColors],
   );
   const nodes = useMemo(() => {
-    const result: CanvasNodeType[] = [];
+    const result: FlowNode[] = [];
+    // Behind the nodes and lines, in the order of the tree, so that a group in a group is on top.
+    for (const { x, y, id, ...frame } of framesOf(state, shown, data, kind)) {
+      result.push({
+        id: `frame-${id}`,
+        type: 'frame',
+        position: { x, y },
+        data: frame,
+        width: frame.width,
+        height: frame.height,
+        draggable: false,
+        selectable: false,
+        zIndex: -1,
+        style: { pointerEvents: 'none' },
+      });
+    }
     for (const { id, x, y, width, height } of shown.values()) {
       const item = data.get(id);
       if (item) {
@@ -160,7 +178,7 @@ export function MapCanvas() {
       }
     }
     return result;
-  }, [shown, data, sizes, canEdit, dragged?.nodeId, draft?.nodeId]);
+  }, [state, shown, data, sizes, canEdit, dragged?.nodeId, draft?.nodeId, kind]);
   const edges = useMemo(
     () => edgesOf(state, shown, data, presenting ? null : selectedNodeId),
     [state, shown, data, presenting, selectedNodeId],
@@ -199,8 +217,11 @@ export function MapCanvas() {
     };
   }, [ui, actions]);
 
-  const measure = useCallback((changes: NodeChangeset<CanvasNodeType>) => {
-    const measurements = changes.getByType('dimensions');
+  const measure = useCallback((changes: NodeChangeset<FlowNode>) => {
+    // Frames get their size from the nodes in them.
+    const measurements = changes
+      .getByType('dimensions')
+      .filter(({ id }) => !id.startsWith('frame-'));
     setSizes((current) => {
       const next = new Map(current);
       let hasChanged = false;
@@ -274,10 +295,12 @@ export function MapCanvas() {
 
   const selected = selectedNodeId === null ? undefined : findNode(state, selectedNodeId);
 
-  const onNodeClick: NodeMouseHandler<CanvasNodeType> = (_, node) => {
-    actions.select(node.id);
+  const onNodeClick: NodeMouseHandler<FlowNode> = (_, node) => {
+    if (node.type === 'map') {
+      actions.select(node.id);
+    }
   };
-  const onNodeDrag: OnNodeDrag<CanvasNodeType> = (event, { id, position }) => {
+  const onNodeDrag: OnNodeDrag<FlowNode> = (event, { id, position }) => {
     const pointer =
       'clientX' in event
         ? flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })
@@ -290,7 +313,7 @@ export function MapCanvas() {
       dropTargetId: node && parent && canMove(state, node, parent) ? parent.id : null,
     });
   };
-  const onNodeDragStop: OnNodeDrag<CanvasNodeType> = (_, { id, position }) => {
+  const onNodeDragStop: OnNodeDrag<FlowNode> = (_, { id, position }) => {
     // Also called after a click, when nothing has been dragged.
     if (ui.getState().dragged) {
       actions.drop(id, position, ui.getState().dropTargetId);
@@ -345,7 +368,7 @@ export function MapCanvas() {
             )
           : strings.canvas.nothingSelected}
       </p>
-      <ReactFlow<CanvasNodeType, BranchEdgeType | LinkEdgeType>
+      <ReactFlow<FlowNode, BranchEdgeType | LinkEdgeType>
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
@@ -374,7 +397,9 @@ export function MapCanvas() {
         onNodesChange={measure}
         onNodeClick={onNodeClick}
         onNodeDragStart={(_, node) => {
-          actions.select(node.id);
+          if (node.type === 'map') {
+            actions.select(node.id);
+          }
         }}
         onNodeDrag={onNodeDrag}
         onNodeDragStop={onNodeDragStop}
@@ -391,7 +416,7 @@ export function MapCanvas() {
         }}
       >
         <Background gap={24} size={1.2} color={tokens.colorNeutralStroke1} />
-        <MiniMap<CanvasNodeType>
+        <MiniMap<FlowNode>
           pannable
           zoomable
           // Above the bar at the bottom.
@@ -400,10 +425,12 @@ export function MapCanvas() {
           className={styles.minimap}
           ariaLabel={strings.canvas.minimap}
           nodeBorderRadius={12}
-          nodeColor={({ data: { isRoot, node } }) =>
-            isRoot
-              ? tokens.colorBrandBackground
-              : (nodeLook[node.type].line ?? nodeLook[node.type].color)
+          nodeColor={(item) =>
+            item.type !== 'map'
+              ? 'transparent'
+              : item.data.isRoot
+                ? tokens.colorBrandBackground
+                : (nodeLook[item.data.node.type].line ?? nodeLook[item.data.node.type].color)
           }
         />
       </ReactFlow>

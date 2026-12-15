@@ -115,8 +115,9 @@ public sealed class ExportTests
         text.ShouldContain("- Commuters are the main guests: They pass before 9.\n");
         text.ShouldContain("- Risk: Rent goes up after year one\n");
         text.ShouldContain("| Ask the council about the permit | Sam | 15 January 2027 |\n");
-        text.ShouldContain("- **Coffee bar for cyclists**\n  - *Question:* Who comes here?\n    - *high priority:* Commuters on the fast route\n");
-        text.ShouldContain("Commuters on the fast route\n      *Tags: guests*\n\n      Most pass **before 9**.\n");
+        text.ShouldContain("- **Coffee bar for cyclists**\n  - *Question:* Who comes here?\n    - *Group: Riders*\n      - *high priority:* Commuters on the fast route\n");
+        text.ShouldContain("Commuters on the fast route\n        *Tags: guests*\n\n        Most pass **before 9**.\n");
+        text.ShouldContain("      - Sunday groups\n        *Also under: Money*\n");
         text.ShouldContain(@"Fees & \<taxes\> \| 10% \*net\*");
         text.ShouldContain("- Commuters on the fast route supports Money\n");
         text.ShouldContain("2. [Rents in the city, example.com, found on the internet](<https://example.com/rents>)\n   > Rents rise by 4% a year.\n");
@@ -140,6 +141,10 @@ public sealed class ExportTests
         root.Elements("outline").Last().Elements("outline").Select(Text)
             .ShouldBe(["Rent goes up after year one", "Fees & <taxes> | 10% *net*"]);
 
+        var group = root.Elements("outline").First().Elements("outline").ShouldHaveSingleItem();
+        Text(group).ShouldBe("Group: Riders");
+        group.Elements("outline").Select(Text).ShouldBe(["Commuters on the fast route", "Sunday groups"]);
+
         var commuters = root.Descendants("outline").Single(element => Text(element) == "Commuters on the fast route");
         commuters.Attribute("_note")!.Value.ShouldBe(
             "high priority\n\nTags: guests\n\nMost pass before 9.\n\nThey want to be quick.");
@@ -158,15 +163,17 @@ public sealed class ExportTests
         const string Task = "☐ To do · Owner: Sam · Due 15 January 2027";
 
         Encoding.UTF8.GetString(_exports.Create(report, ExportFormat.Markdown, image: null).Content)
-            .ShouldContain($"Sunday groups\n      {Task}\n");
+            .ShouldContain($"Sunday groups\n        {Task}\n");
         var opml = XDocument.Load(new MemoryStream(_exports.Create(report, ExportFormat.Opml, image: null).Content));
         opml.Descendants("outline").Single(element => Text(element) == "Sunday groups")
-            .Attribute("_note")!.Value.ShouldBe($"Action\n\n{Task}");
+            .Attribute("_note")!.Value.ShouldBe($"Action\n\n{Task}\n\nAlso under: Money");
 
         using var document = WordprocessingDocument.Open(
             new MemoryStream(_exports.Create(report, ExportFormat.Word, image: null).Content), isEditable: false);
         new OpenXmlValidator().Validate(document, Cancel).ShouldBeEmpty();
         document.MainDocumentPart!.Document!.Body!.InnerText.ShouldContain(Task);
+        document.MainDocumentPart!.Document!.Body!.InnerText.ShouldContain("Group: Riders");
+        document.MainDocumentPart!.Document!.Body!.InnerText.ShouldContain("Also under: Money");
 
         // A task stays with a node that is no longer an action, but is not shown.
         var idea = MapReport.Create(

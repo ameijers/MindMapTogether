@@ -1,12 +1,6 @@
 import { tokens } from '@fluentui/react-components';
-import {
-  activeLinks,
-  ancestorsOf,
-  branchOf,
-  childrenOf,
-  findNode,
-  type MapState,
-} from '../map/state';
+import { activeLinks, branchOf, childrenOf, findNode, type MapState } from '../map/state';
+import { allAncestorsOf, allBelow } from '../map/structure';
 
 /** Colours for the main branches. Palette tokens, so that they also work in dark mode. */
 export const branchPalette: readonly string[] = [
@@ -36,8 +30,8 @@ export function branchColor(branch: number | undefined): string | null {
 }
 
 /**
- * What belongs to a node: the way up to the central topic, everything below it, and the nodes that it
- * is linked with.
+ * What belongs to a node: every way up to the central topic, everything below it, also under the
+ * nodes it is the extra parent of, and the nodes that it is linked with.
  */
 export function connectedTo(state: MapState, nodeId: string): ReadonlySet<string> {
   const node = findNode(state, nodeId);
@@ -45,8 +39,8 @@ export function connectedTo(state: MapState, nodeId: string): ReadonlySet<string
     return new Set();
   }
   const result = new Set<string>([
-    ...ancestorsOf(state, node).map((item) => item.id),
-    ...branchOf(state, node).map((item) => item.id),
+    ...allAncestorsOf(state, node).map((item) => item.id),
+    ...allBelow(state, node).map((item) => item.id),
   ]);
   for (const link of activeLinks(state)) {
     if (link.fromId === nodeId) {

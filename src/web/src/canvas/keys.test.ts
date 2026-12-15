@@ -28,6 +28,20 @@ async function open(role: MapRole = 'Owner') {
   };
 }
 
+describe('Control and G', () => {
+  it('makes a group of the selected node and opens its details', async () => {
+    const { room, submit, ui, press } = await open();
+    room.actions.select('a1');
+
+    expect(press('g', { ctrlKey: true })).toBe(true);
+
+    expect(submit).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'SetGroup', parentId: 'a', nodeIds: ['a1'] }),
+    );
+    expect(ui().detailsNodeId).toBe('a1');
+  });
+});
+
 describe('keyboard on the canvas', () => {
   it('Enter adds a sibling right after the selected node', async () => {
     const { room, press, ui, submit } = await open();

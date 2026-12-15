@@ -24,6 +24,8 @@ export type BranchEdgeType = Edge<
     readonly isFaded: boolean;
     /** The colour of the main branch; null for the usual grey. */
     readonly color: string | null;
+    /** From a node that it is also under, besides its own place. */
+    readonly isExtra?: boolean;
   },
   'branch'
 >;
@@ -74,13 +76,18 @@ const useStyles = makeStyles({
   },
 });
 
-export const BranchEdge = memo(function BranchEdge({ data, ...places }: EdgeProps<BranchEdgeType>) {
+export const BranchEdge = memo(function BranchEdge({
+  data,
+  markerEnd,
+  ...places
+}: EdgeProps<BranchEdgeType>) {
   const [path] = getBezierPath(places);
   const lookOf = useLookOf();
   const agentColor = data?.suggestedBy ? lookOf(data.suggestedBy).line : null;
   return (
     <BaseEdge
       path={path}
+      markerEnd={markerEnd}
       interactionWidth={0}
       style={{
         stroke: agentColor ?? data?.color ?? tokens.colorNeutralStroke1Pressed,

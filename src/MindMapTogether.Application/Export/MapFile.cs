@@ -36,7 +36,7 @@ public sealed record MapFile(
             report.Map.OutcomeType,
             report.State.Phase,
             report.Root.Node.Id,
-            [.. report.Nodes.Select(MapFileNode.From)],
+            [.. report.Nodes.Select(node => MapFileNode.From(node, report.Nodes.Select(other => other.Id).ToHashSet()))],
             [.. report.Links.Select(link => new MapFileLink(link.From.Id, link.To.Id, link.Relation))],
             MapFileOutcome.From(report.Outcome),
             report.Map.Settings.Layout);
@@ -46,6 +46,8 @@ public sealed record MapFile(
 /// <param name="Position">Only when somebody placed the node by hand.</param>
 /// <param name="Task">Only on an Action node that has one.</param>
 /// <param name="Style">Only when somebody chose a look.</param>
+/// <param name="ExtraParentIds">The other nodes this node is also under, besides <paramref name="ParentId"/>.</param>
+/// <param name="Groups">The frames around some of this node's children.</param>
 public sealed record MapFileNode(
     string Id,
     string? ParentId,
@@ -57,9 +59,11 @@ public sealed record MapFileNode(
     IReadOnlyList<MapFileSource> Sources,
     Position? Position,
     NodeTask? Task = null,
-    NodeStyle? Style = null)
+    NodeStyle? Style = null,
+    IReadOnlyList<string>? ExtraParentIds = null,
+    IReadOnlyList<MapFileGroup>? Groups = null)
 {
-    public static MapFileNode From(Node node) =>
+    public static MapFileNode From(Node node, IReadOnlySet<string> nodeIds) =>
         new(
             node.Id, node.ParentId, node.Label, node.Body, node.Type, node.Priority, node.Tags,
             [.. node.Sources.Select(source => new MapFileSource(
@@ -67,8 +71,14 @@ public sealed record MapFileNode(
                 FoundOnInternet: source.DocumentId.Length == 0))],
             node.ManualPosition,
             node.Type == NodeType.Action ? node.Task : null,
-            node.Style);
+            node.Style,
+            node.ExtraParentIds?.Where(nodeIds.Contains).ToList() is [_, ..] parents ? parents : null,
+            node.Groups?.Select(group => new MapFileGroup(group.Label, group.Color, [.. group.NodeIds.Where(nodeIds.Contains)]))
+                .Where(group => group.NodeIds.Count > 0).ToList() is [_, ..] groups ? groups : null);
 }
+
+/// <summary>A named frame around some children of a node. Its id is new on every import.</summary>
+public sealed record MapFileGroup(string Label, NodeColor Color, IReadOnlyList<string> NodeIds);
 
 /// <summary>Where a node got its information. The document itself is not in the file.</summary>
 /// <param name="FoundOnInternet">Found by an agent, so it never was a document on the map.</param>

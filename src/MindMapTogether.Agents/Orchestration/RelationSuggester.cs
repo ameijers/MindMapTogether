@@ -14,8 +14,10 @@ using MindMapTogether.Domain.Usage;
 
 namespace MindMapTogether.Agents.Orchestration;
 
+/// <param name="Relation">Null when <paramref name="Under"/> is the suggestion.</param>
 /// <param name="Reason">One short sentence, for the person who draws the link.</param>
-public sealed record RelationSuggestion(RelationType Relation, string Reason);
+/// <param name="Under">To put the second node below the first one too, instead of a link.</param>
+public sealed record RelationSuggestion(RelationType? Relation, string Reason, bool Under = false);
 
 /// <param name="Suggestion">Null when there is none: no models, switched off, no budget, or no clear answer.</param>
 public sealed record RelationAnswer(RelationSuggestion? Suggestion);
@@ -36,6 +38,8 @@ public sealed partial class RelationSuggester(
     public const int MaxReasonLength = 200;
 
     private const int MaxLabelLength = 200;
+
+    private const string UnderChoice = "Under";
 
     private static readonly string Instructions = PromptFiles.Read("suggest-relation.md");
 
@@ -98,6 +102,8 @@ public sealed partial class RelationSuggester(
             to:
             {untrusted.Wrap(Describe(state, to))}
 
+            {(state.CanAddParent(to.Id, from.Id) ? "Under is possible." : "Under is not possible here.")}
+
             What does the link mean?
             """;
 
@@ -116,16 +122,27 @@ public sealed partial class RelationSuggester(
             cancellationToken: cancellationToken);
 
         await RecordAsync(map, user, deployment, response.Usage);
-        if (!TryRead(response, out var choice)
-            || !Enum.TryParse<RelationType>(choice.Relation.Trim(), ignoreCase: true, out var relation)
-            || !Enum.IsDefined(relation)
-            || string.IsNullOrWhiteSpace(choice.Reason))
+        if (!TryRead(response, out var choice) || string.IsNullOrWhiteSpace(choice.Reason))
         {
             LogUnreadable(response.FinishReason?.Value);
             return null;
         }
 
-        return new RelationSuggestion(relation, UntrustedText.Cut(choice.Reason, MaxReasonLength));
+        var reason = UntrustedText.Cut(choice.Reason, MaxReasonLength);
+        if (string.Equals(choice.Relation.Trim(), UnderChoice, StringComparison.OrdinalIgnoreCase))
+        {
+            return state.CanAddParent(to.Id, from.Id) ? new RelationSuggestion(null, reason, Under: true) : null;
+        }
+
+        if (!Enum.TryParse<RelationType>(choice.Relation.Trim(), ignoreCase: true, out var relation)
+            || !Enum.IsDefined(relation)
+            || int.TryParse(choice.Relation, out _))
+        {
+            LogUnreadable(response.FinishReason?.Value);
+            return null;
+        }
+
+        return new RelationSuggestion(relation, reason);
     }
 
     /// <summary>The node with its type and the node above it, which often says what it is about.</summary>
@@ -175,5 +192,5 @@ public sealed partial class RelationSuggester(
 }
 
 internal sealed record RelationChoice(
-    [property: Description("RelatedTo, DependsOn, Contradicts or Supports.")] string Relation,
+    [property: Description("RelatedTo, DependsOn, Contradicts, Supports or Under.")] string Relation,
     [property: Description("Why, in one short sentence.")] string Reason);

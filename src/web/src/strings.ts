@@ -381,7 +381,7 @@ export const strings = {
 
   canvas: {
     label: 'Mind map',
-    help: 'Enter adds a sibling, Tab a child, F2 edits, Control and Enter opens the details, Space folds, Delete removes, and the arrow keys move around. Escape clears the selection.',
+    help: 'Enter adds a sibling, Tab a child, F2 edits, Control and Enter opens the details, Control and G makes a group, Space folds, Delete removes, and the arrow keys move around. Escape clears the selection.',
     selected: (label: string, type: string, status: string) => `${label}, ${type}, ${status}`,
     nothingSelected: 'Nothing selected',
     addNode: 'Add node',
@@ -425,6 +425,8 @@ export const strings = {
     linkSuggestion: 'Suggested',
     linkSuggestSetting: 'Let the Facilitator suggest',
     linkSelected: (from: string, relation: string, to: string) => `${from} ${relation} ${to}`,
+    /** Read as "[second node] also goes under [first node]". */
+    linkUnder: 'also goes under',
     deleteLink: 'Remove link',
     minimap: 'Overview of the map',
     zoomIn: 'Zoom in',
@@ -506,6 +508,29 @@ export const strings = {
     due: 'Due',
     late: (date: string) => `Late: ${date}`,
     progress: (done: number, total: number) => `${String(done)} of ${String(total)} done`,
+  },
+
+  groups: {
+    title: 'Group',
+    open: (label: string) => `Group “${label}”: open to change it`,
+    make: 'Make a group',
+    makeHint: 'Frames this node; then tick the nodes next to it that belong in the group too.',
+    defaultName: 'Group',
+    name: 'Name',
+    color: 'Colour of the frame',
+    colorLabel: (color: string) => `Frame in ${color}`,
+    members: 'In this group',
+    remove: 'Remove group',
+    removeHint: 'The nodes stay where they are.',
+    shortcut: 'Ctrl+G',
+  },
+
+  alsoUnder: {
+    title: 'Also under',
+    none: 'Only in its own place.',
+    hint: 'Draw a line from another node to this one and choose “Put … under … too” to show it there as well.',
+    remove: (label: string) => `Take it away from under “${label}”`,
+    outline: (label: string) => `“${label}” has its own place elsewhere. Opens it there.`,
   },
 
   look: {
@@ -607,6 +632,10 @@ export const strings = {
     AddNodes: 'added a list',
     SetTask: 'changed the task',
     SetStyle: 'changed the look',
+    SetGroup: 'changed a group',
+    DeleteGroup: 'removed a group',
+    AddParent: 'put this under another node too',
+    RemoveParent: 'took this from under another node',
     proposed: 'suggested this',
   },
 

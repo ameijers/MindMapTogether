@@ -1,5 +1,6 @@
 import { layoutTree, type LayoutNode, type Placed, type Size } from './layout';
-import { childrenOf, findNode, type MapState } from './state';
+import { findNode, type MapState } from './state';
+import { childrenInGroups, groupOf } from './structure';
 import type { MapLayout, MapNode } from './types';
 
 export interface MapLayoutOptions {
@@ -21,16 +22,20 @@ export function layoutMap(
     return new Map();
   }
 
-  const toLayoutNode = (node: MapNode): LayoutNode => ({
-    id: node.id,
-    ...(sizes.get(node.id) ?? estimateSize(node, node.id === state.rootNodeId)),
-    // One branch on its own is a temporary view; positions on the whole map mean nothing there.
-    manualPosition: focused ? null : node.manualPosition,
-    children:
-      collapsed.has(node.id) && node.id !== root.id
-        ? []
-        : childrenOf(state, node.id).map(toLayoutNode),
-  });
+  const toLayoutNode = (node: MapNode): LayoutNode => {
+    const group = node.id === root.id ? undefined : groupOf(state, node);
+    return {
+      id: node.id,
+      ...(sizes.get(node.id) ?? estimateSize(node, node.id === state.rootNodeId)),
+      // One branch on its own is a temporary view; positions on the whole map mean nothing there.
+      manualPosition: focused ? null : node.manualPosition,
+      frame: group?.id ?? '',
+      children:
+        collapsed.has(node.id) && node.id !== root.id
+          ? []
+          : childrenInGroups(state, node.id).map(toLayoutNode),
+    };
+  };
   return layoutTree(toLayoutNode(root), layout);
 }
 

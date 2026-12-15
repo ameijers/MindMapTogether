@@ -3,7 +3,29 @@ using MindMapTogether.Domain.Maps;
 namespace MindMapTogether.Application.Export;
 
 /// <summary>A node in an export, with what is below it in the order of the map.</summary>
-public sealed record ReportNode(Node Node, IReadOnlyList<ReportNode> Children);
+/// <param name="Group">The group of its parent that it is in. Members of a group are next to each other.</param>
+/// <param name="AlsoUnder">The other accepted nodes that it is also under, besides its place in the tree.</param>
+public sealed record ReportNode(
+    Node Node, IReadOnlyList<ReportNode> Children, NodeGroup? Group = null, IReadOnlyList<Node>? AlsoUnder = null)
+{
+    /// <summary>The children, with each group of them together under its own heading.</summary>
+    public IEnumerable<(NodeGroup? Group, IReadOnlyList<ReportNode> Nodes)> ChildrenByGroup() =>
+        Children.Aggregate(
+            new List<(NodeGroup? Group, IReadOnlyList<ReportNode> Nodes)>(),
+            (runs, child) =>
+            {
+                if (runs is [.., var last] && child.Group is not null && last.Group?.Id == child.Group.Id)
+                {
+                    runs[^1] = (last.Group, [.. last.Nodes, child]);
+                }
+                else
+                {
+                    runs.Add((child.Group, [child]));
+                }
+
+                return runs;
+            });
+}
 
 /// <summary>A link between two nodes besides the tree.</summary>
 public sealed record ReportLink(Node From, Node To, RelationType Relation);
@@ -29,7 +51,7 @@ public sealed class MapReport
             .ThenBy(node => node.Id, StringComparer.Ordinal)
             .ToLookup(node => node.ParentId!, StringComparer.Ordinal);
 
-        Root = Build(accepted[state.RootNodeId], children);
+        Root = Build(accepted[state.RootNodeId], null, children, accepted);
         Nodes = [.. Flatten(Root)];
         Links =
         [
@@ -95,8 +117,28 @@ public sealed class MapReport
         return $"{(title.Length == 0 ? "Map" : title)} {CreatedAt:yyyy-MM-dd}.{extension}";
     }
 
-    private static ReportNode Build(Node node, ILookup<string, Node> children) =>
-        new(node, [.. children[node.Id].Select(child => Build(child, children))]);
+    private static ReportNode Build(
+        Node node, NodeGroup? group, ILookup<string, Node> children, Dictionary<string, Node> accepted)
+    {
+        // Members of a group go together, at the place of the first one, as on the canvas.
+        var groups = node.GroupsOf();
+        NodeGroup? GroupOf(Node child) => groups.FirstOrDefault(each => each.NodeIds.Contains(child.Id, StringComparer.Ordinal));
+        var ordered = children[node.Id]
+            .Select((child, index) => (Child: child, Group: GroupOf(child), Index: index))
+            .ToList();
+        var firstPlace = ordered.Where(item => item.Group is not null)
+            .GroupBy(item => item.Group!.Id, StringComparer.Ordinal)
+            .ToDictionary(items => items.Key, items => items.Min(item => item.Index), StringComparer.Ordinal);
+        var built = ordered
+            .OrderBy(item => item.Group is null ? item.Index : firstPlace[item.Group.Id])
+            .ThenBy(item => item.Index)
+            .Select(item => Build(item.Child, item.Group, children, accepted));
+        var alsoUnder = node.ExtraParentsOf()
+            .Select(id => accepted.GetValueOrDefault(id))
+            .OfType<Node>()
+            .ToList();
+        return new(node, [.. built], group, alsoUnder.Count > 0 ? alsoUnder : null);
+    }
 
     private static IEnumerable<Node> Flatten(ReportNode root)
     {

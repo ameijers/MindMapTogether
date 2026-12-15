@@ -381,3 +381,90 @@ describe('branch colours', () => {
     localStorage.clear();
   });
 });
+
+describe('groups and extra parents', () => {
+  const nodes = [
+    node('root', null, { label: 'Coffee bar' }),
+    node('guests', 'root', {
+      label: 'Guests',
+      groups: [{ id: 'g', label: 'Weekdays', color: 'Teal', nodeIds: ['commuters'] }],
+    }),
+    node('commuters', 'guests', { label: 'Commuters', order: 0 }),
+    node('families', 'guests', { label: 'Families', order: 1 }),
+    node('money', 'root', { label: 'Money', order: 1 }),
+    node('subscription', 'money', { label: 'Subscription', extraParentIds: ['guests'] }),
+  ];
+
+  async function open(nodeId: string) {
+    const opened = await renderInRoom(
+      <RouterProvider router={createMemoryRouter([{ path: '/', Component: Room }])} />,
+      { map: { nodes } },
+    );
+    act(() => {
+      opened.room.actions.select(nodeId);
+      opened.room.actions.openDetails(nodeId);
+    });
+    return opened;
+  }
+
+  it('changes the members, the name and the frame of a group in the details', async () => {
+    const { submit } = await open('commuters');
+    const user = userEvent.setup();
+
+    expect(screen.getByRole('checkbox', { name: 'Commuters' })).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: 'Families' }));
+    expect(submit).toHaveBeenLastCalledWith({
+      kind: 'SetGroup',
+      parentId: 'guests',
+      groupId: 'g',
+      label: 'Weekdays',
+      color: 'Teal',
+      nodeIds: ['commuters', 'families'],
+    });
+
+    const name = screen.getByRole('textbox', { name: strings.groups.name });
+    await user.clear(name);
+    await user.type(name, 'Every day{Enter}');
+    expect(submit).toHaveBeenLastCalledWith(expect.objectContaining({ label: 'Every day' }));
+
+    await user.click(screen.getByRole('button', { name: strings.groups.remove }));
+    expect(submit).toHaveBeenLastCalledWith({
+      kind: 'DeleteGroup',
+      parentId: 'guests',
+      groupId: 'g',
+    });
+  });
+
+  it('starts a group from a node that is in none', async () => {
+    const { submit } = await open('families');
+
+    await userEvent.click(screen.getByRole('button', { name: strings.groups.make }));
+
+    expect(submit).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: 'SetGroup', parentId: 'guests', nodeIds: ['families'] }),
+    );
+  });
+
+  it('lists the other places of a node, which can be taken away', async () => {
+    const { submit } = await open('subscription');
+
+    await userEvent.click(screen.getByRole('button', { name: strings.alsoUnder.remove('Guests') }));
+
+    expect(submit).toHaveBeenLastCalledWith({
+      kind: 'RemoveParent',
+      nodeId: 'subscription',
+      parentId: 'guests',
+    });
+  });
+
+  it('shows a node in the outline under its other parent too, which opens the node itself', async () => {
+    const { room } = await open('root');
+    const outline = screen.getByRole('tree', { name: strings.left.outline });
+
+    const also = within(outline).getByTitle(strings.alsoUnder.outline('Subscription'));
+    await userEvent.click(also);
+
+    expect(room.ui.getState().selectedNodeId).toBe('subscription');
+    expect(within(outline).getAllByText('Weekdays').length).toBeGreaterThan(0);
+  });
+});

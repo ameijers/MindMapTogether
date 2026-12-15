@@ -11,6 +11,11 @@ export interface LayoutNode extends Size {
   readonly children: readonly LayoutNode[];
   /** Set by hand. Everything below the node moves along. */
   readonly manualPosition: Position | null;
+  /**
+   * The group that the node is in. Neighbours in different groups, or with and without one, get more
+   * space between them, so that a frame never touches another node.
+   */
+  readonly frame?: string;
 }
 
 export interface Placed extends Size {
@@ -33,6 +38,13 @@ const rowGap = 48;
 const siblingGap = 14;
 const branchGap = 30;
 const ringGap = 40;
+/** Extra space between a group and what is next to it. */
+export const groupGap = 22;
+
+/** More space where a frame of a group ends. */
+function frameGap(a: LayoutNode, b: LayoutNode): number {
+  return (a.frame ?? '') === (b.frame ?? '') ? 0 : groupGap;
+}
 
 /**
  * Places a tree around its root. The result follows only from the tree and the kind of layout, so
@@ -98,8 +110,14 @@ export function divide(branches: readonly LayoutNode[]): {
   heights.forEach((height, index) => {
     onRight += height;
     const difference = Math.abs(total - 2 * onRight);
+    // A group stays on one side.
+    const next = branches[index + 1];
+    const splitsGroup =
+      next !== undefined &&
+      (branches[index]?.frame ?? '') !== '' &&
+      branches[index]?.frame === next.frame;
     // On a tie the right side gets more, because people read from there.
-    if (difference <= smallest) {
+    if (!splitsGroup && difference <= smallest) {
       smallest = difference;
       best = index + 1;
     }
@@ -118,7 +136,9 @@ function layoutSide(root: LayoutNode, side: 'left' | 'right'): ReadonlyMap<strin
     .nodeSize([1, 1])
     .separation(
       (a, b) =>
-        (a.data.height + b.data.height) / 2 + (a.parent === b.parent ? siblingGap : branchGap),
+        (a.data.height + b.data.height) / 2 +
+        (a.parent === b.parent ? siblingGap : branchGap) +
+        frameGap(a.data, b.data),
     )(hierarchy(root, (node) => node.children));
 
   // Nodes of the same depth share a column, so that different depths can never overlap.
@@ -157,7 +177,9 @@ function layoutDown(root: LayoutNode): ReadonlyMap<string, Position> {
     .nodeSize([1, 1])
     .separation(
       (a, b) =>
-        (a.data.width + b.data.width) / 2 + (a.parent === b.parent ? siblingGap : branchGap) * 2,
+        (a.data.width + b.data.width) / 2 +
+        (a.parent === b.parent ? siblingGap : branchGap) * 2 +
+        frameGap(a.data, b.data),
     )(hierarchy(root, (node) => node.children));
 
   const heights: number[] = [];
@@ -194,7 +216,11 @@ function layoutRadial(root: LayoutNode): ReadonlyMap<string, Position> {
   const layout = tree<LayoutNode>()
     .nodeSize([1, 1])
     .separation(
-      (a, b) => reach(a.data) + reach(b.data) + (a.parent === b.parent ? 1 : 2) * siblingGap,
+      (a, b) =>
+        reach(a.data) +
+        reach(b.data) +
+        (a.parent === b.parent ? 1 : 2) * siblingGap +
+        frameGap(a.data, b.data),
     )(hierarchy(root, (node) => node.children));
 
   const levels: (typeof layout)[][] = [];

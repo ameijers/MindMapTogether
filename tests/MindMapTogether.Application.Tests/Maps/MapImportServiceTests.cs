@@ -157,6 +157,59 @@ public sealed class MapImportServiceTests
     }
 
     [Fact]
+    public async Task Groups_and_extra_parents_come_along_with_new_ids()
+    {
+        var map = await ImportAsync(Exported());
+        var state = (await _store.GetStateAsync(Carol.TenantId, map.Id, Cancel)).ShouldNotBeNull();
+        Node Labelled(string label) => state.Nodes.Values.Single(node => node.Label == label);
+
+        Labelled("Sunday groups").ExtraParentIds.ShouldBe([Labelled("Money").Id]);
+        var group = Labelled("Who comes here?").Groups.ShouldNotBeNull().ShouldHaveSingleItem();
+        group.Label.ShouldBe("Riders");
+        group.Color.ShouldBe(NodeColor.Teal);
+        group.Id.ShouldNotBe("group-1");
+        group.NodeIds.ShouldBe([Labelled("Commuters on the fast route").Id, Labelled("Sunday groups").Id]);
+    }
+
+    [Fact]
+    public async Task Wrong_groups_and_extra_parents_are_refused()
+    {
+        var exported = Exported();
+        MapFile With(string id, Func<MapFileNode, MapFileNode> change) =>
+            exported with { Nodes = [.. exported.Nodes.Select(node => node.Id == id ? change(node) : node)] };
+        var riders = new MapFileGroup("Riders", NodeColor.Teal, [SampleMap.Commuters]);
+        MapFile[] wrong =
+        [
+            // Under a node that is not there, under its own parent again, under itself, and too often.
+            With(SampleMap.Sunday, node => node with { ExtraParentIds = ["nowhere"] }),
+            With(SampleMap.Sunday, node => node with { ExtraParentIds = [SampleMap.Question] }),
+            With(SampleMap.Sunday, node => node with { ExtraParentIds = [SampleMap.Sunday] }),
+            With(SampleMap.Sunday, node => node with { ExtraParentIds = [SampleMap.Money, SampleMap.Money] }),
+            With(SampleMap.Fees, node => node with
+            {
+                ExtraParentIds = [SampleMap.Root, SampleMap.Question, SampleMap.Commuters, SampleMap.Sunday, SampleMap.Rent, "x"],
+            }),
+
+            // A loop: Money is under Sunday groups, which is under Money.
+            With(SampleMap.Money, node => node with { ExtraParentIds = [SampleMap.Sunday] }),
+
+            // A group with a member that is not a child, without members, without a name, or twice.
+            With(SampleMap.Question, node => node with { Groups = [riders with { NodeIds = [SampleMap.Rent] }] }),
+            With(SampleMap.Question, node => node with { Groups = [riders with { NodeIds = [] }] }),
+            With(SampleMap.Question, node => node with { Groups = [riders with { Label = " " }] }),
+            With(SampleMap.Question, node => node with { Groups = [riders, riders] }),
+        ];
+
+        foreach (var file in wrong)
+        {
+            (await _service.ImportAsync(Carol, Stream(JsonSerializer.Serialize(file, Json)), Cancel))
+                .Status.ShouldBe(ServiceStatus.Invalid);
+        }
+
+        _store.MapCount.ShouldBe(0);
+    }
+
+    [Fact]
     public async Task A_file_from_before_layouts_is_balanced()
     {
         var file = JsonNode.Parse(JsonSerializer.Serialize(Exported(), Json))!.AsObject();
@@ -365,7 +418,16 @@ public sealed class MapImportServiceTests
         {
             ExportedAt = default,
             RootNodeId = Place(file.RootNodeId)!,
-            Nodes = [.. file.Nodes.Select(node => node with { Id = Place(node.Id)!, ParentId = Place(node.ParentId) })],
+            Nodes =
+            [
+                .. file.Nodes.Select(node => node with
+                {
+                    Id = Place(node.Id)!,
+                    ParentId = Place(node.ParentId),
+                    ExtraParentIds = node.ExtraParentIds?.Select(id => Place(id)!).ToList(),
+                    Groups = node.Groups?.Select(group => group with { NodeIds = [.. group.NodeIds.Select(id => Place(id)!)] }).ToList(),
+                }),
+            ],
             Links = [.. file.Links.Select(link => link with { FromId = Place(link.FromId)!, ToId = Place(link.ToId)! })],
             Outcome = file.Outcome with
             {

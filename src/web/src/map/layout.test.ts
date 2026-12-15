@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { mapWith, node } from '../test/mapFixture';
+import { framePadding, nodeFramePadding } from '../canvas/canvasItems';
 import { divide, layoutTree, type LayoutNode, type Placed } from './layout';
 import { estimateSize, layoutMap } from './layoutMap';
-import { mapLayouts } from './types';
+import { mapLayouts, type MapLayout } from './types';
 
 function box(
   id: string,
@@ -35,6 +36,60 @@ function randomTree(seed: number): LayoutNode {
     'root',
     Array.from({ length: 7 }, () => grow(3)),
     { width: 280, height: 60 },
+  );
+}
+
+/** The first two children of every node with more than two form a group, as the map marks them. */
+function withGroups(node: LayoutNode, frame = ''): LayoutNode {
+  const grouped = node.children.length > 2;
+  return {
+    ...node,
+    frame,
+    children: node.children.map((child, index) =>
+      withGroups(child, grouped && index < 2 ? node.id : ''),
+    ),
+  };
+}
+
+interface Rect {
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  readonly bottom: number;
+}
+
+/** The frames as the canvas draws them (canvasItems.ts), with the nodes inside each. */
+function framesOf(root: LayoutNode, layout: ReadonlyMap<string, Placed>, kind: MapLayout) {
+  const frames: { rect: Rect; inside: Set<string> }[] = [];
+  const below = (node: LayoutNode): LayoutNode[] => [node, ...node.children.flatMap(below)];
+  const padding =
+    kind === 'Radial'
+      ? { top: nodeFramePadding, side: nodeFramePadding, bottom: nodeFramePadding }
+      : framePadding;
+  for (const parent of below(root).filter((item) => item.children.length > 2)) {
+    const members = parent.children.slice(0, 2).map((item) => item.id);
+    for (const part of kind === 'Radial' ? members.map((id) => [id]) : [members]) {
+      const places = part.map((id) => at(layout, id));
+      frames.push({
+        inside: new Set(part),
+        rect: {
+          left: Math.min(...places.map((p) => p.x - p.width / 2)) - padding.side,
+          right: Math.max(...places.map((p) => p.x + p.width / 2)) + padding.side,
+          top: Math.min(...places.map((p) => p.y - p.height / 2)) - padding.top,
+          bottom: Math.max(...places.map((p) => p.y + p.height / 2)) + padding.bottom,
+        },
+      });
+    }
+  }
+  return frames;
+}
+
+function covers(rect: Rect, place: Placed): boolean {
+  return (
+    place.x + place.width / 2 > rect.left &&
+    place.x - place.width / 2 < rect.right &&
+    place.y + place.height / 2 > rect.top &&
+    place.y - place.height / 2 < rect.bottom
   );
 }
 
@@ -116,6 +171,23 @@ describe('layout', () => {
     );
 
     expect(collisions).toEqual([]);
+  });
+
+  it.each(
+    mapLayouts.flatMap((kind) =>
+      Array.from({ length: 40 }, (_, seed) => [kind, seed + 1] as const),
+    ),
+  )('keeps nodes outside a group out of its frame (%s, tree %i)', (kind, seed) => {
+    const root = withGroups(randomTree(seed));
+    const layout = layoutTree(root, kind);
+
+    const intruders = framesOf(root, layout, kind).flatMap(({ rect, inside }) =>
+      [...layout.values()]
+        .filter((place) => !inside.has(place.id) && covers(rect, place))
+        .map((place) => place.id),
+    );
+
+    expect(intruders).toEqual([]);
   });
 
   it('divides equal branches over both sides, clockwise', () => {

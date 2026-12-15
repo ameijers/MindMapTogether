@@ -349,14 +349,29 @@ internal static class WordExporter
                 body.Append(Paragraph(tags, muted: true, indent: indent));
             }
 
+            if (ExportText.AlsoUnder(node) is { } alsoUnder)
+            {
+                body.Append(Paragraph(alsoUnder, muted: true, indent: indent));
+            }
+
             if (!string.IsNullOrWhiteSpace(node.Node.Body))
             {
                 Notes(node.Node.Body, indent, muted: true);
             }
 
-            foreach (var child in node.Children)
+            foreach (var (group, members) in node.ChildrenByGroup())
             {
-                Outline(child, depth + 1);
+                var memberDepth = depth + 1;
+                if (group is not null)
+                {
+                    body.Append(Bullet(ExportText.Group(group), detail: null, memberDepth));
+                    memberDepth++;
+                }
+
+                foreach (var child in members)
+                {
+                    Outline(child, memberDepth);
+                }
             }
         }
 

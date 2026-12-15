@@ -6,11 +6,14 @@ import {
   TreeItem,
   TreeItemLayout,
 } from '@fluentui/react-components';
+import { LinkRegular } from '@fluentui/react-icons';
 import { useEffect, useRef, type KeyboardEvent, type MouseEvent } from 'react';
 import { matches } from '../canvas/nodeData';
 import { NodeEditor } from '../canvas/NodeEditor';
 import { nodeLook } from '../canvas/nodeLook';
-import { childrenOf, findNode, type MapState } from '../map/state';
+import { colorLook } from '../look/look';
+import { findNode, type MapState } from '../map/state';
+import { childrenInGroups, extraChildrenOf, groupOf } from '../map/structure';
 import type { MapNode } from '../map/types';
 import { strings } from '../strings';
 import { useCanEdit, useMapState, useRoom, useUi } from './RoomContext';
@@ -41,6 +44,18 @@ const useStyles = makeStyles({
   },
   dimmed: {
     opacity: 0.4,
+  },
+  also: {
+    fontStyle: 'italic',
+    color: tokens.colorNeutralForeground2,
+  },
+  group: {
+    maxWidth: '96px',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    fontSize: tokens.fontSizeBase100,
+    fontWeight: tokens.fontWeightSemibold,
   },
   editor: {
     flexGrow: 1,
@@ -120,7 +135,9 @@ function OutlineItem({ state, node }: OutlineItemProps) {
     ui.typingIn === 'outline' && ui.draft?.parentId === node.id ? ui.draft : null,
   );
   const filters = useUi((ui) => ui.filters);
-  const children = childrenOf(state, node.id);
+  const children = childrenInGroups(state, node.id);
+  const alsoHere = extraChildrenOf(state, node.id);
+  const group = groupOf(state, node);
   const { icon: Icon, color } = nodeLook[node.type];
   const isRoot = node.id === state.rootNodeId;
 
@@ -144,7 +161,7 @@ function OutlineItem({ state, node }: OutlineItemProps) {
 
   return (
     <TreeItem
-      itemType={items.length > 0 ? 'branch' : 'leaf'}
+      itemType={items.length + alsoHere.length > 0 ? 'branch' : 'leaf'}
       value={node.id}
       className={styles.item}
       {...{ [itemAttribute]: node.id }}
@@ -172,6 +189,17 @@ function OutlineItem({ state, node }: OutlineItemProps) {
           !isRoot && !matches(node, filters) && styles.dimmed,
         )}
         iconBefore={isRoot ? undefined : <Icon style={{ color }} />}
+        aside={
+          group && (
+            <span
+              className={styles.group}
+              style={{ color: colorLook[group.color].text }}
+              title={group.label}
+            >
+              {group.label}
+            </span>
+          )
+        }
         onClick={(event) => {
           // Only the arrow folds and unfolds; a click on the text goes to the node.
           if (!isOnArrow(event.target) && !isEditing) {
@@ -202,7 +230,7 @@ function OutlineItem({ state, node }: OutlineItemProps) {
           </span>
         )}
       </TreeItemLayout>
-      {items.length > 0 && (
+      {items.length + alsoHere.length > 0 && (
         <Tree>
           {items.map((item) =>
             'label' in item ? (
@@ -211,8 +239,33 @@ function OutlineItem({ state, node }: OutlineItemProps) {
               <DraftItem key={item.nodeId} draft={item} />
             ),
           )}
+          {alsoHere.map((child) => (
+            <AlsoItem key={child.id} parentId={node.id} node={child} />
+          ))}
         </Tree>
       )}
+    </TreeItem>
+  );
+}
+
+/** A node that has its own place elsewhere, and is also under this one. Opens the node itself. */
+function AlsoItem({ parentId, node }: { readonly parentId: string; readonly node: MapNode }) {
+  const styles = useStyles();
+  const { actions } = useRoom();
+  return (
+    <TreeItem itemType="leaf" value={`also-${parentId}-${node.id}`} className={styles.item}>
+      <TreeItemLayout
+        className={mergeClasses(styles.layout, styles.also)}
+        iconBefore={<LinkRegular />}
+        onClick={(event) => {
+          event.preventDefault();
+          actions.reveal(node.id);
+        }}
+      >
+        <span className={styles.label} title={strings.alsoUnder.outline(node.label)}>
+          {node.label}
+        </span>
+      </TreeItemLayout>
     </TreeItem>
   );
 }

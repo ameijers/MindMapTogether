@@ -110,7 +110,17 @@ function link(
 
 const nodes: readonly MapNode[] = [
   node('root', null, 'Coffee bar for cyclists'),
-  node('guests', 'root', 'Who comes here?', { type: 'Question' }),
+  node('guests', 'root', 'Who comes here?', {
+    type: 'Question',
+    groups: [
+      {
+        id: 'group-weekdays',
+        label: 'On weekdays',
+        color: 'Teal',
+        nodeIds: ['commuters', 'families'],
+      },
+    ],
+  }),
   node('commuters', 'guests', 'Commuters on the fast cycle route', { priority: 'High' }),
   node('sport', 'guests', 'Sunday groups on racing bikes'),
   node('families', 'guests', 'Families with cargo bikes', { createdBy: sam }),
@@ -119,7 +129,10 @@ const nodes: readonly MapNode[] = [
   node('repair', 'offer', 'Small repairs while you wait', {
     body: 'Flat tyres, brakes and lights. Nothing that takes longer than one cup of coffee.',
   }),
-  node('subscription', 'offer', 'Monthly coffee subscription', { createdBy: sam }),
+  node('subscription', 'offer', 'Monthly coffee subscription', {
+    createdBy: sam,
+    extraParentIds: ['money'],
+  }),
   node('place', 'root', 'Location'),
   node('route', 'place', '2,400 cyclists pass the bridge every working day', {
     type: 'Evidence',

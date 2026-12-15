@@ -36,6 +36,10 @@ export function handleKey(
       actions.openDetails(selectedNodeId);
       return true;
     }
+    if (letter === 'g' && selectedNodeId !== null) {
+      actions.makeGroup(selectedNodeId);
+      return true;
+    }
     return false;
   }
 

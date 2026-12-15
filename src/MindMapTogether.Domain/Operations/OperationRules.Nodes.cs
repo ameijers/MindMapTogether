@@ -158,7 +158,8 @@ internal static partial class OperationRules
             return NodeNotFound(payload.NewParentId);
         }
 
-        if (parent.Id == node.Id || state.AncestorsOf(parent).Any(ancestor => ancestor.Id == node.Id))
+        // Also through extra parents: the map has no loops in any way.
+        if (state.IsAtOrBelow(parent.Id, node.Id))
         {
             return Step.Reject(RejectionReason.WouldCreateCycle, "A node cannot be moved into its own branch.");
         }
@@ -168,8 +169,15 @@ internal static partial class OperationRules
             return StillProposed(parent);
         }
 
+        // Moving it to one of its extra parents makes that its home.
         var (next, order) = MakeRoom(state, parent.Id, payload.BeforeNodeId, node.Id);
-        return next.With(node with { ParentId = parent.Id, Order = order });
+        var extras = node.ExtraParentsOf();
+        return next.With(next.Nodes[node.Id] with
+        {
+            ParentId = parent.Id,
+            Order = order,
+            ExtraParentIds = extras.Contains(parent.Id) ? NullIfEmpty([.. extras.Where(id => id != parent.Id)]) : node.ExtraParentIds,
+        });
     }
 
     private static Step SetNodePosition(MapState state, SetNodePositionPayload payload)
@@ -208,7 +216,9 @@ internal static partial class OperationRules
             return RootIsProtected();
         }
 
+        // What also belongs somewhere else moves there instead of going with the branch.
         var branch = state.BranchOf(node);
+        state = Reroute(state, node, ref branch);
         return DiscardOrphanedProposals(state
             .With(branch.Select(item => item with { IsDeleted = true }))
             .With(state.ActiveEdgesOf(branch).Select(edge => edge with { IsDeleted = true })));

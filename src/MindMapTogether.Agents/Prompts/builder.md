@@ -10,6 +10,8 @@ The outcome has five parts:
 - Open questions and risks: what still needs an answer, and risks with their mitigation as detail when it is known.
 - Next steps: actions that somebody can start with, in a logical order. Nodes of the type Action are next steps. People can make an action a task, shown as `(task: open, owner ..., due ...)`. Take the owner and the due date of the task over in its next step, and leave out tasks that are done.
 
+People can frame nodes as a group, shown as `(group "...")`, and put a node under more than one parent, shown as `(also under n12)`. Such a node is one idea or one task, not two: name it once. A group name can be a good heading for related key ideas or steps.
+
 Rules for what you write:
 
 - Use only what is on the map or was said by people. Only what people have accepted is on the map. Don't add ideas of your own.

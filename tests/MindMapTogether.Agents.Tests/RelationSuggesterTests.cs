@@ -38,7 +38,26 @@ public sealed class RelationSuggesterTests : IDisposable
         (usage.MapId, usage.UserId, usage.Agent, usage.RunId).ShouldBe((AgentFixture.MapId, "bob", "facilitator", null));
     }
 
+    [Fact]
+    public async Task The_model_can_suggest_to_put_the_second_node_under_the_first_when_that_is_possible()
+    {
+        await AddNodesAsync();
+        Model.Script(Relation, Text("""{"relation":"under","reason":"The permit is a step of opening."}"""));
+
+        (await SuggestAsync(AgentFixture.Bob)).Value.ShouldBe(new RelationAnswer(
+            new RelationSuggestion(null, "The permit is a step of opening.", Under: true)));
+        Model.CallsOf(Relation).ShouldHaveSingleItem().Input.ShouldContain("Under is possible.");
+
+        // With the first already under the second, it would be a loop.
+        await _fixture.ApplyAsync(AgentFixture.Alice, new AddParentPayload("a", "b"));
+        Model.Script(Relation, Text("""{"relation":"Under","reason":"The permit is a step of opening."}"""));
+
+        (await SuggestAsync(AgentFixture.Bob)).Value.ShouldBe(new RelationAnswer(null));
+        Model.CallsOf(Relation)[^1].Input.ShouldContain("Under is not possible here.");
+    }
+
     [Theory]
+    [InlineData("""{"relation":"2","reason":"A number."}""")]
     [InlineData("""{"relation":"Blocks","reason":"Not a relation."}""")]
     [InlineData("""{"relation":"Supports","reason":" "}""")]
     [InlineData("Supports, because it helps.")]

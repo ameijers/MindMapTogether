@@ -118,6 +118,12 @@ public sealed class MapImportService(IMapRepository maps, TimeProvider timeProvi
             return "Every node must be below another node of the map.";
         }
 
+        if (file.Nodes.Any(node => (node.ExtraParentIds ?? []).Any(parent => !ids.Contains(parent))
+            || (node.Groups ?? []).Any(group => group.NodeIds.Any(member => !ids.Contains(member)))))
+        {
+            return "A node is also under, or groups, a node that is not on the map.";
+        }
+
         if (file.Links.Any(link =>
             !ids.Contains(link.FromId) || !ids.Contains(link.ToId) || !Enum.IsDefined(link.Relation)))
         {
@@ -171,6 +177,22 @@ public sealed class MapImportService(IMapRepository maps, TimeProvider timeProvi
                 && (style.Shape is not { } shape || Enum.IsDefined(shape))))
         {
             return "A node has a colour, icon or shape that does not exist.";
+        }
+
+        if (node.ExtraParentIds is { } parents
+            && (parents.Count > PayloadLimits.MaxExtraParents || parents.Distinct(StringComparer.Ordinal).Count() != parents.Count
+                || parents.Contains(node.Id, StringComparer.Ordinal) || parents.Contains(node.ParentId, StringComparer.Ordinal)))
+        {
+            return $"A node can be under at most {PayloadLimits.MaxExtraParents} other nodes, each only once.";
+        }
+
+        if (node.Groups is { } groups
+            && (groups.Count > PayloadLimits.MaxListItems
+                || groups.Any(group => string.IsNullOrWhiteSpace(group.Label) || group.Label.Length > PayloadLimits.MaxLabelLength
+                    || !Enum.IsDefined(group.Color) || group.NodeIds.Count is 0 or > PayloadLimits.MaxGroupMembers)))
+        {
+            return $"A group needs a name of 1 to {PayloadLimits.MaxLabelLength} characters, a colour and 1 to "
+                + $"{PayloadLimits.MaxGroupMembers} nodes.";
         }
 
         return node.Sources.Any(source => !IsValid(source)) ? "A source is not complete or too long." : null;
@@ -238,7 +260,13 @@ public sealed class MapImportService(IMapRepository maps, TimeProvider timeProvi
                     source.Url))],
                 node.Priority, node.Position, place, [.. node.Tags.Select(tag => tag.Trim())], RunId: null,
                 Task: node.Task is { IsEmpty: false } task ? task with { Owner = task.Owner?.Trim() } : null,
-                Style: node.Style is { IsEmpty: false } style ? style : null);
+                Style: node.Style is { IsEmpty: false } style ? style : null,
+                ExtraParentIds: node.ExtraParentIds is [_, ..] parents ? [.. parents.Select(parent => newIds[parent])] : null,
+                Groups: node.Groups is [_, ..] groups
+                    ? [.. groups.Select(group => new NodeGroup(
+                        Guid.CreateVersion7(now).ToString(), group.Label.Trim(), group.Color,
+                        [.. group.NodeIds.Select(member => newIds[member])]))]
+                    : null);
         }
 
         var edges = ImmutableDictionary.CreateBuilder<string, Edge>(StringComparer.Ordinal);

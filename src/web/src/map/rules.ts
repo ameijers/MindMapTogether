@@ -9,6 +9,16 @@ import {
   withItems,
   type MapState,
 } from './state';
+import {
+  addParent,
+  deleteGroup,
+  extraParentsOf,
+  isAtOrBelow,
+  removeParent,
+  reroute,
+  setGroup,
+  tidy,
+} from './structure';
 import type {
   Actor,
   MapLink,
@@ -28,6 +38,12 @@ const orderGap = 1024;
  * when the operation isn't possible, or when it is better to wait for the server (merge, undo, runs).
  */
 export function predict(state: MapState, payload: OperationPayload, actor: Actor): MapState {
+  const next = perform(state, payload, actor);
+  // Groups and extra parents follow the tree, as on the server.
+  return next === state ? state : tidy(next);
+}
+
+function perform(state: MapState, payload: OperationPayload, actor: Actor): MapState {
   switch (payload.kind) {
     case 'AddNode': {
       const parent = findNode(state, payload.parentId);
@@ -75,7 +91,18 @@ export function predict(state: MapState, payload: OperationPayload, actor: Actor
         return state;
       }
       const room = makeRoom(state, parent.id, payload.beforeNodeId ?? null, node.id);
-      return withNodes(room.state, [{ ...node, parentId: parent.id, order: room.order }]);
+      const extras = extraParentsOf(node);
+      return withNodes(room.state, [
+        {
+          ...node,
+          parentId: parent.id,
+          order: room.order,
+          // Moving it to a node that it was also under makes that its only place there.
+          extraParentIds: extras.includes(parent.id)
+            ? nullIfEmpty(extras.filter((id) => id !== parent.id))
+            : (node.extraParentIds ?? null),
+        },
+      ]);
     }
 
     case 'SetNodePosition':
@@ -128,17 +155,36 @@ export function predict(state: MapState, payload: OperationPayload, actor: Actor
       if (!node || node.id === state.rootNodeId) {
         return state;
       }
-      const branch = branchOf(state, node);
+      // Nodes that are also under a node outside the branch move there instead of going.
+      const rerouted = reroute(state, node, branchOf(state, node));
+      const branch = rerouted.branch.map((item) => rerouted.state.nodes[item.id] ?? item);
       return discardOrphans(
         withLinks(
           withNodes(
-            state,
+            rerouted.state,
             branch.map((item) => ({ ...item, isDeleted: true })),
           ),
-          linksOf(state, branch).map((link) => ({ ...link, isDeleted: true })),
+          linksOf(rerouted.state, branch).map((link) => ({ ...link, isDeleted: true })),
         ),
       );
     }
+
+    case 'SetGroup':
+      return setGroup(state, payload.parentId, {
+        id: payload.groupId,
+        label: payload.label,
+        color: payload.color,
+        nodeIds: payload.nodeIds,
+      });
+
+    case 'DeleteGroup':
+      return deleteGroup(state, payload.parentId, payload.groupId);
+
+    case 'AddParent':
+      return addParent(state, payload.nodeId, payload.parentId);
+
+    case 'RemoveParent':
+      return removeParent(state, payload.nodeId, payload.parentId);
 
     case 'AddEdge': {
       const link: MapLink = {
@@ -191,8 +237,7 @@ export function predict(state: MapState, payload: OperationPayload, actor: Actor
 export function canMove(state: MapState, node: MapNode, parent: MapNode): boolean {
   return (
     node.id !== state.rootNodeId &&
-    node.id !== parent.id &&
-    !ancestorsOf(state, parent).some((ancestor) => ancestor.id === node.id) &&
+    !isAtOrBelow(state, parent.id, node.id) &&
     !(node.status === 'Accepted' && parent.status === 'Proposed')
   );
 }
@@ -338,6 +383,13 @@ export function nodeIdsOf(payload: OperationPayload): readonly string[] {
       return [payload.parentId];
     case 'MoveNode':
       return [payload.nodeId, payload.newParentId];
+    case 'SetGroup':
+      return [payload.parentId, ...payload.nodeIds];
+    case 'DeleteGroup':
+      return [payload.parentId];
+    case 'AddParent':
+    case 'RemoveParent':
+      return [payload.nodeId, payload.parentId];
     case 'MergeNodes':
       return payload.nodeIds;
     default:
@@ -409,6 +461,10 @@ export function cleanTask(task: NodeTask | null): NodeTask | null {
 /** The same as the server: a style without anything in it is the standard look. */
 export function cleanStyle(style: NodeStyle | null): NodeStyle | null {
   return style && (style.color || style.icon || style.shape) ? style : null;
+}
+
+function nullIfEmpty<T>(items: readonly T[]): T[] | null {
+  return items.length === 0 ? null : [...items];
 }
 
 function textOrNull(text: string | null | undefined): string | null {

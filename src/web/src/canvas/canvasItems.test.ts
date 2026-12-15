@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { layoutMap } from '../map/layoutMap';
 import { noFilters } from '../room/uiStore';
 import { ghost, link, mapWith, node } from '../test/mapFixture';
-import { edgesOf, nodeAt, withDragged } from './canvasItems';
+import { edgesOf, framesOf, nodeAt, withDragged } from './canvasItems';
 import { describeNodes } from './nodeData';
 import { between } from './useGlide';
 
@@ -80,6 +80,60 @@ describe('edgesOf', () => {
 
     expect(edges.find((edge) => edge.id === 'branch-a1')?.data).toMatchObject({ isDimmed: true });
     expect(edges.find((edge) => edge.id === 'branch-b')?.data).toMatchObject({ isDimmed: false });
+  });
+});
+
+describe('groups and extra parents', () => {
+  const grouped = mapWith([
+    node('a', 'root', {
+      groups: [{ id: 'g', label: 'Pair', color: 'Red', nodeIds: ['a2', 'a1'] }],
+    }),
+    node('a1', 'a', { order: 0 }),
+    node('x', 'a', { order: 1 }),
+    node('a2', 'a', { order: 2 }),
+    node('b', 'root', { order: 1, extraParentIds: ['a1'] }),
+  ]);
+  const placed = layoutMap(grouped, options);
+  const data = describeNodes(grouped, placed, options.collapsed, noFilters, []);
+
+  it('draws one frame around the members of a group, which sit together', () => {
+    const [frame, ...others] = framesOf(grouped, placed, data);
+
+    expect(others).toEqual([]);
+    expect(frame).toMatchObject({
+      groupId: 'g',
+      label: 'Pair',
+      firstMemberId: 'a2',
+      showsLabel: true,
+    });
+    const inside = (id: string) => {
+      const place = placeOf(placed, id);
+      return (
+        frame !== undefined &&
+        Math.abs(place.x - frame.x) < frame.width / 2 &&
+        Math.abs(place.y - frame.y) < frame.height / 2
+      );
+    };
+    expect([inside('a1'), inside('a2'), inside('x')]).toEqual([true, true, false]);
+  });
+
+  it('gives every member a frame of its own on a radial map', () => {
+    const radial = layoutMap(grouped, { ...options, layout: 'Radial' });
+
+    const frames = framesOf(grouped, radial, data, 'Radial');
+
+    expect(frames.map((frame) => [frame.showsLabel, frame.isCompact])).toEqual([
+      [true, true],
+      [false, true],
+    ]);
+  });
+
+  it('draws a line with an arrow from an extra parent', () => {
+    const edge = edgesOf(grouped, placed, data).find((item) => item.id === 'extra-a1-b');
+
+    expect(edge).toMatchObject({ type: 'branch', source: 'a1', target: 'b' });
+    expect(edge?.data).toMatchObject({ isExtra: true });
+    expect(edge?.markerEnd).toBeDefined();
   });
 });
 

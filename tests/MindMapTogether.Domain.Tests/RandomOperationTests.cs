@@ -87,7 +87,7 @@ public sealed class RandomOperationTests
                 "none",
             ]);
 
-        return random.Next(32) switch
+        return random.Next(37) switch
         {
             <= 7 => new AddNodePayload(
                 $"n{step}", Node(), $"Node {step}", Pick(random, Enum.GetValues<NodeType>()),
@@ -118,8 +118,38 @@ public sealed class RandomOperationTests
                 Action(), random.Next(4) == 0 ? null : new NodeTask(random.Next(2) == 0, $"Owner {step % 3}", null)),
             30 => new SetStylePayload(
                 Node(), random.Next(4) == 0 ? null : new NodeStyle(Pick(random, Enum.GetValues<NodeColor>()), null, null)),
+            31 => RandomGroup(random, state, step, Node()),
+            32 => RandomGroupDelete(random, state, Node()),
+            33 or 34 => new AddParentPayload(Node(), Node()),
+            35 => RandomParentRemoval(random, state, Node()),
             _ => RandomUndo(random, actor, log),
         };
+    }
+
+    private static SetGroupPayload RandomGroup(Random random, MapState state, int step, string nodeId)
+    {
+        // Aimed at a real parent with its own children, or two random nodes rarely qualify.
+        var parentId = state.Nodes.TryGetValue(nodeId, out var node) ? node.ParentId ?? nodeId : nodeId;
+        var siblings = state.Nodes.Values.Where(other => other.ParentId == parentId)
+            .Select(other => other.Id).Order(StringComparer.Ordinal).Append(nodeId).ToList();
+        return new SetGroupPayload(
+            parentId, $"g{random.Next(4)}", $"Group {step}", NodeColor.Teal, [nodeId, Pick(random, siblings)]);
+    }
+
+    private static DeleteGroupPayload RandomGroupDelete(Random random, MapState state, string nodeId)
+    {
+        var groups = state.Nodes.Values.SelectMany(node => (node.Groups ?? []).Select(group => (node.Id, group.Id)))
+            .Order().ToList();
+        var (parentId, groupId) = groups.Count == 0 || random.Next(4) == 0 ? (nodeId, $"g{random.Next(4)}") : Pick(random, groups);
+        return new DeleteGroupPayload(parentId, groupId);
+    }
+
+    private static RemoveParentPayload RandomParentRemoval(Random random, MapState state, string nodeId)
+    {
+        var links = state.Nodes.Values.SelectMany(node => (node.ExtraParentIds ?? []).Select(parentId => (node.Id, parentId)))
+            .Order().ToList();
+        var (childId, parentId) = links.Count == 0 || random.Next(4) == 0 ? (nodeId, nodeId) : Pick(random, links);
+        return new RemoveParentPayload(childId, parentId);
     }
 
     private static UndoPayload RandomUndo(Random random, Actor actor, List<AppliedOperation> log)

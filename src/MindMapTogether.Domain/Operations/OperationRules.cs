@@ -16,9 +16,10 @@ internal static partial class OperationRules
         }
 
         // Proposed nodes and cross-links appear on the map as ghosts. Any other proposal is kept aside.
-        return operation is { Status: SuggestionStatus.Proposed, Payload: not (AddNodePayload or AddEdgePayload) }
+        var step = operation is { Status: SuggestionStatus.Proposed, Payload: not (AddNodePayload or AddEdgePayload) }
             ? Propose(state, operation)
             : Perform(state, operation, operation.Payload);
+        return step.Succeeded ? Tidy(step.State) : step;
     }
 
     /// <summary>Carries out a payload. For an accepted proposal, the operation is the acceptance.</summary>
@@ -45,6 +46,10 @@ internal static partial class OperationRules
         AddNodesPayload p => AddNodes(state, operation, p),
         SetTaskPayload p => SetTask(state, p),
         SetStylePayload p => SetStyle(state, p),
+        SetGroupPayload p => SetGroup(state, p),
+        DeleteGroupPayload p => DeleteGroup(state, p),
+        AddParentPayload p => AddParent(state, p),
+        RemoveParentPayload p => RemoveParent(state, p),
         _ => throw new InvalidOperationException($"No rule for payload {payload.GetType().Name}."),
     };
 

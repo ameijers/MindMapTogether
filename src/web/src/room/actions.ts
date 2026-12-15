@@ -3,8 +3,10 @@ import { saveNodeInfo, type NodeInfo } from '../canvas/nodeInfo';
 import type { MapStore } from '../map/mapStore';
 import { canLink, canMove, cleanStyle, cleanTask } from '../map/rules';
 import { ancestorsOf, childrenOf, findNode, type MapState } from '../map/state';
+import { groupOf } from '../map/structure';
 import {
   limits,
+  type NodeGroup,
   type NodeStyle,
   type NodeTask,
   type NodeType,
@@ -29,6 +31,9 @@ import {
 } from './uiStore';
 
 export type Actions = ReturnType<typeof createActions>;
+
+/** What a line that somebody drew between two nodes means. */
+export type LinkChoice = Relation | 'Under';
 
 /** What somebody can do on the map, with the mouse, the keyboard or a panel. */
 export function createActions(map: MapStore, ui: UiStore, canEdit: () => boolean) {
@@ -303,11 +308,17 @@ export function createActions(map: MapStore, ui: UiStore, canEdit: () => boolean
     }
   }
 
-  function finishLink(relation: Relation | null): void {
+  /** A relation makes a link; "Under" puts the second node under the first one as well. */
+  function finishLink(choice: LinkChoice | null): void {
     const { newLink } = ui.getState();
     ui.setState({ newLink: null });
-    if (newLink && relation) {
-      submit({ kind: 'AddEdge', edgeId: crypto.randomUUID(), ...newLink, relation });
+    if (!newLink || choice === null) {
+      return;
+    }
+    if (choice === 'Under') {
+      submit({ kind: 'AddParent', nodeId: newLink.toId, parentId: newLink.fromId });
+    } else {
+      submit({ kind: 'AddEdge', edgeId: crypto.randomUUID(), ...newLink, relation: choice });
     }
   }
 
@@ -353,6 +364,42 @@ export function createActions(map: MapStore, ui: UiStore, canEdit: () => boolean
     },
     setStyle: (nodeId: string, style: NodeStyle) => {
       submit({ kind: 'SetStyle', nodeId, style: cleanStyle(style) });
+    },
+    /** Starts a group with this node in it, or opens the group that it is in. */
+    makeGroup: (nodeId: string) => {
+      const state = view();
+      const node = state && findNode(state, nodeId);
+      if (!canEdit() || !state || !node || node.parentId === null || node.status !== 'Accepted') {
+        return;
+      }
+      if (!groupOf(state, node)) {
+        submit({
+          kind: 'SetGroup',
+          parentId: node.parentId,
+          groupId: crypto.randomUUID(),
+          label: strings.groups.defaultName,
+          color: 'Teal',
+          nodeIds: [node.id],
+        });
+      }
+      select(node.id);
+      ui.setState({ detailsNodeId: node.id, isRightOpen: true });
+    },
+    setGroup: (parentId: string, group: NodeGroup) => {
+      submit({
+        kind: 'SetGroup',
+        parentId,
+        groupId: group.id,
+        label: group.label,
+        color: group.color,
+        nodeIds: group.nodeIds,
+      });
+    },
+    deleteGroup: (parentId: string, groupId: string) => {
+      submit({ kind: 'DeleteGroup', parentId, groupId });
+    },
+    removeParent: (nodeId: string, parentId: string) => {
+      submit({ kind: 'RemoveParent', nodeId, parentId });
     },
     setDone: (nodeId: string, done: boolean) => {
       const node = view()?.nodes[nodeId];

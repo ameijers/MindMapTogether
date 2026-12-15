@@ -76,6 +76,21 @@ describe('LinkDialog', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('can put the second node under the first one too, also as the suggestion', async () => {
+    const { submit } = await drawLink(
+      Promise.resolve({ relation: null, reason: 'The permit is a step of opening.', under: true }),
+    );
+    const under = screen.getByRole('button', { name: new RegExp(strings.canvas.linkUnder) });
+
+    await vi.waitFor(() => {
+      expect(under).toHaveFocus();
+    });
+    expect(under).toHaveTextContent('Get a permit');
+    await userEvent.click(under);
+
+    expect(submit).toHaveBeenCalledWith({ kind: 'AddParent', nodeId: 'b', parentId: 'a' });
+  });
+
   it('lets the owner switch the suggestions off', async () => {
     const { updateSettings } = await drawLink(Promise.resolve(null));
 

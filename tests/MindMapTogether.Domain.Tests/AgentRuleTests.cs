@@ -38,6 +38,10 @@ public sealed class AgentRuleTests
         new AddNodesPayload(Scenario.Root, [new NewNode("x", null, "X")]),
         new SetTaskPayload("a", null),
         new SetStylePayload("a", new NodeStyle(NodeColor.Red, null, null)),
+        new SetGroupPayload("root", "g", "Group", NodeColor.Red, ["a"]),
+        new DeleteGroupPayload("root", "g"),
+        new AddParentPayload("a", "root"),
+        new RemoveParentPayload("a", "root"),
     ];
 
     [Theory]

@@ -150,6 +150,11 @@ internal static class MarkdownExporter
             text.Append(indent).Append("  *").Append(Escape(tags)).AppendLine("*");
         }
 
+        if (ExportText.AlsoUnder(node) is { } alsoUnder)
+        {
+            text.Append(indent).Append("  *").Append(Escape(alsoUnder)).AppendLine("*");
+        }
+
         if (!string.IsNullOrWhiteSpace(node.Node.Body))
         {
             // Under the list item, so that Markdown in the body stays part of this node.
@@ -162,9 +167,19 @@ internal static class MarkdownExporter
             text.AppendLine();
         }
 
-        foreach (var child in node.Children)
+        foreach (var (group, members) in node.ChildrenByGroup())
         {
-            Outline(text, child, depth + 1);
+            var memberDepth = depth + 1;
+            if (group is not null)
+            {
+                text.Append(new string(' ', memberDepth * 2)).Append("- *").Append(Escape(ExportText.Group(group))).AppendLine("*");
+                memberDepth++;
+            }
+
+            foreach (var child in members)
+            {
+                Outline(text, child, memberDepth);
+            }
         }
     }
 

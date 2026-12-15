@@ -49,14 +49,27 @@ internal static class MapOutline
         Write(state, node, aliases, maxTokens, depth, withBodies: true).Text;
 
     /// <summary>One node on one line.</summary>
-    public static string Line(Node node, NodeAliases aliases, bool withBody)
+    /// <param name="state">When given, also the group the node is in and the other nodes it is under.</param>
+    public static string Line(Node node, NodeAliases aliases, bool withBody, MapState? state = null)
     {
         var body = withBody && node.Body is { Length: > 0 } text ? $": {Shorten(UntrustedText.OneLine(text))}" : null;
         return $"{aliases.Of(node.Id)} [{node.Type}] {UntrustedText.OneLine(node.Label)}"
             + (node.Priority is { } priority ? $" (priority {priority})" : null)
             + Task(node)
             + (node.Tags.Count > 0 ? $" (tags: {string.Join(", ", node.Tags.Select(UntrustedText.OneLine))})" : null)
+            + (state is null ? null : Structure(state, node, aliases))
             + $"{Suggested(node.Status, node.CreatedBy)}{body}";
+    }
+
+    /// <summary>Set by people only, like the task.</summary>
+    private static string? Structure(MapState state, Node node, NodeAliases aliases)
+    {
+        var parents = node.ExtraParentsOf()
+            .Where(id => state.Nodes.TryGetValue(id, out var parent) && parent.IsActive())
+            .Select(aliases.Of)
+            .ToList();
+        return (state.GroupOf(node) is { } group ? $" (group \"{UntrustedText.OneLine(group.Label)}\")" : null)
+            + (parents.Count > 0 ? $" (also under {string.Join(", ", parents)})" : null);
     }
 
     /// <summary>Set by people only, so the agents read it as what was agreed.</summary>
@@ -81,7 +94,7 @@ internal static class MapOutline
         var tokensLeft = maxTokens;
         while (queue.TryDequeue(out var item))
         {
-            var line = $"{new string(' ', item.Depth * 2)}- {Line(item.Node, aliases, withBodies)}";
+            var line = $"{new string(' ', item.Depth * 2)}- {Line(item.Node, aliases, withBodies, state)}";
             tokensLeft -= UntrustedText.Tokens(line);
             if (tokensLeft < 0 && lines.Count > 0)
             {

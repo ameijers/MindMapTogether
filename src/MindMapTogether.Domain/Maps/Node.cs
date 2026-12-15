@@ -4,6 +4,11 @@ namespace MindMapTogether.Domain.Maps;
 
 /// <summary>One item on the map. Only the root node has no parent.</summary>
 /// <param name="Style">How it looks, chosen by people. Everyone sees the same.</param>
+/// <param name="ExtraParentIds">
+/// Other nodes it also belongs under, besides its home parent (<paramref name="ParentId"/>), which
+/// decides where it is drawn. Null when there are none.
+/// </param>
+/// <param name="Groups">Frames around some of its children. Null when there are none.</param>
 /// <param name="Task">Only for actions: whether it is done, who does it and when. Kept when the type changes.</param>
 public sealed record Node(
     string Id,
@@ -22,7 +27,9 @@ public sealed record Node(
     string? RunId,
     bool IsDeleted = false,
     NodeTask? Task = null,
-    NodeStyle? Style = null);
+    NodeStyle? Style = null,
+    IReadOnlyList<string>? ExtraParentIds = null,
+    IReadOnlyList<NodeGroup>? Groups = null);
 
 /// <summary>An action as a task. Set by people only.</summary>
 /// <param name="Owner">Free text: a name, a team or an email address.</param>
@@ -30,6 +37,18 @@ public sealed record NodeTask(bool Done, string? Owner, DateOnly? DueDate)
 {
     [JsonIgnore]
     public bool IsEmpty => !Done && Owner is null && DueDate is null;
+}
+
+/// <summary>A named, coloured frame around some children of one node.</summary>
+/// <param name="NodeIds">In the order they were chosen; the layout keeps them together.</param>
+public sealed record NodeGroup(string Id, string Label, NodeColor Color, IReadOnlyList<string> NodeIds)
+{
+    // The members by content: after loading from storage they are a different list.
+    public bool Equals(NodeGroup? other) =>
+        other is not null && Id == other.Id && Label == other.Label && Color == other.Color
+        && NodeIds.SequenceEqual(other.NodeIds);
+
+    public override int GetHashCode() => HashCode.Combine(Id, Label, Color, NodeIds.Count);
 }
 
 /// <summary>The look of a node, chosen by people. Null fields keep the standard look.</summary>

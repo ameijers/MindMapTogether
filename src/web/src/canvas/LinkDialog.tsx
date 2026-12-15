@@ -17,7 +17,9 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { useBackend } from '../api/backend';
 import { findNode } from '../map/state';
-import { relations, type Relation } from '../map/types';
+import { canAddParent } from '../map/structure';
+import { relations } from '../map/types';
+import type { LinkChoice } from '../room/actions';
 import { useLive, useMapState, useRoom, useUi } from '../room/RoomContext';
 import { strings } from '../strings';
 
@@ -65,7 +67,9 @@ export function LinkDialog() {
   const from = newLink && findNode(state, newLink.fromId);
   const to = newLink && findNode(state, newLink.toId);
   const isOpen = Boolean(from && to);
-  const buttons = useRef(new Map<Relation, HTMLElement>());
+  const buttons = useRef(new Map<LinkChoice, HTMLElement>());
+  const choices: readonly LinkChoice[] =
+    from && to && canAddParent(state, to.id, from.id) ? [...relations, 'Under'] : relations;
 
   const { data: suggestion, isFetching } = useQuery({
     queryKey: ['relation', info.id, newLink?.fromId, newLink?.toId],
@@ -76,7 +80,13 @@ export function LinkDialog() {
     staleTime: Infinity,
     retry: false,
   });
-  const suggested = isOpen ? suggestion?.relation : undefined;
+  const suggested: LinkChoice | undefined = !isOpen
+    ? undefined
+    : suggestion?.under
+      ? choices.includes('Under')
+        ? 'Under'
+        : undefined
+      : (suggestion?.relation ?? undefined);
   const setting = useMutation({
     mutationFn: (suggestRelations: boolean) => api.updateSettings(info.id, { suggestRelations }),
     onSuccess: (_, suggestRelations) => {
@@ -122,7 +132,7 @@ export function LinkDialog() {
             )}
             {from &&
               to &&
-              relations.map((relation) => (
+              choices.map((relation) => (
                 <Button
                   key={relation}
                   ref={(element) => {
@@ -138,9 +148,15 @@ export function LinkDialog() {
                     actions.finishLink(relation);
                   }}
                 >
-                  <span>
-                    {from.label} <strong>{strings.relations[relation]}</strong> {to.label}
-                  </span>
+                  {relation === 'Under' ? (
+                    <span>
+                      {to.label} <strong>{strings.canvas.linkUnder}</strong> {from.label}
+                    </span>
+                  ) : (
+                    <span>
+                      {from.label} <strong>{strings.relations[relation]}</strong> {to.label}
+                    </span>
+                  )}
                   {relation === suggested && (
                     <Badge appearance="tint" color="informative">
                       {strings.canvas.linkSuggestion}

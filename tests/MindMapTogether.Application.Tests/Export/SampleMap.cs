@@ -48,10 +48,13 @@ internal static class SampleMap
         Node[] nodes =
         [
             Node(Root, parent: null, "Coffee bar for cyclists", order: 0),
-            Node(Question, Root, "Who comes here?", order: 1, type: NodeType.Question),
+            Node(Question, Root, "Who comes here?", order: 1, type: NodeType.Question) with
+            {
+                Groups = [new NodeGroup("group-1", "Riders", NodeColor.Teal, [Commuters, Sunday])],
+            },
             Node(Commuters, Question, "Commuters on the fast route", order: 1, priority: Priority.High,
                 body: "Most pass **before 9**.\n\nThey want to be quick.\u0001", sources: [Count]),
-            Node(Sunday, Question, "Sunday groups", order: 2),
+            Node(Sunday, Question, "Sunday groups", order: 2) with { ExtraParentIds = [Money] },
             Node(Money, Root, "Money", order: 2),
             Node(Rent, Money, "Rent goes up after year one", order: 1, type: NodeType.Risk, sources: [RentPage, Count]),
             Node(Fees, Money, "Fees & <taxes> | 10% *net*", order: 2),

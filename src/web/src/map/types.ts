@@ -17,8 +17,11 @@ export type Relation = (typeof relations)[number];
 
 /** What the Facilitator thinks a new link means, while somebody chooses. */
 export interface RelationSuggestion {
-  readonly relation: Relation;
+  /** Null when the suggestion is to put the second node under the first one too. */
+  readonly relation: Relation | null;
   readonly reason: string;
+  /** Older servers do not send this. */
+  readonly under?: boolean;
 }
 
 /** The lists of the outcome. The summary is a single text. */
@@ -194,6 +197,18 @@ export interface MapNode {
   readonly task?: NodeTask | null;
   /** Older snapshots do not have it. */
   readonly style?: NodeStyle | null;
+  /** Other nodes it is also under, besides its home parent. Null or missing when there are none. */
+  readonly extraParentIds?: readonly string[] | null;
+  /** Frames around some of its children. Null or missing when there are none. */
+  readonly groups?: readonly NodeGroup[] | null;
+}
+
+/** A named, coloured frame around some children of one node. */
+export interface NodeGroup {
+  readonly id: string;
+  readonly label: string;
+  readonly color: NodeColor;
+  readonly nodeIds: readonly string[];
 }
 
 /** A cross-link between two nodes. Branches of the tree follow from the parent of a node. */
@@ -286,6 +301,17 @@ export type OperationPayload =
     }
   | { readonly kind: 'SetTask'; readonly nodeId: string; readonly task: NodeTask | null }
   | { readonly kind: 'SetStyle'; readonly nodeId: string; readonly style: NodeStyle | null }
+  | {
+      readonly kind: 'SetGroup';
+      readonly parentId: string;
+      readonly groupId: string;
+      readonly label: string;
+      readonly color: NodeColor;
+      readonly nodeIds: readonly string[];
+    }
+  | { readonly kind: 'DeleteGroup'; readonly parentId: string; readonly groupId: string }
+  | { readonly kind: 'AddParent'; readonly nodeId: string; readonly parentId: string }
+  | { readonly kind: 'RemoveParent'; readonly nodeId: string; readonly parentId: string }
   | { readonly kind: 'Undo'; readonly operationId: string };
 
 /** An agent's proposal to change something that is already on the map. */

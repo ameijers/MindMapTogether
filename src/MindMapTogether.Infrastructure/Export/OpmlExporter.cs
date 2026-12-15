@@ -43,7 +43,7 @@ internal static class OpmlExporter
             "\n\n",
             new[]
             {
-                ExportText.Kind(node.Node), ExportText.Task(node.Node), ExportText.Tags(node.Node),
+                ExportText.Kind(node.Node), ExportText.Task(node.Node), ExportText.Tags(node.Node), ExportText.AlsoUnder(node),
                 MarkdownText.Plain(node.Node.Body),
             }
                 .Where(part => !string.IsNullOrWhiteSpace(part)));
@@ -52,7 +52,9 @@ internal static class OpmlExporter
             element.Add(new XAttribute("_note", note));
         }
 
-        element.Add(node.Children.Select(Outline));
+        element.Add(node.ChildrenByGroup().Select(run => run.Group is null
+            ? (object)run.Nodes.Select(Outline)
+            : new XElement("outline", new XAttribute("text", ExportText.Group(run.Group)), run.Nodes.Select(Outline))));
         return element;
     }
 }

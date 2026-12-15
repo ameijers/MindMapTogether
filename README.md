@@ -114,6 +114,8 @@ Language: **English** (UI and agents). Internationalisation is a later option; k
 - **Explanations are Markdown:** bold, italic, lists, links and code. The detail panel shows them formatted; Edit opens the plain text. HTML and images stay out, as in the chat.
 - **Branch colours:** each main branch has its own colour, on its lines and on the edge of its nodes; suggestions keep the colour of their agent. A personal choice, on by default and kept in the browser. Images of the map follow the screen.
 - **The look of a node:** people give a node a colour (nine named colours that work in light and dark mode), an icon (24 to choose from, next to the icon of its type) and a shape (rounded, pill, square, or only the text on a line), in the detail panel. Everyone sees the same (`SetStyle`, people only; agents don't change it). Its own colour wins over the branch colour; a suggestion keeps the colour of its agent. JSON export and import and images keep the look; Markdown, Word and OPML leave it out.
+- **Groups:** people frame some children of one node as a named, coloured group: "Make a group" in the detail panel (or Ctrl+G) frames the selected node, and ticking its siblings adds them. The members sit together, at the place of the first one, with a little more space around the group. The frame goes around the members only; their branches go on outside it, because a rectangle around whole branches could cover other nodes. On a radial map each member gets a small frame of its own. Clicking the name of a frame opens its first member, where the group can be renamed, recoloured or removed (the nodes stay). A member that moves to another parent leaves the group; an empty group goes. The outline shows the group's name next to its members. People only (`SetGroup`, `DeleteGroup`).
+- **A node under more than one node:** a node has one home parent, where the layout puts it, and up to five extra parents. Drawing a line from one node to another offers a fifth choice next to the four relations: put the second node under the first one too (`AddParent`). The Facilitator can suggest that as well. An extra parent is drawn as a solid line with an arrow; the node is shown once. The detail panel lists the extra parents and can take them away (`RemoveParent`); the outline shows the node again, in italics with a link icon, under each extra parent. Progress counts a task once for every node above it, through every parent, and selecting a node highlights every way up. Deleting the home parent moves the node to its first extra parent outside the deleted branch, with everything below it, instead of deleting it. No change may make a loop through any parent. People only; the agents see groups and extra parents in their view of the map (`(group "…")`, `(also under n12)`) but cannot change them. See [ADR 0012](docs/adr/0012-one-home-parent-and-extra-parents.md).
 - **What nodes show** is a personal choice in the bottom bar, kept in the browser: the type icon, priority, tags, the task's owner and date, progress, sources, risks, conversation, proposed changes and the start of the notes (off by default). *Compact* shows only the text and the type, *Detailed* everything. The selected node always shows everything but the start of the notes, which its details show in full.
 - **Connections:** selecting a node lets the rest of the map step back a little, except the way to the central topic, everything below the node and the nodes it is linked with. Its cross-links are drawn stronger.
 - **The outline can be written too**, with the keys of the canvas: Enter adds a node, Tab and Shift+Tab move it in and out, Alt with the arrow keys moves it up and down, F2 renames it and Delete removes it. The outline and the canvas share the selection.
@@ -337,6 +339,7 @@ Everybody on a map can export it, Viewers too: they could copy it anyway. Export
 
 - **Only what was accepted.** Open and rejected suggestions are left out of every export, the image too. An export says how many suggestions were still waiting for review.
 - **Made on request, not stored.** The server writes Markdown, Word, JSON and OPML (`IExportService`) and sends them straight back. The browser makes the image of the whole map, also what is outside the screen, in the colours of the theme in use. The Word report gets that same image along as a PNG.
+- **Groups and extra parents** are in every export. Markdown and Word put the members of a group under a "Group: name" item, and add "Also under: …" below a node with extra parents; OPML has a group item and keeps "Also under" in the note. JSON keeps both; the import gives groups new ids and refuses loops.
 - **Tasks** are in every export: ☐ or ☑, the owner and the due date under the action. JSON keeps them, with the layout of the map.
 - **Tags and explanations** are in every export. Word turns the Markdown of an explanation and of the summary into formatting (bold, italic, lists, links, code); Markdown keeps it as written; OPML gets the text without the marks.
 - **The Word report** has a title page (title, goal, phase, date, people), the summary, key ideas, decisions, open questions and risks (from the Outcome, plus risk nodes that the Outcome doesn't mention), a table of next steps, the map image, and as an appendix the whole map, the links between ideas and the sources. It uses Word's own heading styles.
@@ -590,7 +593,12 @@ record Node(
   Position? ManualPosition, int Order,
   IReadOnlyList<string> Tags, string? RunId, bool IsDeleted,
   NodeTask? Task,           // only shown on actions; kept when the type changes
-  NodeStyle? Style);        // the look, chosen by people; null is the standard look
+  NodeStyle? Style,         // the look, chosen by people; null is the standard look
+  IReadOnlyList<string>? ExtraParentIds,  // up to 5 other parents besides ParentId (the home parent)
+  IReadOnlyList<NodeGroup>? Groups);      // frames around some of its children
+
+// Set by people only. A node is in at most one group of its parent.
+record NodeGroup(string Id, string Label, NodeColor Color, IReadOnlyList<string> NodeIds);   // 1 to 50 children
 
 // Set by people only. Owner is free text.
 record NodeTask(bool Done, string? Owner, DateOnly? DueDate);
@@ -691,14 +699,15 @@ Every change to a map is an operation. Clients and agents send **intents**; the 
 
 ### Operation types
 
-`AddNode`, `UpdateNode`, `MoveNode` (re-parent/reorder), `SetNodePosition`, `DeleteNode` (soft), `AddEdge`, `DeleteEdge`, `MergeNodes`, `SetPriority`, `AcceptSuggestion`, `RejectSuggestion`, `AcceptRun`, `RejectRun`, `SetPhase`, `UpdateOutcome`, `SetOutcomeItem`, `RemoveOutcomeItem`, `AddNodes` (a pasted list: up to 200 new nodes below one parent, all or nothing), `SetTask` (done, owner and due date of an action), `SetStyle` (colour, icon and shape of a node), `Undo` (inverse of a previous operation by the same actor).
+`AddNode`, `UpdateNode`, `MoveNode` (re-parent/reorder), `SetNodePosition`, `DeleteNode` (soft), `AddEdge`, `DeleteEdge`, `MergeNodes`, `SetPriority`, `AcceptSuggestion`, `RejectSuggestion`, `AcceptRun`, `RejectRun`, `SetPhase`, `UpdateOutcome`, `SetOutcomeItem`, `RemoveOutcomeItem`, `AddNodes` (a pasted list: up to 200 new nodes below one parent, all or nothing), `SetTask` (done, owner and due date of an action), `SetStyle` (colour, icon and shape of a node), `SetGroup` and `DeleteGroup` (a named frame around children of one node), `AddParent` and `RemoveParent` (an extra parent of a node), `Undo` (inverse of a previous operation by the same actor).
 
 ### Rules
 
-- **Status:** the server decides whether an operation is `Accepted` or `Proposed`; the sender can't choose. Only humans can accept, reject, undo, set a node's position, paste a list, set a task, set the look of a node or change single items of the Outcome.
+- **Status:** the server decides whether an operation is `Accepted` or `Proposed`; the sender can't choose. Only humans can accept, reject, undo, set a node's position, paste a list, set a task, set the look of a node, make groups, add or remove extra parents or change single items of the Outcome.
 - **Root:** the central topic can't be moved, merged or deleted.
-- **Delete** removes the whole branch and its cross-links.
-- **Merge:** the first node survives with the new label and takes over the children, cross-links, sources, tags and text of the others.
+- **Delete** removes the whole branch and its cross-links. A node in the branch with an extra parent outside it moves there, with its own branch, and becomes its home.
+- **Groups and extra parents follow the tree** after every operation: members that moved away or are gone leave their group, an empty group goes, and an extra parent that is gone, became the home parent or would make a loop is dropped. Moving a node to one of its extra parents makes that its home. A move or `AddParent` that would make a loop through any parent is refused.
+- **Merge:** the first node survives with the new label and takes over the children, cross-links, sources, tags, text and groups of the others. Extra parents that pointed to an absorbed node, and group members that were absorbed, point to the survivor.
 - **Ghosts:** accepting a node also accepts the ghosts above it; rejecting a node also rejects the ghosts below it. A human can't build on a ghost before accepting it. Accepting a move into a ghost also accepts that ghost.
 - **Phase:** choosing a phase closes open proposals for another one. `AcceptRun` and `RejectRun` leave a proposed phase alone.
 - **Outcome:** agents send whole lists, people one item at a time. What belongs to people stays (§9).
@@ -816,7 +825,7 @@ Multi-tenancy is mostly a configuration and data-partitioning concern. Rules to 
 - Outcome tab maintained by the Builder
 - Export: Markdown, Word, PNG/SVG, JSON, OPML
 - Map features (step 9b): search, tags, Markdown in explanations, branch colours, highlighted connections, an editable outline, presenting, pasting an indented list, four layouts, actions as tasks, history playback, and restoring a deleted map
-- Map features (step 9c): the look of a node, a personal choice of what nodes show, and a suggested relation for a new link
+- Map features (step 9c): the look of a node, a personal choice of what nodes show, a suggested relation for a new link, groups, and nodes under more than one node
 - Cost meter, price table, budgets
 - Bicep + azd deployment, CI pipeline, Application Insights
 

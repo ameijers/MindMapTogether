@@ -1,4 +1,5 @@
-import { ancestorsOf, findNode, type MapState } from '../map/state';
+import { findNode, type MapState } from '../map/state';
+import { allAncestorsOf } from '../map/structure';
 import type { MapNode, NodeTask } from '../map/types';
 
 /** The task of an action; other nodes have none, even when they kept one from when they were. */
@@ -15,13 +16,16 @@ export interface Progress {
   readonly total: number;
 }
 
-/** For every node: how many accepted actions are below it, and how many of them are done. */
+/**
+ * For every node: how many accepted actions are below it, and how many of them are done. A task that
+ * is under two nodes counts for both, but only once for a node above both.
+ */
 export function progressOf(state: MapState): ReadonlyMap<string, Progress> {
   const result = new Map<string, Progress>();
   for (const id of Object.keys(state.nodes)) {
     const node = findNode(state, id);
     if (node?.type === 'Action' && node.status === 'Accepted') {
-      for (const ancestor of ancestorsOf(state, node)) {
+      for (const ancestor of allAncestorsOf(state, node)) {
         const { done, total } = result.get(ancestor.id) ?? { done: 0, total: 0 };
         result.set(ancestor.id, { done: done + (isDone(node) ? 1 : 0), total: total + 1 });
       }

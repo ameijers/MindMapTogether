@@ -1,13 +1,7 @@
 import type { Placed } from '../map/layout';
 import { nodeIdsOf } from '../map/rules';
-import {
-  ancestorsOf,
-  branchOf,
-  childrenOf,
-  findNode,
-  openChanges,
-  type MapState,
-} from '../map/state';
+import { branchOf, childrenOf, findNode, openChanges, type MapState } from '../map/state';
+import { allAncestorsOf } from '../map/structure';
 import type { ChatMessage, MapNode } from '../map/types';
 import type { Filters } from '../room/uiStore';
 import { progressOf } from '../tasks/tasks';
@@ -74,7 +68,7 @@ export function describeNodes(
   for (const id of Object.keys(state.nodes)) {
     const node = findNode(state, id);
     if (node?.type === 'Risk') {
-      for (const ancestor of ancestorsOf(state, node)) {
+      for (const ancestor of allAncestorsOf(state, node)) {
         count(risks, ancestor.id);
       }
     }

@@ -21,6 +21,10 @@ public sealed class UndoTests
         new AddNodesPayload("c", [new NewNode("p", null, "P"), new NewNode("q", "p", "Q")]),
         new SetTaskPayload("t", new NodeTask(true, "Bob", new DateOnly(2027, 1, 15))),
         new SetStylePayload("a", new NodeStyle(NodeColor.Blue, NodeIcon.Rocket, NodeShape.Square)),
+        new SetGroupPayload("a", "g", "Group", NodeColor.Teal, ["b"]),
+        new DeleteGroupPayload("c", "g0"),
+        new AddParentPayload("b", "c"),
+        new RemoveParentPayload("t", "a"),
         new AcceptSuggestionPayload("ghost"),
         new RejectSuggestionPayload("ghost"),
         new AcceptRunPayload(Scenario.Run),
@@ -190,6 +194,8 @@ public sealed class UndoTests
         _map.Do(new AddNodePayload("t", "c", "Task", NodeType.Action));
         _map.Do(new UpdateNodePayload("a", Body: "Text"));
         _map.Do(new AddEdgePayload("e", "a", "c", RelationType.DependsOn));
+        _map.Do(new SetGroupPayload("c", "g0", "Tasks", NodeColor.Green, ["t"]));
+        _map.Do(new AddParentPayload("t", "a"));
         _map.Propose(new AddNodePayload("ghost", "a", "Ghost"));
         _map.Propose(new AddEdgePayload("ghost-link", "c", "b", RelationType.Supports));
         _map.Propose(new SetPriorityPayload("b", Priority.Low));
