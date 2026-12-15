@@ -5,6 +5,24 @@ import { strings } from '../strings';
 import { useCanEdit, useMapState, useRoom } from './RoomContext';
 
 const useStyles = makeStyles({
+  // The phases, and below them what the current one is for.
+  phases: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    minWidth: 0,
+  },
+  goal: {
+    maxWidth: '100%',
+    margin: 0,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    color: tokens.colorNeutralForeground3,
+    fontSize: tokens.fontSizeBase100,
+    lineHeight: tokens.lineHeightBase100,
+    '@media (max-width: 800px)': { display: 'none' },
+  },
   steps: {
     display: 'flex',
     alignItems: 'center',
@@ -26,7 +44,7 @@ const useStyles = makeStyles({
     display: 'flex',
     alignItems: 'center',
     columnGap: '6px',
-    padding: '4px 6px',
+    padding: '2px 6px',
     border: 'none',
     borderRadius: tokens.borderRadiusCircular,
     backgroundColor: 'transparent',
@@ -89,7 +107,7 @@ export function PhaseStepper() {
   const current = phases.indexOf(phase);
 
   return (
-    <nav aria-label={strings.room.phase}>
+    <nav aria-label={strings.room.phase} className={styles.phases}>
       <ol className={styles.steps}>
         {phases.map((item, index) => {
           const { name, goal } = strings.phases[item];
@@ -133,6 +151,7 @@ export function PhaseStepper() {
           );
         })}
       </ol>
+      <p className={styles.goal}>{strings.phases[phase].goal}</p>
     </nav>
   );
 }

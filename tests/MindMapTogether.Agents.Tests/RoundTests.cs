@@ -79,7 +79,7 @@ public sealed class RoundTests : IDisposable
     }
 
     [Fact]
-    public async Task Facilitator_starts_a_new_map_with_branches_and_questions()
+    public async Task Facilitator_starts_a_new_map_with_branches_and_questions_and_the_Explorer_adds_angles()
     {
         Model.Script(
             "facilitator",
@@ -90,6 +90,10 @@ public sealed class RoundTests : IDisposable
                     questions = new[] { new { question = "Who is it for?", options = Answers } },
                 })),
             Text("Welcome!"));
+        Model.Script(
+            "explorer",
+            Use(("propose_nodes", new { nodes = new[] { new { parentId = "n1", label = "Who stays away", type = "Idea" } } })),
+            Text("I added who stays away now."));
 
         await _fixture.StartMapAsync();
 
@@ -99,10 +103,17 @@ public sealed class RoundTests : IDisposable
         call.Input.ShouldContain("This map is new.");
         call.Input.ShouldContain("More people at lunch");
 
-        var message = _fixture.Notifier.Messages.ShouldHaveSingleItem();
+        _fixture.Notifier.Messages.Count.ShouldBe(2);
+        var message = _fixture.Notifier.Messages[0];
         message.Content.ShouldBe("Welcome!");
         message.Questions.ShouldNotBeNull().ShouldHaveSingleItem().Options.ShouldBe(Answers);
-        (await _fixture.StateAsync()).Nodes.Values.Count(node => node.Status == SuggestionStatus.Proposed).ShouldBe(2);
+
+        // The Explorer comes second, knows the map is new and sees what the Facilitator suggested.
+        var explorer = Model.CallsOf("explorer")[0];
+        explorer.Input.ShouldContain("This map is new.");
+        explorer.Input.ShouldContain("Place");
+        _fixture.Notifier.Messages[1].Content.ShouldBe("I added who stays away now.");
+        (await _fixture.StateAsync()).Nodes.Values.Count(node => node.Status == SuggestionStatus.Proposed).ShouldBe(3);
     }
 
     [Fact]

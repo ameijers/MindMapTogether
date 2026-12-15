@@ -85,7 +85,11 @@ public sealed class AgentRuntimeOptions
 
     public int MaxHistoryTokens { get; set; } = 2_000;
 
-    public int MaxMapTokens { get; set; } = 2_500;
+    /// <summary>
+    /// How much of the map an agent sees: the whole tree up to a few hundred nodes, with the start of
+    /// the notes when they fit too. Bigger maps lose their deepest levels first.
+    /// </summary>
+    public int MaxMapTokens { get; set; } = 6_000;
 
     /// <summary>How much of a document the Facilitator gets to see for a first draft.</summary>
     public int MaxDocumentTokens { get; set; } = 6_000;

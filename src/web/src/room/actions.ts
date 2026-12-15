@@ -1,8 +1,8 @@
 import type { Placed } from '../map/layout';
-import { saveNodeInfo, type NodeInfo } from '../canvas/nodeInfo';
+import { saveNodeInfo, saveNoteLength, type NodeInfo, type NoteLength } from '../canvas/nodeInfo';
 import type { MapStore } from '../map/mapStore';
 import { canLink, canMove, cleanStyle, cleanTask } from '../map/rules';
-import { ancestorsOf, childrenOf, findNode, type MapState } from '../map/state';
+import { activeLinks, ancestorsOf, childrenOf, findNode, type MapState } from '../map/state';
 import { groupOf } from '../map/structure';
 import {
   limits,
@@ -448,9 +448,75 @@ export function createActions(map: MapStore, ui: UiStore, canEdit: () => boolean
       notify(ui, strings.paste.added(nodes.length, parent.label), 'success');
       return true;
     },
+    /** Opens the right-click menu of a node, at a place on the screen. */
+    openNodeMenu: (nodeId: string, x: number, y: number) => {
+      select(nodeId);
+      ui.setState({ nodeMenu: { nodeId, x, y }, linkFrom: null });
+    },
+    closeNodeMenu: () => {
+      ui.setState({ nodeMenu: null });
+    },
+    /** A link from this node, to the node that is clicked or chosen next. */
+    linkFrom: (nodeId: string) => {
+      if (canEdit()) {
+        ui.setState({ linkFrom: nodeId });
+        notify(ui, strings.nodeMenu.linkHow, 'info');
+      }
+    },
+    /** Goes on with a link chosen from the menu. Returns whether one was waiting. */
+    linkTo: (nodeId: string) => {
+      const { linkFrom } = ui.getState();
+      if (linkFrom === null) {
+        return false;
+      }
+      ui.setState({ linkFrom: null });
+      if (nodeId !== linkFrom) {
+        startLink(linkFrom, nodeId);
+      }
+      return true;
+    },
+    cancelLink: () => {
+      const waiting = ui.getState().linkFrom !== null;
+      ui.setState({ linkFrom: null });
+      return waiting;
+    },
+    /** Removes every link between this node and others; suggested ones are rejected. */
+    removeLinks: (nodeId: string) => {
+      const state = view();
+      if (!state || !canEdit()) {
+        return;
+      }
+      const links = activeLinks(state).filter(
+        (link) => link.fromId === nodeId || link.toId === nodeId,
+      );
+      for (const link of links) {
+        submit(
+          link.status === 'Proposed'
+            ? { kind: 'RejectSuggestion', suggestionId: link.id }
+            : { kind: 'DeleteEdge', edgeId: link.id },
+        );
+      }
+      if (links.length > 0) {
+        notify(ui, strings.nodeMenu.linksRemoved(links.length), 'success');
+      }
+    },
     setNodeInfo: (nodeInfo: NodeInfo) => {
       saveNodeInfo(nodeInfo);
       ui.setState({ nodeInfo });
+    },
+    /** Notes on the cards: off, the first line, or all of it. */
+    setNotes: (shown: 'off' | NoteLength) => {
+      const { nodeInfo } = ui.getState();
+      const next = new Set(nodeInfo);
+      if (shown === 'off') {
+        next.delete('notes');
+      } else {
+        next.add('notes');
+        saveNoteLength(shown);
+        ui.setState({ noteLength: shown });
+      }
+      saveNodeInfo(next);
+      ui.setState({ nodeInfo: next });
     },
     toggleBranchColors: () => {
       const isOn = !ui.getState().branchColors;

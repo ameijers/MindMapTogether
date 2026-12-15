@@ -28,6 +28,7 @@ import { CanvasNode, type CanvasNodeType } from './CanvasNode';
 import { GroupFrame, type FrameNodeType } from './GroupFrame';
 import { BranchEdge, LinkEdge, type BranchEdgeType, type LinkEdgeType } from './edges';
 import { handleKey } from './keys';
+import { NodeMenu } from './NodeMenu';
 import { describeNodes } from './nodeData';
 import { nodeLook } from './nodeLook';
 import { useGlide } from './useGlide';
@@ -296,9 +297,26 @@ export function MapCanvas() {
   const selected = selectedNodeId === null ? undefined : findNode(state, selectedNodeId);
 
   const onNodeClick: NodeMouseHandler<FlowNode> = (_, node) => {
-    if (node.type === 'map') {
+    if (node.type === 'map' && !actions.linkTo(node.id)) {
       actions.select(node.id);
     }
+  };
+  const onNodeContextMenu: NodeMouseHandler<FlowNode> = (event, node) => {
+    if (node.type === 'map' && !isPresenting(ui.getState())) {
+      event.preventDefault();
+      actions.openNodeMenu(node.id, event.clientX, event.clientY);
+    }
+  };
+  /** Shift+F10 or the menu key: the menu of the selected node, below its card. */
+  const openMenuOfSelected = (): boolean => {
+    const { selectedNodeId: id } = ui.getState();
+    const card = id === null ? null : container.current?.querySelector(`[data-node="${id}"]`);
+    if (id === null || !card || isPresenting(ui.getState())) {
+      return false;
+    }
+    const { left, bottom } = card.getBoundingClientRect();
+    actions.openNodeMenu(id, left, bottom);
+    return true;
   };
   const onNodeDrag: OnNodeDrag<FlowNode> = (event, { id, position }) => {
     const pointer =
@@ -331,7 +349,8 @@ export function MapCanvas() {
       aria-describedby="canvas-help"
       data-tabster={ownTabKey}
       onKeyDown={(event) => {
-        if (handleKey(event, room, layout)) {
+        const isMenuKey = event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10');
+        if ((isMenuKey && openMenuOfSelected()) || handleKey(event, room, layout)) {
           event.preventDefault();
           event.stopPropagation();
         }
@@ -396,6 +415,7 @@ export function MapCanvas() {
         }}
         onNodesChange={measure}
         onNodeClick={onNodeClick}
+        onNodeContextMenu={onNodeContextMenu}
         onNodeDragStart={(_, node) => {
           if (node.type === 'map') {
             actions.select(node.id);
@@ -409,6 +429,7 @@ export function MapCanvas() {
           }
         }}
         onPaneClick={() => {
+          actions.cancelLink();
           actions.select(null);
         }}
         onConnect={({ source, target: end }) => {
@@ -435,6 +456,16 @@ export function MapCanvas() {
         />
       </ReactFlow>
       <ZoomControls />
+      <NodeMenu
+        onClosed={() => {
+          // Back to the canvas, unless the choice opened something to type in.
+          requestAnimationFrame(() => {
+            if (document.activeElement === document.body) {
+              container.current?.focus({ preventScroll: true });
+            }
+          });
+        }}
+      />
     </div>
   );
 }

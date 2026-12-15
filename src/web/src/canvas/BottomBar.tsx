@@ -17,6 +17,7 @@ import {
 import { useCanEdit, useMapState, useMapStore, useRoom, useUi } from '../room/RoomContext';
 import { RunButton } from '../runs/RunButton';
 import { NodeInfoMenu } from './NodeInfoMenu';
+import { NotesMenu } from './NotesMenu';
 import { strings } from '../strings';
 import { LayoutMenu } from './LayoutMenu';
 
@@ -122,6 +123,7 @@ export function BottomBar() {
           onClick={actions.toggleBranchColors}
         />
       </Tooltip>
+      <NotesMenu className={styles.button} />
       <NodeInfoMenu className={mergeClasses(styles.button, styles.wideOnly)} />
       {canEdit && (
         <>

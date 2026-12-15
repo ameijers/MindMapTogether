@@ -1,5 +1,5 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import { readNodeInfo, type NodeInfo } from '../canvas/nodeInfo';
+import { readNodeInfo, readNoteLength, type NodeInfo, type NoteLength } from '../canvas/nodeInfo';
 import type { ImageFormat } from '../export/mapImage';
 import { nodeTypes, type NodeType, type Position, type SourceRef } from '../map/types';
 import type { Timeline } from '../history/timeline';
@@ -64,6 +64,10 @@ export interface UiState {
   readonly filters: Filters;
   readonly highlighted: ReadonlySet<string>;
   readonly newLink: { readonly fromId: string; readonly toId: string } | null;
+  /** The right-click menu of a node, at a place on the screen. */
+  readonly nodeMenu: { readonly nodeId: string; readonly x: number; readonly y: number } | null;
+  /** A link chosen from the menu waits for the node it goes to. */
+  readonly linkFrom: string | null;
   /** A node that follows the pointer, with the place where it is now. */
   readonly dragged: { readonly nodeId: string; readonly position: Position } | null;
   readonly dropTargetId: string | null;
@@ -97,6 +101,8 @@ export interface UiState {
   readonly branchColors: boolean;
   /** What node cards show besides their label. A personal choice, kept in the browser. */
   readonly nodeInfo: NodeInfo;
+  /** How much of the notes cards show, when they show the notes. */
+  readonly noteLength: NoteLength;
   /** The slide that is shown while somebody presents the map; null otherwise. */
   readonly slide: number | null;
   /** The history being played back; null otherwise. */
@@ -128,6 +134,8 @@ export function createUiStore(isWide: boolean): UiStore {
     filters: noFilters,
     highlighted: new Set(),
     newLink: null,
+    nodeMenu: null,
+    linkFrom: null,
     dragged: null,
     dropTargetId: null,
     rightTab: 'chat',
@@ -145,13 +153,14 @@ export function createUiStore(isWide: boolean): UiStore {
     search: null,
     branchColors: readBranchColors(),
     nodeInfo: readNodeInfo(),
+    noteLength: readNoteLength(),
     slide: null,
     playback: null,
   }));
 }
 
 /** Whether a notice says something went wrong or something was done. */
-export type NoticeIntent = 'warning' | 'success';
+export type NoticeIntent = 'warning' | 'success' | 'info';
 
 /** Shows a short message at the top; by default a warning. */
 export function notify(ui: UiStore, text: string, intent: NoticeIntent = 'warning'): void {

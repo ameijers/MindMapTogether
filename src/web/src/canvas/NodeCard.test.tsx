@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { layoutMap } from '../map/layoutMap';
@@ -176,6 +176,28 @@ describe('NodeCard', () => {
     room.actions.select('a');
     expect(await screen.findByText(strings.priorities.High)).toBeInTheDocument();
     expect(screen.getByText('money')).toBeInTheDocument();
+  });
+
+  it('shows the first line of the notes, all of them, or none', async () => {
+    const { room } = await renderNode(
+      node('a', 'root', { body: 'Before the summer\n\n- with **money**' }),
+    );
+
+    room.actions.setNotes('short');
+    expect(await screen.findByText('Before the summer')).toBeInTheDocument();
+
+    room.actions.setNotes('full');
+    expect(
+      await screen.findByText(
+        (_, element) => element?.textContent === 'Before the summer\nwith money',
+      ),
+    ).toBeInTheDocument();
+
+    room.actions.setNotes('off');
+    await waitFor(() => {
+      expect(screen.queryByText(/Before the summer/)).not.toBeInTheDocument();
+    });
+    expect(room.ui.getState().nodeInfo.has('notes')).toBe(false);
   });
 
   it('cancels with Escape', async () => {

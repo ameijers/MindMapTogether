@@ -284,7 +284,8 @@ internal sealed partial class TurnAgent(
     {
         var text = new StringBuilder("The map as it is now:\n")
             .Append(round.Untrusted.Wrap(MapOutline.OfMap(
-                state, round.Aliases, services.Options.MaxMapTokens, acceptedOnly: turn.Agent.KeepsOutcome)))
+                state, round.Aliases, services.Options.MaxMapTokens, acceptedOnly: turn.Agent.KeepsOutcome,
+                withNoteStarts: true)))
             .Append('\n');
         if (turn.Agent.KeepsOutcome)
         {
@@ -358,8 +359,10 @@ internal sealed partial class TurnAgent(
 
         if (branch is not null)
         {
-            text.Append("Work only below this node:\n")
-                .Append(round.Untrusted.Wrap(MapOutline.Line(branch, round.Aliases, withBody: true)))
+            // The whole branch with its notes, so that new ideas build on what is in it already.
+            text.Append("Work only below this node; this is what is in it now:\n")
+                .Append(round.Untrusted.Wrap(MapOutline.OfBranch(
+                    state, branch, round.Aliases, services.Options.MaxMapTokens / 4, int.MaxValue)))
                 .Append("\nAt the same time, others are working below these nodes:\n")
                 .Append(round.Untrusted.Wrap(string.Join('\n', parts.Select(part => part.Branch).OfType<Node>()
                     .Where(other => other.Id != branch.Id)

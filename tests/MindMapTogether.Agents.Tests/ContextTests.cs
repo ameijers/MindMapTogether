@@ -44,6 +44,28 @@ public sealed class ContextTests : IDisposable
     }
 
     [Fact]
+    public async Task Outline_shows_the_start_of_the_notes_when_the_whole_tree_fits_with_them()
+    {
+        var note = string.Join(' ', Enumerable.Repeat("Hot soup every Friday,", 10));
+        await _fixture.AddNodeAsync("a", "Food", body: note);
+        await _fixture.AddNodeAsync("b", "Soup", "a", body: "Cheap");
+        var state = await _fixture.StateAsync();
+
+        var roomy = MapOutline.OfMap(state, new NodeAliases(), 1_000, withNoteStarts: true);
+        roomy.ShouldContain("- n2 [Idea] Food: Hot soup every Friday,");
+        roomy.ShouldContain("…");
+        roomy.ShouldContain("- n3 [Idea] Soup: Cheap");
+        roomy.Length.ShouldBeLessThan(note.Length + 100);
+
+        // Without room for the notes, all nodes still come first.
+        var tight = MapOutline.OfMap(state, new NodeAliases(), 25, withNoteStarts: true);
+        tight.ShouldContain("n3 [Idea] Soup");
+        tight.ShouldNotContain("Cheap");
+
+        MapOutline.OfMap(state, new NodeAliases(), 1_000).ShouldNotContain("Cheap");
+    }
+
+    [Fact]
     public async Task Outline_shows_groups_and_extra_parents()
     {
         await _fixture.AddNodeAsync("a", "Food");

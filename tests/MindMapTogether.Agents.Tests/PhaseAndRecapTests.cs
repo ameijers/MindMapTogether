@@ -131,7 +131,7 @@ public sealed class PhaseAndRecapTests : IDisposable
             }
 
             await both.Task.WaitAsync(TimeSpan.FromSeconds(20), cancel);
-            var task = call.Input.Split("Work only below this node:")[1].Split("others are working below these nodes:");
+            var task = call.Input.Split("Work only below this node; this is what is in it now:")[1].Split("others are working below these nodes:");
             var (parent, own, other) = task[0].Contains("Food", StringComparison.Ordinal)
                 ? ("n2", "Food", "Price")
                 : ("n4", "Price", "Food");

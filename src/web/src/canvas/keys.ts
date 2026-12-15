@@ -49,6 +49,14 @@ export function handleKey(
     return true;
   }
 
+  // A link chosen from a node's menu waits for the node it goes to.
+  if (key === 'Escape' && actions.cancelLink()) {
+    return true;
+  }
+  if (key === 'Enter' && !shiftKey && selectedNodeId !== null && actions.linkTo(selectedNodeId)) {
+    return true;
+  }
+
   if (key === 'Escape') {
     if (selectedNodeId === null && selectedLinkId === null) {
       return false;

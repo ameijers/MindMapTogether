@@ -29,7 +29,7 @@ import { useCanEdit, useMapStore, useRoom, useUi } from '../room/RoomContext';
 import { strings } from '../strings';
 import { formatDue, isOverdue, taskOf } from '../tasks/tasks';
 import type { NodeData } from './nodeData';
-import { notePreview, type NodeInfoItem } from './nodeInfo';
+import { noteText, type NodeInfoItem } from './nodeInfo';
 import { NodeEditor } from './NodeEditor';
 import { nodeLook } from './nodeLook';
 
@@ -252,10 +252,15 @@ const useStyles = makeStyles({
   },
   note: {
     ...clampLines(2),
+    whiteSpace: 'pre-line',
     marginTop: tokens.spacingVerticalXXS,
     color: tokens.colorNeutralForeground3,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
+  },
+  // All of the notes, up to a few lines; the details show the rest.
+  fullNote: {
+    ...clampLines(6),
   },
   progress: {
     display: 'flex',
@@ -291,7 +296,8 @@ export function NodeCard({ data }: NodeCardProps) {
   // The selected node shows everything, apart from the notes that its details show in full; the
   // rest shows what this person chose.
   const shows = (item: NodeInfoItem) => info.has(item) || (isSelected && item !== 'notes');
-  const note = shows('notes') && !isRoot ? notePreview(node.body) : null;
+  const noteLength = useUi((ui) => ui.noteLength);
+  const note = shows('notes') && !isRoot ? noteText(node.body, noteLength) : null;
 
   const lookOf = useLookOf();
   const { icon: Icon, color, line } = nodeLook[node.type];
@@ -390,7 +396,11 @@ export function NodeCard({ data }: NodeCardProps) {
           </div>
         )}
       </div>
-      {note && <div className={styles.note}>{note}</div>}
+      {note && (
+        <div className={mergeClasses(styles.note, noteLength === 'full' && styles.fullNote)}>
+          {note}
+        </div>
+      )}
       {isTask && shows('task') && task && (task.owner ?? task.dueDate) && (
         <div className={styles.meta}>
           {task.owner}

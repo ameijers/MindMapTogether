@@ -8,11 +8,19 @@ internal static class MapOutline
 {
     private const int MaxBodyLength = 300;
 
+    /// <summary>The start of an explanation, when there is room for it next to the whole tree.</summary>
+    private const int ShortBodyLength = 100;
+
     /// <summary>The complete tree and its cross-links. What doesn't fit is left out, deepest levels first.</summary>
     /// <param name="acceptedOnly">Without what people have not decided about yet.</param>
     /// <param name="withBodies">With the explanation of every node.</param>
+    /// <param name="withNoteStarts">
+    /// With the start of every explanation, but only when the whole tree fits with them: seeing all
+    /// nodes matters more than seeing their notes.
+    /// </param>
     public static string OfMap(
-        MapState state, NodeAliases aliases, int maxTokens, bool acceptedOnly = false, bool withBodies = false)
+        MapState state, NodeAliases aliases, int maxTokens, bool acceptedOnly = false, bool withBodies = false,
+        bool withNoteStarts = false)
     {
         if (acceptedOnly)
         {
@@ -25,8 +33,16 @@ internal static class MapOutline
             };
         }
 
-        var (tree, tokensLeft) = Write(
-            state, state.Nodes[state.RootNodeId], aliases, maxTokens, int.MaxValue, withBodies);
+        var root = state.Nodes[state.RootNodeId];
+        var (tree, tokensLeft, isComplete) = withBodies
+            ? Write(state, root, aliases, maxTokens, int.MaxValue, MaxBodyLength)
+            : withNoteStarts
+                ? Write(state, root, aliases, maxTokens, int.MaxValue, ShortBodyLength)
+                : (string.Empty, 0, false);
+        if (!withBodies && !isComplete)
+        {
+            (tree, tokensLeft, _) = Write(state, root, aliases, maxTokens, int.MaxValue, bodyLength: 0);
+        }
 
         var text = new StringBuilder(tree);
         foreach (var edge in state.Edges.Values.Where(edge => edge.IsActive()).OrderBy(edge => edge.Id, StringComparer.Ordinal))
@@ -46,13 +62,19 @@ internal static class MapOutline
 
     /// <summary>One branch, with the explanation of every node.</summary>
     public static string OfBranch(MapState state, Node node, NodeAliases aliases, int maxTokens, int depth) =>
-        Write(state, node, aliases, maxTokens, depth, withBodies: true).Text;
+        Write(state, node, aliases, maxTokens, depth, MaxBodyLength).Text;
 
     /// <summary>One node on one line.</summary>
     /// <param name="state">When given, also the group the node is in and the other nodes it is under.</param>
-    public static string Line(Node node, NodeAliases aliases, bool withBody, MapState? state = null)
+    public static string Line(Node node, NodeAliases aliases, bool withBody, MapState? state = null) =>
+        Line(node, aliases, withBody ? MaxBodyLength : 0, state);
+
+    /// <param name="bodyLength">How much of the explanation; 0 for none.</param>
+    private static string Line(Node node, NodeAliases aliases, int bodyLength, MapState? state)
     {
-        var body = withBody && node.Body is { Length: > 0 } text ? $": {Shorten(UntrustedText.OneLine(text))}" : null;
+        var body = bodyLength > 0 && node.Body is { Length: > 0 } text
+            ? $": {Shorten(UntrustedText.OneLine(text), bodyLength)}"
+            : null;
         return $"{aliases.Of(node.Id)} [{node.Type}] {UntrustedText.OneLine(node.Label)}"
             + (node.Priority is { } priority ? $" (priority {priority})" : null)
             + Task(node)
@@ -80,8 +102,9 @@ internal static class MapOutline
                 + (task.DueDate is { } due ? $", due {due:yyyy-MM-dd}" : null) + ")"
             : null;
 
-    private static (string Text, int TokensLeft) Write(
-        MapState state, Node start, NodeAliases aliases, int maxTokens, int maxDepth, bool withBodies)
+    /// <returns>The text, the tokens that are left, and whether every node is in it.</returns>
+    private static (string Text, int TokensLeft, bool IsComplete) Write(
+        MapState state, Node start, NodeAliases aliases, int maxTokens, int maxDepth, int bodyLength)
     {
         var childrenOf = state.Nodes.Values
             .Where(node => node.IsActive() && node.ParentId is not null)
@@ -92,12 +115,14 @@ internal static class MapOutline
         var lines = new Dictionary<string, string>(StringComparer.Ordinal);
         var queue = new Queue<(Node Node, int Depth)>([(start, 0)]);
         var tokensLeft = maxTokens;
+        var isComplete = true;
         while (queue.TryDequeue(out var item))
         {
-            var line = $"{new string(' ', item.Depth * 2)}- {Line(item.Node, aliases, withBodies, state)}";
+            var line = $"{new string(' ', item.Depth * 2)}- {Line(item.Node, aliases, bodyLength, state)}";
             tokensLeft -= UntrustedText.Tokens(line);
             if (tokensLeft < 0 && lines.Count > 0)
             {
+                isComplete = false;
                 break;
             }
 
@@ -129,12 +154,12 @@ internal static class MapOutline
             }
         }
 
-        return (text.ToString(), Math.Max(tokensLeft, 0));
+        return (text.ToString(), Math.Max(tokensLeft, 0), isComplete && tokensLeft >= 0);
     }
 
     private static string? Suggested(SuggestionStatus status, Actor by) =>
         status == SuggestionStatus.Proposed ? $" (suggested by {UntrustedText.OneLine(by.DisplayName)}, not accepted yet)" : null;
 
-    private static string Shorten(string text) =>
-        text.Length <= MaxBodyLength ? text : $"{text[..MaxBodyLength]}…";
+    private static string Shorten(string text, int length) =>
+        text.Length <= length ? text : $"{text[..length]}…";
 }

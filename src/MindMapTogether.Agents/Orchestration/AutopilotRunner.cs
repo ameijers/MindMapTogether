@@ -173,7 +173,7 @@ internal sealed partial class AutopilotRunner(
         var run = round.Work!;
         using var client = models.Connect(
             round, state.Phase, _options.LightDeployment, AgentRegistry.FacilitatorId);
-        var outline = round.Untrusted.Wrap(MapOutline.OfMap(state, round.Aliases, _options.MaxMapTokens));
+        var outline = round.Untrusted.Wrap(MapOutline.OfMap(state, round.Aliases, _options.MaxMapTokens, withNoteStarts: true));
         var branch = run.FocusNodeId is { } id && state.FindActiveNode(id) is { } focus
             ? $"\nThe team may only work on this node and what is below it:\n{round.Untrusted.Wrap(MapOutline.Line(focus, round.Aliases, withBody: true))}"
             : null;

@@ -48,10 +48,33 @@ export function isSameInfo(a: NodeInfo, b: NodeInfo): boolean {
   return a.size === b.size && [...a].every((item) => b.has(item));
 }
 
-/** The first line of the notes as plain text, for a glance on the card. */
-export function notePreview(body: string | null): string | null {
-  const line = body
-    ?.split('\n')
+/** How much of the notes a card shows when it shows them: the first line, or all of it. */
+export const noteLengths = ['short', 'full'] as const;
+export type NoteLength = (typeof noteLengths)[number];
+
+const lengthKey = 'mindmap.noteLength';
+
+export function readNoteLength(): NoteLength {
+  try {
+    const saved = localStorage.getItem(lengthKey);
+    return saved === 'full' ? 'full' : 'short';
+  } catch {
+    return 'short';
+  }
+}
+
+export function saveNoteLength(length: NoteLength): void {
+  try {
+    localStorage.setItem(lengthKey, length);
+  } catch {
+    // Then the choice lasts until the page is closed.
+  }
+}
+
+/** The lines of the notes with text, as plain text: no Markdown marks or link addresses. */
+function plainLines(body: string | null): string[] {
+  return (body ?? '')
+    .split('\n')
     .map((text) =>
       text
         .replace(/^\s*(?:[-*+]|\d+\.|#{1,6}|>)\s+/, '')
@@ -59,6 +82,19 @@ export function notePreview(body: string | null): string | null {
         .replace(/[*_`~]/g, '')
         .trim(),
     )
-    .find((text) => text.length > 0);
-  return line ?? null;
+    .filter((text) => text.length > 0);
+}
+
+/** The first line of the notes as plain text, for a glance on the card. */
+export function notePreview(body: string | null): string | null {
+  return plainLines(body)[0] ?? null;
+}
+
+/** The notes as plain text, one line per line with text; the card cuts it off when it is long. */
+export function noteText(body: string | null, length: NoteLength): string | null {
+  if (length === 'short') {
+    return notePreview(body);
+  }
+  const lines = plainLines(body);
+  return lines.length > 0 ? lines.join('\n') : null;
 }

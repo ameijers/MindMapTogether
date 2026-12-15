@@ -55,6 +55,11 @@ describe('Room', () => {
     expect(
       screen.getByRole('button', { name: strings.room.phaseOf('Diverge', 2) }),
     ).toHaveAttribute('aria-current', 'step');
+    expect(
+      within(screen.getByRole('navigation', { name: strings.room.phase })).getByText(
+        strings.phases.Diverge.goal,
+      ),
+    ).toBeVisible();
     expect(screen.getAllByLabelText(strings.room.suggestionCount(1))).not.toHaveLength(0);
   });
 

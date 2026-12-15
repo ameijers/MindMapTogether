@@ -4,7 +4,10 @@ import {
   isSameInfo,
   nodeInfoPresets,
   notePreview,
+  noteText,
   readNodeInfo,
+  readNoteLength,
+  saveNoteLength,
   saveNodeInfo,
 } from './nodeInfo';
 
@@ -28,6 +31,21 @@ describe('nodeInfo', () => {
 
     localStorage.setItem('mindmap.nodeInfo', 'not json');
     expect(readNodeInfo()).toEqual(defaultNodeInfo);
+  });
+
+  it('keeps how much of the notes to show, the first line until somebody chooses', () => {
+    expect(readNoteLength()).toBe('short');
+    saveNoteLength('full');
+    expect(readNoteLength()).toBe('full');
+    localStorage.setItem('mindmap.noteLength', 'everything');
+    expect(readNoteLength()).toBe('short');
+  });
+
+  it('gives all of the notes as plain lines, or only the first', () => {
+    const body = '## Plan\n\n- **First** step\n- See [the list](https://example.com)';
+    expect(noteText(body, 'full')).toBe('Plan\nFirst step\nSee the list');
+    expect(noteText(body, 'short')).toBe('Plan');
+    expect(noteText('  \n', 'full')).toBeNull();
   });
 
   it('compares choices regardless of order', () => {

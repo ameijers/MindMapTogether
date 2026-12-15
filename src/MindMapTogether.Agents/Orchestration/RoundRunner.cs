@@ -123,7 +123,7 @@ internal sealed partial class RoundRunner(
         // Somebody can be so quick that the first message is there before the welcome.
         var isNewMap = triggers.Any(trigger => trigger.Kind == AgentTriggerKind.NewMap);
         var order = isNewMap
-            ? new SpeakingOrder([.. agents.Where(agent => agent.Id == AgentRegistry.FacilitatorId)], [])
+            ? new SpeakingOrder([.. FirstOnNewMap(agents)], [])
             : ChatRules.Decide(news, agents);
 
         // Somebody who mentions an agent goes first. Otherwise the new phase is what people want to see.
@@ -369,6 +369,15 @@ internal sealed partial class RoundRunner(
         agents.FirstOrDefault(agent => agent.LeadsPhase == phase
             && agent.Id != AgentRegistry.FacilitatorId
             && (hasSources || !agent.NeedsSources));
+
+    /// <summary>
+    /// A new map: the Facilitator welcomes people, suggests the first branches and asks what it needs
+    /// to know; then the lead of Diverge adds a few angles that nobody had in mind yet.
+    /// </summary>
+    private static IEnumerable<AgentDefinition> FirstOnNewMap(IReadOnlyList<AgentDefinition> agents) =>
+        agents.Where(agent => agent.Id == AgentRegistry.FacilitatorId)
+            .Concat(agents.Where(agent => agent.LeadsPhase == Phase.Diverge
+                && agent.Id != AgentRegistry.FacilitatorId).Take(1));
 
     /// <summary>When ideas are wanted: the main branches with the least in them.</summary>
     private List<string> BranchesToStartWith(MapState state, AgentDefinition lead)
