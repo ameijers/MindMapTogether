@@ -80,7 +80,6 @@ export const strings = {
     failed: 'Something went wrong.',
     none: 'None',
     you: 'You',
-    comingLater: 'Coming in a later step',
   },
 
   signIn: {
@@ -128,7 +127,6 @@ export const strings = {
     notNow: 'Not now',
     people: 'People on this map',
     peopleHere: (names: string) => `Here now: ${names}`,
-    export: 'Export',
     viewer: 'View only',
     showLeft: 'Show documents and outline',
     hideLeft: 'Hide documents and outline',
@@ -299,6 +297,7 @@ export const strings = {
       `“${title}” disappears for everybody, and the agents can no longer use it. Nodes that are based on it stay, with their quote.`,
     removed: 'This document is no longer on the map.',
     sourceRemoved: 'source removed',
+    sourceImported: 'from the map that this one was imported from',
     textOnly: 'This is the text that the agents can read, without pictures and layout.',
     textFailed: 'The text could not be loaded.',
     passageGone: 'The quote of this source is no longer in the document.',
@@ -545,5 +544,29 @@ export const strings = {
       clearPriority: (label: string) => `Clear the priority of “${label}”`,
       other: 'Another change',
     },
+  },
+
+  /** Files of a map to take away, and a new map from such a file. */
+  exports: {
+    menu: 'Export',
+    hint: 'Only what was accepted. Open suggestions are left out.',
+    busy: 'Making the file…',
+    report: 'Report',
+    word: 'Word document',
+    markdown: 'Markdown',
+    image: 'Image of the map',
+    png: 'PNG',
+    svg: 'SVG',
+    otherTools: 'For other tools',
+    json: 'Map file (JSON), to import again',
+    opml: 'Outline (OPML)',
+    failed: 'The file could not be made. Try again in a moment.',
+    imageFailed: 'The image of the map could not be made, so the report is without it.',
+    needsServer: 'This needs the server. In the demo, only the images work.',
+    import: 'Import a map',
+    importHint: 'Start a new map from a map file (JSON) that was exported from MindMapTogether.',
+    importing: 'Importing…',
+    importFailed: (reason: string) => `This map could not be imported. ${reason}`,
+    importNotReached: 'The server could not be reached. Try again in a moment.',
   },
 } as const;

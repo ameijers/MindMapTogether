@@ -6,6 +6,9 @@
     <PackageReference Include="Aspire.Hosting.Testing" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
+    <!-- To open and validate the Word export. Under an alias, because its namespace "DocumentFormat" would hide our own type of that name. -->
+    <PackageReference Include="DocumentFormat.OpenXml" Aliases="OpenXml" />
+    <PackageReference Include="DocumentFormat.OpenXml.Framework" Aliases="OpenXml" />
   </ItemGroup>
 
   <!-- The same API and clients as in the API tests, but then with a real database. -->
@@ -15,6 +18,7 @@
     <Compile Include="../MindMapTogether.Api.Tests/TestTokens.cs" Link="Api/TestTokens.cs" />
     <Compile Include="../MindMapTogether.Application.Tests/InMemory/InMemoryMapStore.cs" Link="Api/InMemoryMapStore.cs" />
     <Compile Include="../MindMapTogether.Application.Tests/InMemory/InMemoryDocuments.cs" Link="Api/InMemoryDocuments.cs" />
+    <Compile Include="../MindMapTogether.Application.Tests/Export/SampleMap.cs" Link="Export/SampleMap.cs" />
   </ItemGroup>
 
   <ItemGroup>

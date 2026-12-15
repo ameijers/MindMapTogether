@@ -26,6 +26,10 @@ import { BudgetForm } from './BudgetForm';
 import { budgetState, sumBy, type CostRow } from './overview';
 
 const useStyles = makeStyles({
+  // On a phone the amount says enough, and the top bar needs the room.
+  icon: {
+    '@media (max-width: 480px)': { display: 'none' },
+  },
   nearlyUsed: {
     color: tokens.colorPaletteDarkOrangeForeground1,
   },
@@ -83,7 +87,7 @@ export function CostMeter() {
       <PopoverTrigger disableButtonEnhancement>
         <Button
           appearance="subtle"
-          icon={<MoneyRegular />}
+          icon={{ children: <MoneyRegular />, className: styles.icon }}
           className={mergeClasses(state !== 'fine' && styles[state])}
           aria-label={strings.cost.button(amount, strings.cost.states[state])}
         >

@@ -12,7 +12,6 @@ import {
   Tooltip,
 } from '@fluentui/react-components';
 import {
-  ArrowExportRegular,
   ArrowLeftRegular,
   PanelLeftContractRegular,
   PanelLeftExpandRegular,
@@ -21,6 +20,7 @@ import {
 } from '@fluentui/react-icons';
 import { useNavigate } from 'react-router';
 import { CostMeter } from '../cost/CostMeter';
+import { ExportMenu } from '../export/ExportMenu';
 import { strings } from '../strings';
 import { PhaseStepper } from './PhaseStepper';
 import { useLive, useMapStore, useRoom, useUi } from './RoomContext';
@@ -101,13 +101,7 @@ export function TopBar() {
           <People />
         </span>
         <CostMeter />
-        <span className={styles.optional}>
-          <Tooltip content={strings.common.comingLater} relationship="description">
-            <Button appearance="subtle" icon={<ArrowExportRegular />} disabledFocusable>
-              {strings.room.export}
-            </Button>
-          </Tooltip>
-        </span>
+        <ExportMenu />
         <Tooltip content={rightLabel} relationship="label">
           <Button
             appearance="subtle"

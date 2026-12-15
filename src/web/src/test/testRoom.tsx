@@ -138,6 +138,9 @@ export function fakeBackend(api: Partial<MapApi> = {}) {
       readDocumentAgain: () => Promise.resolve(),
       draftFromDocument: () => Promise.resolve(),
       deleteDocument: () => Promise.resolve(),
+      exportMap: (_mapId, format) =>
+        Promise.resolve({ content: new Blob(['file']), fileName: `Coffee bar.${format}` }),
+      importMap: () => Promise.resolve(mapInfo),
       ...api,
     },
     connect: (_, listener) => {

@@ -7,6 +7,8 @@ import type {
   DocumentChange,
   DocumentList,
   DocumentText,
+  ExportedFile,
+  ExportFormat,
   JoinedMap,
   MapInfo,
   MapSettings,
@@ -55,6 +57,10 @@ export interface MapApi {
   /** Asks the Facilitator for first branches. They arrive as suggestions. */
   readonly draftFromDocument: (mapId: string, documentId: string) => Promise<void>;
   readonly deleteDocument: (mapId: string, documentId: string) => Promise<void>;
+  /** Only what was accepted. A Word report can take a PNG of the map along. */
+  readonly exportMap: (mapId: string, format: ExportFormat, image?: Blob) => Promise<ExportedFile>;
+  /** A new map of this person, from a file that exportMap made as JSON. */
+  readonly importMap: (file: File) => Promise<MapInfo>;
 }
 
 export type ConnectionStatus =

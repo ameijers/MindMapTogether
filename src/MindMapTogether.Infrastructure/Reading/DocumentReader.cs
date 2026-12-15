@@ -3,9 +3,11 @@ using Azure.AI.ContentUnderstanding;
 using Azure.Identity;
 using Microsoft.Extensions.Options;
 using MindMapTogether.Application.Documents;
-using MindMapTogether.Domain.Documents;
 using MindMapTogether.Infrastructure.Foundry;
 using DocumentPage = MindMapTogether.Application.Documents.DocumentPage;
+
+// "DocumentFormat" is also the namespace of the Open XML SDK, which wins from our type.
+using FileFormat = MindMapTogether.Domain.Documents.DocumentFormat;
 
 namespace MindMapTogether.Infrastructure.Reading;
 
@@ -35,23 +37,23 @@ internal sealed class DocumentReader : IDocumentReader
     public bool IsAvailable => _client is not null;
 
     public async Task<DocumentText> ReadAsync(
-        DocumentFormat format, byte[] content, string? contentType, CancellationToken cancellationToken) =>
+        FileFormat format, byte[] content, string? contentType, CancellationToken cancellationToken) =>
         format switch
         {
-            DocumentFormat.WebPage => OnePage(await WebPage.ReadAsync(content, contentType, cancellationToken)),
-            DocumentFormat.Markdown or DocumentFormat.Text => OnePage(new DocumentText(
+            FileFormat.WebPage => OnePage(await WebPage.ReadAsync(content, contentType, cancellationToken)),
+            FileFormat.Markdown or FileFormat.Text => OnePage(new DocumentText(
                 [new DocumentPage(null, FileTypes.DecodeText(content)
                     ?? throw new DocumentProblemException("There is no text in this document."))])),
             _ => await AnalyzeAsync(format, content, cancellationToken),
         };
 
     private async Task<DocumentText> AnalyzeAsync(
-        DocumentFormat format, byte[] content, CancellationToken cancellationToken)
+        FileFormat format, byte[] content, CancellationToken cancellationToken)
     {
         var client = _client ?? throw new InvalidOperationException("The Foundry resource is not configured.");
 
         // One page more than the limit shows whether there is more. Only a PDF costs enough for that.
-        ContentRange? range = format == DocumentFormat.Pdf ? ContentRange.Pages(1, _options.MaxPages + 1) : null;
+        ContentRange? range = format == FileFormat.Pdf ? ContentRange.Pages(1, _options.MaxPages + 1) : null;
         AnalysisResult result;
         try
         {
@@ -70,7 +72,7 @@ internal sealed class DocumentReader : IDocumentReader
         return result.Contents.OfType<DocumentContent>().FirstOrDefault() is { Markdown: { } markdown } document
             ? ToText(format, markdown, [.. (document.Pages ?? []).Select(page => new PageStart(
                 page.PageNumber, page.Spans?.Count > 0 ? page.Spans.Min(span => span.Offset) : null))],
-                format == DocumentFormat.PowerPoint ? SlideNumbers.WithText(content) : [])
+                format == FileFormat.PowerPoint ? SlideNumbers.WithText(content) : [])
             : throw new DocumentProblemException("There is no text in this document.");
     }
 
@@ -79,14 +81,14 @@ internal sealed class DocumentReader : IDocumentReader
 
     /// <param name="slideNumbers">The slides that have text, according to the file itself.</param>
     internal DocumentText ToText(
-        DocumentFormat format, string markdown, IReadOnlyList<PageStart> pages, IReadOnlyList<int> slideNumbers)
+        FileFormat format, string markdown, IReadOnlyList<PageStart> pages, IReadOnlyList<int> slideNumbers)
     {
-        var paid = format != DocumentFormat.Pdf
+        var paid = format != FileFormat.Pdf
             ? Math.Max(1, (markdown.Length + DocumentOptions.CharactersPerPage - 1) / DocumentOptions.CharactersPerPage)
             : Math.Max(pages.Count, 1);
 
         // For slides the service only says where they end.
-        if (format == DocumentFormat.PowerPoint && pages.Count == 0)
+        if (format == FileFormat.PowerPoint && pages.Count == 0)
         {
             var slides = markdown.Split(ServiceMarkdown.PageBreak);
             // No number is better than a wrong one.
@@ -98,7 +100,7 @@ internal sealed class DocumentReader : IDocumentReader
         }
 
         // The service also counts pages in a Word file, but people would not find those page numbers.
-        if (format == DocumentFormat.Word || pages.Count == 0)
+        if (format == FileFormat.Word || pages.Count == 0)
         {
             return OnePage(new DocumentText([new DocumentPage(null, ServiceMarkdown.Clean(markdown))], PaidPages: paid));
         }
@@ -126,10 +128,10 @@ internal sealed class DocumentReader : IDocumentReader
             };
     }
 
-    private static string ContentTypeOf(DocumentFormat format) => format switch
+    private static string ContentTypeOf(FileFormat format) => format switch
     {
-        DocumentFormat.Word => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        DocumentFormat.PowerPoint => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        FileFormat.Word => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        FileFormat.PowerPoint => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         _ => "application/pdf",
     };
 }

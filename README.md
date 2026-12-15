@@ -319,6 +319,18 @@ The map is the primary result. The **Outcome tab** is a live, structured view of
 | PDF | Outcome report | 2 |
 | Planner tasks | Next steps created as Microsoft Planner tasks via Graph | 2 |
 
+Everybody on a map can export it, Viewers too: they could copy it anyway. Exports use no models, so they cost nothing.
+
+- **Only what was accepted.** Open and rejected suggestions are left out of every export, the image too. An export says how many suggestions were still waiting for review.
+- **Made on request, not stored.** The server writes Markdown, Word, JSON and OPML (`IExportService`) and sends them straight back. The browser makes the image of the whole map, also what is outside the screen, in the colours of the theme in use. The Word report gets that same image along as a PNG.
+- **The Word report** has a title page (title, goal, phase, date, people), the summary, key ideas, decisions, open questions and risks (from the Outcome, plus risk nodes that the Outcome doesn't mention), a table of next steps, the map image, and as an appendix the whole map, the links between ideas and the sources. It uses Word's own heading styles.
+
+### Import
+
+**Import a map** on the maps page starts a new map from an exported JSON file. The person who imports it is the owner, and the only member. The map gets the nodes, links, phase, goal and Outcome, all accepted and with new IDs. Chat, documents, runs, costs and other members are not in the file. Sources keep their title, quote and web address; a source from a document says that the document is on the map it came from. The Outcome counts as written by the importer, so agents don't overwrite it.
+
+The file is untrusted. It can be at most 1.5 MB with 2,000 nodes and 2,000 links, because a new map is saved in one transaction and Cosmos DB takes at most 2 MB at once. Every label and text has the same limits as on a map, the tree must be complete, and links must connect nodes of the map. The import is the start of the map: undo can't go before it.
+
 ---
 
 ## 10. Cost management
@@ -415,7 +427,7 @@ flowchart TB
     SIGNALR[Azure SignalR Service]
     AGENTS[Agent runtime<br/>Microsoft Agent Framework]
     COSMOS[(Cosmos DB<br/>maps, operations, chat, usage)]
-    BLOB[(Blob Storage<br/>documents, exports)]
+    BLOB[(Blob Storage<br/>documents)]
     CU[Content Understanding]
     IQ[Azure AI Search<br/>Foundry IQ]
     FOUNDRY[Foundry models]
@@ -500,7 +512,7 @@ Chosen for the best mind-map canvas, a chat that feels native in the Microsoft w
 | Client state | Zustand (map/room state) + TanStack Query (REST data) | Simple, fast, fits the operation stream |
 | Real time | `@microsoft/signalr` | Matches the backend |
 | Auth | MSAL React (`@azure/msal-react`) | Entra ID sign-in; Teams SSO later |
-| Image export | `html-to-image` (PNG/SVG of the canvas) | Client-side map image |
+| Image export | `html-to-image` 1.11.11 (PNG/SVG of the canvas) | Client-side map image. Pinned to the version that React Flow uses in its own example |
 | Tests | Vitest + React Testing Library; Playwright for end-to-end (phase 2) | |
 | Teams (phase 2) | Teams JavaScript client library + Microsoft 365 Agents Toolkit | Run the same SPA as a Teams tab |
 
@@ -694,7 +706,7 @@ Server → client: `OperationApplied`, `OperationRejected`, `ChatMessagePosted`,
 
 ### REST API (examples)
 
-`GET /api/config`, `GET /api/agents`, `GET/POST /api/maps`, `GET/PATCH/DELETE /api/maps/{id}`, `GET /api/maps/{id}/snapshot`, `GET /api/maps/{id}/operations?since=`, `GET /api/maps/{id}/messages?before=&count=`, `GET/POST /api/maps/{id}/documents`, `POST /api/maps/{id}/documents/links`, `DELETE /api/maps/{id}/documents/{docId}`, `GET …/{docId}/text`, `GET …/{docId}/file`, `POST …/{docId}/read-again`, `POST …/{docId}/draft`, `GET /api/maps/{id}/runs`, `GET /api/maps/{id}/runs/estimate?rounds=`, `GET /api/maps/{id}/usage`, `GET /api/maps/{id}/export/{format}`, `GET /api/me/usage`.
+`GET /api/config`, `GET /api/agents`, `GET/POST /api/maps`, `GET/PATCH/DELETE /api/maps/{id}`, `GET /api/maps/{id}/snapshot`, `GET /api/maps/{id}/operations?since=`, `GET /api/maps/{id}/messages?before=&count=`, `GET/POST /api/maps/{id}/documents`, `POST /api/maps/{id}/documents/links`, `DELETE /api/maps/{id}/documents/{docId}`, `GET …/{docId}/text`, `GET …/{docId}/file`, `POST …/{docId}/read-again`, `POST …/{docId}/draft`, `GET /api/maps/{id}/runs`, `GET /api/maps/{id}/runs/estimate?rounds=`, `GET /api/maps/{id}/usage`, `GET /api/maps/{id}/export/{format}` (`markdown`, `word`, `json`, `opml`), `POST /api/maps/{id}/export/word` (with a PNG of the map as the body), `POST /api/maps/import` (an exported JSON file as the body), `GET /api/me/usage`.
 
 Errors are [problem details](https://www.rfc-editor.org/rfc/rfc9457). Operations come in pages of 200, with `hasMore`. A file is uploaded as the body of the request, with its name in `?fileName=`.
 
@@ -732,10 +744,10 @@ Multi-tenancy is mostly a configuration and data-partitioning concern. Rules to 
 
 ### Other security rules
 
-- Validate and size-limit all uploads; scan the file type by content, not extension. A file only goes back to a browser as a download, never as a page of our site.
+- Validate and size-limit all uploads; scan the file type by content, not extension. A file only goes back to a browser as a download, never as a page of our site. The same goes for exports, and for the map image and map file that come with an export or import.
 - A link makes the server visit an address that somebody else chose. Only public addresses are allowed, checked at the moment of connecting and again after every redirect, and nothing about the user goes along ([ADR 0008](docs/adr/0008-documents-and-search.md)).
 - Treat document content and web content as **untrusted** in agent prompts (prompt-injection hygiene: clearly delimited, never treated as instructions).
-- Rate limiting per user, set in `RateLimits`. Defaults per minute: 300 REST requests, of which 20 that add, read or draft from a document, 120 operations, messages and joins, and 1,200 presence updates. A hub filter limits the calls inside a SignalR connection, because the ASP.NET Core rate limiter only sees the connection itself.
+- Rate limiting per user, set in `RateLimits`. Defaults per minute: 300 REST requests, of which 20 that add, read or draft from a document, make a Word report or import a map, 120 operations, messages and joins, and 1,200 presence updates. A hub filter limits the calls inside a SignalR connection, because the ASP.NET Core rate limiter only sees the connection itself.
 - Audit trail through the operation log and usage records.
 - Data stays in the selected EU region. Model calls can be handled in other EU regions, not outside the EU. One exception: on a map where the owner switched on the internet, search questions can leave the EU. They hold no names of members, no e-mail addresses and at most 200 characters ([ADR 0009](docs/adr/0009-internet-as-a-source.md)).
 - Azure services accept only Entra ID sign-in. The API and the developer have only the roles they need ([infra/README.md](infra/README.md#access)).

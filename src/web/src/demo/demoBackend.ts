@@ -15,6 +15,7 @@ import type {
   TeamRun,
 } from '../map/types';
 import { ApiError } from '../api/httpApi';
+import { strings } from '../strings';
 import { idle, letSpeak, team, type DemoStage } from './demoAgents';
 import { demoFile, demoLink, sampleDocuments } from './demoDocuments';
 import { workTogether } from './demoRun';
@@ -412,6 +413,15 @@ export function createDemoBackend(role: MapRole): Backend {
         tell(mapId, (events) => {
           events.onDocument({ mapId, documentId, status: null, error: null });
         });
+      },
+      // The server makes these files. Images are made in the browser, so they work here too.
+      exportMap: async () => {
+        await wait();
+        throw new ApiError(400, strings.exports.needsServer);
+      },
+      importMap: async () => {
+        await wait();
+        throw new ApiError(400, strings.exports.needsServer);
       },
     },
     connect: (mapId, events) => ({

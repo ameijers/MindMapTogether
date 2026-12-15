@@ -10,6 +10,7 @@ import {
 import { memo, type ReactElement } from 'react';
 import { useLookOf, type AgentLook } from '../agents/agents';
 import type { Actor, MapLink } from '../map/types';
+import { suggestionClass } from '../export/mapImage';
 import { useCanEdit, useRoom, useUi } from '../room/RoomContext';
 import { strings } from '../strings';
 import { aroundPath } from './aroundPath';
@@ -111,6 +112,7 @@ export const LinkEdge = memo(function LinkEdge({ data, ...places }: EdgeProps<Li
             styles.label,
             link.relation === 'Contradicts' && styles.contradicts,
             isSelected && styles.selected,
+            isGhost && suggestionClass,
             'nodrag nopan',
           )}
           style={{

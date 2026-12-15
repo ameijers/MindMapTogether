@@ -33,6 +33,18 @@ internal sealed class InMemoryMapStore
     /// <summary>Makes the store behave as if every operation is too large to save.</summary>
     public bool IsFull { get; set; }
 
+    /// <summary>All maps of all tenants, deleted ones too.</summary>
+    public int MapCount
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _maps.Count;
+            }
+        }
+    }
+
     public void Add(Map map, MapState state) =>
         _maps.Add((map.TenantId, map.Id), new StoredMap { Map = Serialize(map), State = Serialize(state) });
 

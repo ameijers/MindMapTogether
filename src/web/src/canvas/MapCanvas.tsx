@@ -12,6 +12,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/base.css';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { suggestionClass, takePicture } from '../export/mapImage';
 import type { Size } from '../map/layout';
 import { layoutMap } from '../map/layoutMap';
 import { canLink, canMove, predict } from '../map/rules';
@@ -118,6 +119,10 @@ export function MapCanvas() {
           position: { x, y },
           data: item,
           draggable: canEdit && !item.isRoot,
+          // Suggestions and a node that is still being written stay out of an image of the map.
+          ...((item.node.status === 'Proposed' || draft?.nodeId === id) && {
+            className: suggestionClass,
+          }),
           // Without a size a node is hidden at first, and then its text box cannot get the focus.
           ...(measured ? { measured } : { initialWidth: width, initialHeight: height }),
           ...(dragged?.nodeId === id && { zIndex: 10 }),
@@ -125,8 +130,41 @@ export function MapCanvas() {
       }
     }
     return result;
-  }, [shown, data, sizes, canEdit, dragged?.nodeId]);
+  }, [shown, data, sizes, canEdit, dragged?.nodeId, draft?.nodeId]);
   const edges = useMemo(() => edgesOf(state, shown, data), [state, shown, data]);
+
+  // The export menu is outside the canvas; it asks for an image through the UI store.
+  const latest = useRef({ shown, state });
+  useEffect(() => {
+    latest.current = { shown, state };
+  });
+  useEffect(() => {
+    ui.setState({
+      takePicture: async (format) => {
+        // A selected node looks different; the image shows the map as it is.
+        actions.select(null);
+        await nextFrame();
+        await nextFrame();
+        const viewport = container.current?.querySelector<HTMLElement>('.react-flow__viewport');
+        if (!container.current || !viewport) {
+          throw new Error('The map is not on the screen.');
+        }
+        const { shown: places, state: current } = latest.current;
+        const accepted = new Map(
+          [...places].filter(([id]) => findNode(current, id)?.status === 'Accepted'),
+        );
+        return takePicture(
+          viewport,
+          boundsOf(accepted.size > 0 ? accepted : places),
+          format,
+          getComputedStyle(container.current).backgroundColor,
+        );
+      },
+    });
+    return () => {
+      ui.setState({ takePicture: null });
+    };
+  }, [ui, actions]);
 
   const measure = useCallback((changes: NodeChangeset<CanvasNodeType>) => {
     const measurements = changes.getByType('dimensions');
@@ -330,4 +368,12 @@ export function MapCanvas() {
       <ZoomControls />
     </div>
   );
+}
+
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => {
+      resolve();
+    });
+  });
 }

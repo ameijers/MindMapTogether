@@ -7,12 +7,14 @@ using MindMapTogether.Application;
 using MindMapTogether.Application.Agents;
 using MindMapTogether.Application.Chat;
 using MindMapTogether.Application.Documents;
+using MindMapTogether.Application.Export;
 using MindMapTogether.Application.Knowledge;
 using MindMapTogether.Application.Maps;
 using MindMapTogether.Application.Operations;
 using MindMapTogether.Application.Usage;
 using MindMapTogether.Infrastructure.Blobs;
 using MindMapTogether.Infrastructure.Cosmos;
+using MindMapTogether.Infrastructure.Export;
 using MindMapTogether.Infrastructure.Foundry;
 using MindMapTogether.Infrastructure.Knowledge;
 using MindMapTogether.Infrastructure.Reading;
@@ -45,6 +47,7 @@ public static class InfrastructureExtensions
         builder.Services.AddSingleton<IRunRepository, CosmosRunRepository>();
         builder.Services.AddSingleton<IUsageRepository, CosmosUsageRepository>();
         builder.Services.AddSingleton<IDocumentRepository, CosmosDocumentRepository>();
+        builder.Services.AddSingleton<IExportService, ExportService>();
 
         var foundry = builder.Configuration[FoundryChatModelFactory.EndpointSetting];
         builder.Services.AddSingleton<IChatModelFactory>(new FoundryChatModelFactory(foundry));

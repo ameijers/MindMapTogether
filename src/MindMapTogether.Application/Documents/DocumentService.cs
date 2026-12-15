@@ -53,7 +53,7 @@ public sealed class DocumentService(
             return refusal;
         }
 
-        if (await ReadWithLimitAsync(content, cancellationToken) is not { } bytes)
+        if (await Upload.ReadAtMostAsync(content, _options.MaxFileBytes, cancellationToken) is not { } bytes)
         {
             return ServiceResult.Invalid<DocumentInfo>(
                 $"This file is too large. A file can be at most {_options.MaxFileMegabytes} MB.");
@@ -256,25 +256,6 @@ public sealed class DocumentService(
         where T : class =>
         ServiceResult.Refuse<T>(
             await authorization.CheckAsync(user.TenantId, mapId, user.Actor, access, cancellationToken));
-
-    /// <summary>Null when there is more than the limit. Does not trust a length that the sender gives.</summary>
-    private async Task<byte[]?> ReadWithLimitAsync(Stream content, CancellationToken cancellationToken)
-    {
-        using var buffer = new MemoryStream();
-        var chunk = new byte[81_920];
-        int count;
-        while ((count = await content.ReadAsync(chunk, cancellationToken)) > 0)
-        {
-            if (buffer.Length + count > _options.MaxFileBytes)
-            {
-                return null;
-            }
-
-            buffer.Write(chunk, 0, count);
-        }
-
-        return buffer.ToArray();
-    }
 
     /// <summary>Only for people to read; it is never used as a path.</summary>
     private static string CleanFileName(string? fileName)

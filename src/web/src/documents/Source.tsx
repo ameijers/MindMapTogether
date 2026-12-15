@@ -9,7 +9,7 @@ import { Markdown } from '../chat/Markdown';
 import type { SourceRef } from '../map/types';
 import { useRoom } from '../room/RoomContext';
 import { strings } from '../strings';
-import { useDocument, webAddress } from './documents';
+import { importedDocumentId, useDocument, webAddress } from './documents';
 
 const useStyles = makeStyles({
   source: {
@@ -59,7 +59,11 @@ export function Source({ source }: { readonly source: SourceRef }) {
         {[
           source.location,
           isFound && strings.internet.found,
-          !isFound && document === null && strings.documents.sourceRemoved,
+          !isFound &&
+            document === null &&
+            (source.documentId === importedDocumentId
+              ? strings.documents.sourceImported
+              : strings.documents.sourceRemoved),
         ]
           .filter(Boolean)
           .join(' · ')}

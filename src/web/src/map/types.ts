@@ -513,3 +513,11 @@ export const limits = { label: 200, text: 4000, message: 4000, runGoal: 500 } as
 /** The server refuses more rounds (AgentRuntimeOptions.cs) and higher budgets (MapService.cs). */
 export const maxRunRounds = 5;
 export const maxBudget = 1_000;
+
+/** The files that the server makes of a map (ExportEndpoints.cs). Images are made in the browser. */
+export type ExportFormat = 'word' | 'markdown' | 'json' | 'opml';
+
+export interface ExportedFile {
+  readonly content: Blob;
+  readonly fileName: string;
+}

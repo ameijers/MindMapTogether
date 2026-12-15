@@ -1,4 +1,5 @@
 import type { MapInfo } from '../map/types';
+import { fileNameFrom } from '../common/download';
 import type { MapApi } from './backend';
 
 /** An answer of the API that is not a success. */
@@ -79,6 +80,17 @@ export function createHttpApi(getToken: GetToken, baseUrl = ''): MapApi {
     deleteDocument: async (mapId, id) => {
       await request(document(mapId, id), 'DELETE');
     },
+    exportMap: async (id, format, image) => {
+      const response = image
+        ? await request(`${map(id)}/export/word`, 'POST', image)
+        : await request(`${map(id)}/export/${format}`);
+      return {
+        content: await response.blob(),
+        fileName: fileNameFrom(response.headers.get('content-disposition')) ?? 'map',
+      };
+    },
+    importMap: async (file) =>
+      (await (await request('/maps/import', 'POST', file)).json()) as MapInfo,
   };
 }
 

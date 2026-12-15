@@ -1,4 +1,5 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
+import type { ImageFormat } from '../export/mapImage';
 import { nodeTypes, type NodeType, type Position, type SourceRef } from '../map/types';
 
 export type RightTab = 'chat' | 'outcome' | 'suggestions' | 'activity';
@@ -69,6 +70,8 @@ export interface UiState {
     readonly documentId: string;
     readonly source: SourceRef | null;
   } | null;
+  /** Makes an image of the whole map; only while the canvas is there. */
+  readonly takePicture: ((format: ImageFormat) => Promise<Blob>) | null;
 }
 
 export type UiStore = StoreApi<UiState>;
@@ -97,6 +100,7 @@ export function createUiStore(isWide: boolean): UiStore {
     notice: null,
     uploads: [],
     openDocument: null,
+    takePicture: null,
   }));
 }
 

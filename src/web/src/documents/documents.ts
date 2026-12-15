@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useBackend } from '../api/backend';
 import { ApiError } from '../api/httpApi';
+import { save } from '../common/download';
 import type { DocumentPassage, MapDocument, SourceRef } from '../map/types';
 import { useLive, useMapStore, useCanEdit, useRoom } from '../room/RoomContext';
 import { strings } from '../strings';
@@ -141,17 +142,8 @@ export function explain(error: unknown): string {
     : strings.documents.notReached;
 }
 
-function save(content: Blob, fileName: string): void {
-  const url = URL.createObjectURL(content);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  link.click();
-  // Not at once: the browser may still have to start.
-  setTimeout(() => {
-    URL.revokeObjectURL(url);
-  }, 60_000);
-}
+/** A source of a map that this one was imported from. The document did not come along (MapFile.cs). */
+export const importedDocumentId = 'imported';
 
 /** Only web addresses: an agent may have found this one in a document. */
 export function webAddress(url: string | null): string | null {

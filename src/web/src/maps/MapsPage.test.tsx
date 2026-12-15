@@ -4,6 +4,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import type { MapApi } from '../api/backend';
 import { SignInNeededError } from '../api/hubConnection';
+import { ApiError } from '../api/httpApi';
 import { strings } from '../strings';
 import { fakeBackend, mapInfo, renderApp } from '../test/testRoom';
 import { MapsPage } from './MapsPage';
@@ -85,5 +86,41 @@ describe('MapsPage', () => {
 
     expect(screen.getByText(strings.signIn.expired)).toBeInTheDocument();
     expect(backend.signIn).toHaveBeenCalled();
+  });
+
+  it('imports a map file and opens the new map', async () => {
+    const importMap = vi.fn(() => Promise.resolve({ ...mapInfo, id: 'imported' }));
+    const { router } = open({ importMap });
+    const file = new File(['{}'], 'Coffee bar.json', { type: 'application/json' });
+
+    await userEvent.upload(
+      screen.getByLabelText(strings.exports.import, { selector: 'input' }),
+      file,
+    );
+
+    expect(importMap).toHaveBeenCalledWith(file);
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/maps/imported');
+    });
+  });
+
+  it('explains why a map file could not be imported', async () => {
+    const importMap = vi.fn(() =>
+      Promise.reject(
+        new ApiError(400, 'This is not a map that was exported from MindMapTogether.'),
+      ),
+    );
+    open({ importMap });
+
+    await userEvent.upload(
+      screen.getByLabelText(strings.exports.import, { selector: 'input' }),
+      new File(['nonsense'], 'notes.json', { type: 'application/json' }),
+    );
+
+    expect(
+      await screen.findByText(
+        strings.exports.importFailed('This is not a map that was exported from MindMapTogether.'),
+      ),
+    ).toBeInTheDocument();
   });
 });

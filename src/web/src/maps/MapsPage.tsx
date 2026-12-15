@@ -25,6 +25,7 @@ import { SignInNeededError } from '../api/hubConnection';
 import { Placeholder } from '../common/Placeholder';
 import { MyUsage } from '../cost/MyUsage';
 import { strings } from '../strings';
+import { ImportButton } from './ImportButton';
 import { MapCard } from './MapCard';
 import { NewMapDialog } from './NewMapDialog';
 
@@ -61,6 +62,12 @@ const useStyles = makeStyles({
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: tokens.spacingHorizontalS,
+  },
+  buttons: {
+    display: 'flex',
+    columnGap: tokens.spacingHorizontalS,
   },
   grid: {
     display: 'grid',
@@ -81,6 +88,7 @@ export function MapsPage() {
   const { me, api, signIn, signOut } = useBackend();
   const restoreFocus = useRestoreFocusTarget();
   const [isCreating, setIsCreating] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
   const {
     data: maps,
     error,
@@ -113,17 +121,26 @@ export function MapsPage() {
       <main className={styles.content}>
         <div className={styles.heading}>
           <Title2 as="h1">{strings.maps.title}</Title2>
-          <Button
-            {...restoreFocus}
-            appearance="primary"
-            icon={<AddRegular />}
-            onClick={() => {
-              setIsCreating(true);
-            }}
-          >
-            {strings.maps.newMap}
-          </Button>
+          <div className={styles.buttons}>
+            <ImportButton onError={setImportError} />
+            <Button
+              {...restoreFocus}
+              appearance="primary"
+              icon={<AddRegular />}
+              onClick={() => {
+                setIsCreating(true);
+              }}
+            >
+              {strings.maps.newMap}
+            </Button>
+          </div>
         </div>
+
+        {importError && (
+          <MessageBar intent="error">
+            <MessageBarBody>{importError}</MessageBarBody>
+          </MessageBar>
+        )}
 
         {error && (
           <MessageBar intent="error">

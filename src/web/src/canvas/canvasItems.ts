@@ -1,3 +1,4 @@
+import { suggestionClass } from '../export/mapImage';
 import type { Placed } from '../map/layout';
 import { activeLinks, type MapState } from '../map/state';
 import type { Position as Point } from '../map/types';
@@ -79,6 +80,7 @@ export function edgesOf(
         target: place.id,
         sourceHandle: isLeft ? 'left' : 'right',
         targetHandle: isLeft ? 'right' : 'left',
+        ...(node.status === 'Proposed' && { className: suggestionClass }),
         data: {
           suggestedBy: node.status === 'Proposed' ? node.createdBy : null,
           isMain: parent.id === state.rootNodeId,
@@ -103,6 +105,7 @@ export function edgesOf(
         target: to.id,
         sourceHandle: start,
         targetHandle: isStacked ? start : isLeft ? 'right' : 'left',
+        ...(link.status === 'Proposed' && { className: suggestionClass }),
         data: { link, isStacked, isDimmed: isDimmed(from.id) || isDimmed(to.id) },
       });
     }
