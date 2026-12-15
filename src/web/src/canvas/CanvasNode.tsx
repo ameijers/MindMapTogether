@@ -49,7 +49,7 @@ export const CanvasNode = memo(
     return (
       <div className={styles.box}>
         <NodeCard data={data} />
-        {[Position.Left, Position.Right].map((side) => (
+        {[Position.Left, Position.Right, Position.Top, Position.Bottom].map((side) => (
           <Handle
             key={side}
             id={side}

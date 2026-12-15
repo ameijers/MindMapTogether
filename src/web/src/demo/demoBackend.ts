@@ -7,6 +7,7 @@ import type {
   CostItem,
   DocumentText,
   MapDocument,
+  DeletedMap,
   MapInfo,
   MapRole,
   Operation,
@@ -45,6 +46,7 @@ interface Room {
 /** Does what the server does, in this browser tab and only as far as the demo page needs it. */
 export function createDemoBackend(role: MapRole): Backend {
   const rooms = new Map<string, Room>();
+  const deleted = new Map<string, { room: Room; deletedAt: string }>();
   const listeners = new Map<string, Set<MapEvents>>();
 
   function open(
@@ -125,6 +127,7 @@ export function createDemoBackend(role: MapRole): Backend {
       clientOpId: null,
       timestamp: new Date().toISOString(),
       changes,
+      before: beforeOf(state, changes),
       ...details,
     };
     room.operations.push(operation);
@@ -312,7 +315,24 @@ export function createDemoBackend(role: MapRole): Backend {
       },
       deleteMap: async (mapId) => {
         await wait();
+        deleted.set(mapId, { room: roomOf(mapId), deletedAt: new Date().toISOString() });
         rooms.delete(mapId);
+      },
+      listDeletedMaps: async () => {
+        await wait();
+        return [...deleted.values()]
+          .map(({ room, deletedAt }): DeletedMap => ({ map: room.info, deletedAt }))
+          .reverse();
+      },
+      restoreMap: async (mapId) => {
+        await wait();
+        const found = deleted.get(mapId);
+        if (!found) {
+          throw new ApiError(404, 'This map can no longer be restored.');
+        }
+        deleted.delete(mapId);
+        rooms.set(mapId, found.room);
+        return found.room.info;
       },
       updateSettings: async (mapId, change) => {
         await wait();
@@ -540,6 +560,21 @@ let messageCount = 0;
 function messageId(room: Room): string {
   messageCount += 1;
   return `z${String(room.messages.length + messageCount).padStart(6, '0')}`;
+}
+
+/** What the items that an operation changes were before it, as the log of the server has it. */
+function beforeOf(state: MapState, changes: OperationChanges): OperationChanges {
+  const old = <T extends { readonly id: string }>(
+    items: Readonly<Record<string, T>>,
+    changed: readonly T[],
+  ) => changed.flatMap((item) => items[item.id] ?? []);
+  return {
+    nodes: old(state.nodes, changes.nodes),
+    edges: old(state.links, changes.edges),
+    proposedChanges: old(state.proposedChanges, changes.proposedChanges),
+    phase: changes.phase === null ? null : state.phase,
+    outcome: changes.outcome === null ? null : state.outcome,
+  };
 }
 
 /** What an operation changes, or null when it changes nothing. */

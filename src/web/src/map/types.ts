@@ -99,6 +99,23 @@ export interface DocumentChange {
   readonly error: string | null;
 }
 
+/** An action as a task. Only people set it. */
+export interface NodeTask {
+  readonly done: boolean;
+  /** Free text: a name, a team or an email address. */
+  readonly owner: string | null;
+  /** yyyy-mm-dd */
+  readonly dueDate: string | null;
+}
+
+/** A node of a pasted list. Without a parent it goes below the parent of the list. */
+export interface NewNode {
+  readonly nodeId: string;
+  readonly parentId: string | null;
+  readonly label: string;
+  readonly nodeType?: NodeType;
+}
+
 export interface MapNode {
   readonly id: string;
   readonly mapId: string;
@@ -115,6 +132,8 @@ export interface MapNode {
   readonly tags: readonly string[];
   readonly runId: string | null;
   readonly isDeleted: boolean;
+  /** Only shown on actions. Kept when the type changes. Older snapshots do not have it. */
+  readonly task?: NodeTask | null;
 }
 
 /** A cross-link between two nodes. Branches of the tree follow from the parent of a node. */
@@ -199,6 +218,13 @@ export type OperationPayload =
       readonly section: OutcomeSection;
       readonly itemId: string;
     }
+  | {
+      readonly kind: 'AddNodes';
+      readonly parentId: string;
+      readonly nodes: readonly NewNode[];
+      readonly beforeNodeId?: string | null;
+    }
+  | { readonly kind: 'SetTask'; readonly nodeId: string; readonly task: NodeTask | null }
   | { readonly kind: 'Undo'; readonly operationId: string };
 
 /** An agent's proposal to change something that is already on the map. */
@@ -269,6 +295,8 @@ export interface Operation {
   readonly clientOpId: string | null;
   readonly timestamp: string;
   readonly changes: OperationChanges;
+  /** What the changed items were before; items that it added are not in it. Only in the log. */
+  readonly before?: OperationChanges | null;
 }
 
 export interface OperationPage {
@@ -468,13 +496,18 @@ export interface TeamStatus {
   readonly hasNothingToAdd: boolean;
 }
 
-/** What the owner of a map can change. */
+export const mapLayouts = ['Balanced', 'Right', 'Down', 'Radial'] as const;
+export type MapLayout = (typeof mapLayouts)[number];
+
+/** What the owner of a map can change. Editors can change the layout too. */
 export interface MapSettings {
   /** Whether the agents may search the internet for this map. */
   readonly webResearchEnabled: boolean;
   /** The most that one run can get. */
   readonly runBudget: number;
   readonly mapBudget: number;
+  /** The same for everybody on the map. Older servers do not send it. */
+  readonly layout?: MapLayout;
 }
 
 export interface MapSettingsChange extends MapSettings {
@@ -501,6 +534,12 @@ export interface MapInfo {
   readonly updatedAt: string;
 }
 
+/** A map that its owner deleted and can still bring back. */
+export interface DeletedMap {
+  readonly map: MapInfo;
+  readonly deletedAt: string;
+}
+
 export interface NewMap {
   readonly title: string;
   readonly goal: string;
@@ -508,7 +547,13 @@ export interface NewMap {
 }
 
 /** The server refuses longer texts (PayloadLimits.cs, ChatService.cs and AutopilotService.cs). */
-export const limits = { label: 200, text: 4000, message: 4000, runGoal: 500 } as const;
+export const limits = {
+  label: 200,
+  text: 4000,
+  message: 4000,
+  runGoal: 500,
+  newNodes: 200,
+} as const;
 
 /** The server refuses more rounds (AgentRuntimeOptions.cs) and higher budgets (MapService.cs). */
 export const maxRunRounds = 5;

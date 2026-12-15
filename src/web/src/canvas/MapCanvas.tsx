@@ -14,10 +14,11 @@ import '@xyflow/react/dist/base.css';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { suggestionClass, takePicture } from '../export/mapImage';
 import type { Size } from '../map/layout';
+import { stateAt } from '../history/timeline';
 import { layoutMap } from '../map/layoutMap';
 import { canLink, canMove, predict } from '../map/rules';
 import { acceptedOnly, findNode } from '../map/state';
-import { useCanEdit, useChat, useMapState, useRoom, useUi } from '../room/RoomContext';
+import { useCanEdit, useChat, useLive, useMapState, useRoom, useUi } from '../room/RoomContext';
 import { isPresenting } from '../room/uiStore';
 import { findMatches } from '../search/search';
 import { strings } from '../strings';
@@ -92,17 +93,28 @@ export function MapCanvas() {
   const search = useUi((state) => state.search);
   const branchColors = useUi((state) => state.branchColors);
   const presenting = useUi(isPresenting);
+  const kind = useLive((live) => live.settings.layout ?? 'Balanced');
   // A presentation shows every branch, whatever is folded on this screen.
   const collapsed = presenting ? nothingFolded : folded;
 
+  const playback = useUi((ui) => ui.playback);
+  const timeline = playback?.timeline ?? null;
+  const replayedVersion = playback?.version ?? 0;
+  const replayed = useMemo(
+    () => (timeline ? stateAt(timeline, replayedVersion) : null),
+    [timeline, replayedVersion],
+  );
   const state = useMemo(() => {
+    if (replayed) {
+      return replayed;
+    }
     if (presenting) {
       return acceptedOnly(view);
     }
     return draft
       ? predict(view, { kind: 'AddNode', ...draft, label: strings.canvas.newNodePlaceholder }, me)
       : view;
-  }, [view, draft, me, presenting]);
+  }, [view, draft, me, presenting, replayed]);
   const found = useMemo(
     () => new Set(search ? findMatches(state, search.query) : []),
     [state, search],
@@ -110,8 +122,8 @@ export function MapCanvas() {
 
   const [sizes, setSizes] = useState<ReadonlyMap<string, Size>>(new Map());
   const layout = useMemo(
-    () => layoutMap(state, { sizes, collapsed, focusId }),
-    [state, sizes, collapsed, focusId],
+    () => layoutMap(state, { sizes, collapsed, focusId, layout: kind }),
+    [state, sizes, collapsed, focusId, kind],
   );
   const target = useMemo(() => withDragged(layout, dragged), [layout, dragged]);
   const shown = useGlide(target, dragged !== null || prefersReducedMotion);
@@ -301,6 +313,15 @@ export function MapCanvas() {
           event.stopPropagation();
         }
       }}
+      onPaste={(event) => {
+        // Text pasted while typing stays text.
+        if (isTextField(event.target) || isPresenting(ui.getState())) {
+          return;
+        }
+        if (room.actions.pasteList(event.clipboardData.getData('text/plain'))) {
+          event.preventDefault();
+        }
+      }}
       onClick={() => {
         // Buttons on a node should not keep the keyboard for themselves, but a dialog should.
         const { activeElement } = document;
@@ -397,4 +418,12 @@ function nextFrame(): Promise<void> {
       resolve();
     });
   });
+}
+
+function isTextField(target: EventTarget): boolean {
+  return (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    (target instanceof HTMLElement && target.isContentEditable)
+  );
 }

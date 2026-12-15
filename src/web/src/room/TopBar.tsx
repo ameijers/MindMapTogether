@@ -19,6 +19,7 @@ import {
   PanelRightExpandRegular,
   SearchRegular,
   SlidePlayRegular,
+  HistoryRegular,
 } from '@fluentui/react-icons';
 import { useNavigate } from 'react-router';
 import { CostMeter } from '../cost/CostMeter';
@@ -70,6 +71,7 @@ export function TopBar() {
   const role = useLive((live) => live.role);
   const isLeftOpen = useUi((ui) => ui.isLeftOpen);
   const isRightOpen = useUi((ui) => ui.isRightOpen);
+  const isReplaying = useUi((ui) => ui.playback !== null);
   const leftLabel = isLeftOpen ? strings.room.hideLeft : strings.room.showLeft;
   const rightLabel = isRightOpen ? strings.room.hideRight : strings.room.showRight;
 
@@ -128,6 +130,18 @@ export function TopBar() {
                   void page.requestFullscreen?.().catch(() => undefined);
                   actions.setSlide(0);
                 }}
+              />
+            </Tooltip>
+          </span>
+        )}
+        {isLoaded && (
+          <span className={styles.optional}>
+            <Tooltip content={strings.playback.open} relationship="label">
+              <Button
+                appearance="subtle"
+                icon={<HistoryRegular />}
+                aria-pressed={isReplaying}
+                onClick={isReplaying ? actions.stopPlayback : actions.startPlayback}
               />
             </Tooltip>
           </span>

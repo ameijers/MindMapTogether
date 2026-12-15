@@ -8,7 +8,7 @@ using MindMapTogether.Domain.Maps;
 namespace MindMapTogether.Api.Maps;
 
 /// <summary>
-/// Tells everybody on the map when the owner switches the internet on or off, or changes a budget. That
+/// Tells everybody on the map when the owner switches the internet on or off, changes a budget or the layout. That
 /// decides where their questions can go and what the agents can still do, so they should not have to find
 /// out by themselves.
 /// </summary>
@@ -20,7 +20,8 @@ internal sealed class MapAnnouncer(
         var (old, now) = (before.Settings, after.Settings);
         var isOn = now.WebResearchEnabled;
         var isInternetChanged = old.WebResearchEnabled != isOn;
-        if (!isInternetChanged && old.MapBudget == now.MapBudget && old.RunBudget == now.RunBudget)
+        if (!isInternetChanged && old.MapBudget == now.MapBudget && old.RunBudget == now.RunBudget
+            && old.Layout == now.Layout)
         {
             return;
         }

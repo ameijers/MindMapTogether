@@ -23,6 +23,8 @@ public enum OperationType
     SetOutcomeItem,
     RemoveOutcomeItem,
     Undo,
+    AddNodes,
+    SetTask,
 }
 
 /// <summary>What an operation does. There is exactly one payload type per <see cref="OperationType"/>.</summary>
@@ -45,6 +47,8 @@ public enum OperationType
 [JsonDerivedType(typeof(SetOutcomeItemPayload), nameof(OperationType.SetOutcomeItem))]
 [JsonDerivedType(typeof(RemoveOutcomeItemPayload), nameof(OperationType.RemoveOutcomeItem))]
 [JsonDerivedType(typeof(UndoPayload), nameof(OperationType.Undo))]
+[JsonDerivedType(typeof(AddNodesPayload), nameof(OperationType.AddNodes))]
+[JsonDerivedType(typeof(SetTaskPayload), nameof(OperationType.SetTask))]
 public abstract record OperationPayload
 {
     [JsonIgnore]
@@ -75,6 +79,31 @@ public sealed record AddNodePayload(
     string? BeforeNodeId = null) : OperationPayload
 {
     public override OperationType Type => OperationType.AddNode;
+}
+
+/// <summary>
+/// Several new nodes in one go, for example a pasted list: one change, which one undo takes back.
+/// </summary>
+/// <param name="ParentId">Where the list goes.</param>
+/// <param name="Nodes">In order. A node's parent is the place of the list or a node earlier in it.</param>
+/// <param name="BeforeNodeId">The sibling that the top of the list comes before; null means last.</param>
+public sealed record AddNodesPayload(
+    string ParentId, IReadOnlyList<NewNode> Nodes, string? BeforeNodeId = null) : OperationPayload
+{
+    public override OperationType Type => OperationType.AddNodes;
+
+    internal override IEnumerable<string> RequiredNodeIds => [ParentId];
+}
+
+/// <param name="ParentId">Null for the top of the list: then it goes below the parent of the whole list.</param>
+public sealed record NewNode(string NodeId, string? ParentId, string Label, NodeType NodeType = NodeType.Idea);
+
+/// <summary>Sets the task of an action. The whole task is replaced; null clears it.</summary>
+public sealed record SetTaskPayload(string NodeId, NodeTask? Task) : OperationPayload
+{
+    public override OperationType Type => OperationType.SetTask;
+
+    internal override IEnumerable<string> RequiredNodeIds => [NodeId];
 }
 
 /// <summary>Changes only the fields that are not null. An empty body clears the body.</summary>

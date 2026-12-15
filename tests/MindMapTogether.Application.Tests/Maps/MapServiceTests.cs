@@ -12,11 +12,11 @@ public sealed class MapServiceTests
     private static readonly TestUser Bob = new("bob");
 
     private readonly InMemoryMapStore _store = new();
+    private readonly Clock _clock = new();
     private readonly MapService _service;
 
     public MapServiceTests() =>
-        _service = new MapService(
-            _store, _store, new MapAuthorization(_store), new DocumentBacklog(), TimeProvider.System);
+        _service = new MapService(_store, _store, new MapAuthorization(_store), new DocumentBacklog(), _clock);
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -106,6 +106,8 @@ public sealed class MapServiceTests
             new(Settings: map.Settings with { MapBudget = MapService.MaxBudget + 1 }),
             new(Settings: map.Settings with { EnabledAgents = [""] }),
             new(Settings: map.Settings with { DefaultAcceptancePolicy = (AcceptancePolicy)99 }),
+            new(Settings: map.Settings with { Layout = (MapLayout)99 }),
+            new(Layout: (MapLayout)99),
         ];
 
         foreach (var update in invalid)
@@ -140,6 +142,68 @@ public sealed class MapServiceTests
         (await _service.DeleteAsync(Bob, map.Id, Cancel)).Status.ShouldBe(ServiceStatus.NotFound);
     }
 
+    [Fact]
+    public async Task Editors_change_the_layout_but_no_other_setting()
+    {
+        var map = await CreateAsync(new NewMap("Map"));
+        var withBob = map with
+        {
+            Id = "shared",
+            Members = [.. map.Members, new MapMember(Bob.UserId, "Bob", MapRole.Editor), new MapMember("carol", "Carol", MapRole.Viewer)],
+        };
+        _store.Add(withBob, MapState.Create(Alice.TenantId, "shared", "root", "Map", Alice.Actor, _clock.Now));
+
+        var updated = (await _service.UpdateAsync(Bob, "shared", new MapUpdate(Layout: MapLayout.Down), Cancel))
+            .Value.ShouldNotBeNull();
+
+        (updated.Settings.Layout, updated.Settings.MapBudget).ShouldBe((MapLayout.Down, map.Settings.MapBudget));
+        (await _service.UpdateAsync(Bob, "shared", new MapUpdate(Layout: MapLayout.Right, MapBudget: 5m), Cancel))
+            .Status.ShouldBe(ServiceStatus.Forbidden);
+        (await _service.UpdateAsync(new TestUser("carol"), "shared", new MapUpdate(Layout: MapLayout.Right), Cancel))
+            .Status.ShouldBe(ServiceStatus.Forbidden);
+    }
+
+    [Fact]
+    public async Task Owner_brings_a_deleted_map_back_within_30_days()
+    {
+        var kept = await CreateAsync(new NewMap("Kept"));
+        var old = await CreateAsync(new NewMap("Old"));
+        var recent = await CreateAsync(new NewMap("Recent"));
+        await _service.DeleteAsync(Alice, old.Id, Cancel);
+        _clock.Now += TimeSpan.FromDays(10);
+        await _service.DeleteAsync(Alice, recent.Id, Cancel);
+        _clock.Now += TimeSpan.FromDays(21);
+
+        (await _service.ListDeletedAsync(Alice, Cancel)).Select(deleted => deleted.Map.Id).ShouldBe([recent.Id]);
+        (await _service.RestoreAsync(Alice, old.Id, Cancel)).Status.ShouldBe(ServiceStatus.NotFound);
+        (await _service.RestoreAsync(Alice, kept.Id, Cancel)).Status.ShouldBe(ServiceStatus.NotFound);
+        (await _service.RestoreAsync(Alice, recent.Id, Cancel)).Status.ShouldBe(ServiceStatus.Ok);
+
+        (await _service.GetStateAsync(Alice, recent.Id, Cancel)).Status.ShouldBe(ServiceStatus.Ok);
+        (await _service.ListDeletedAsync(Alice, Cancel)).ShouldBeEmpty();
+        (await _service.RestoreAsync(Alice, recent.Id, Cancel)).Status.ShouldBe(ServiceStatus.NotFound);
+    }
+
+    [Fact]
+    public async Task Only_the_owner_sees_and_restores_a_deleted_map()
+    {
+        var map = await CreateAsync(new NewMap("Map"));
+        await _service.DeleteAsync(Alice, map.Id, Cancel);
+
+        (await _service.ListDeletedAsync(Bob, Cancel)).ShouldBeEmpty();
+        (await _service.RestoreAsync(Bob, map.Id, Cancel)).Status.ShouldBe(ServiceStatus.NotFound);
+        (await _service.ListDeletedAsync(new TestUser("other-tenant", "alice", "Alice"), Cancel)).ShouldBeEmpty();
+        (await _service.RestoreAsync(new TestUser("other-tenant", "alice", "Alice"), map.Id, Cancel))
+            .Status.ShouldBe(ServiceStatus.NotFound);
+    }
+
     private async Task<Map> CreateAsync(NewMap request) =>
         (await _service.CreateAsync(Alice, request, Cancel)).Value.ShouldNotBeNull();
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2026, 6, 1, 12, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
 }

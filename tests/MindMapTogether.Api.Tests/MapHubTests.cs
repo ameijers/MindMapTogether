@@ -258,6 +258,25 @@ public sealed class MapHubTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task The_log_has_what_changed_items_were_before_but_live_updates_do_not()
+    {
+        var mapId = SharedMap();
+        await using var alice = await JoinedAsync(_alice, mapId);
+        await alice.SubmitAsync(mapId, "c1", new AddNodePayload("n", "root", "First"));
+        await alice.SubmitAsync(mapId, "c2", new UpdateNodePayload("n", "Second"));
+        (await alice.NextAsync<OperationResponse>()).Before.ShouldBeNull();
+
+        using var client = factory.ClientOf(_bob);
+        var page = await client.GetFromJsonAsync<OperationPageResponse>(
+            $"/api/maps/{mapId}/operations?since=0", MapJson.CreateOptions(), Cancel);
+
+        var (added, renamed) = (page!.Operations[0], page.Operations[1]);
+        added.Before.ShouldNotBeNull().Nodes.ShouldBeEmpty();
+        renamed.Before.ShouldNotBeNull().Nodes.ShouldHaveSingleItem().Label.ShouldBe("First");
+        renamed.Changes.Nodes.ShouldHaveSingleItem().Label.ShouldBe("Second");
+    }
+
+    [Fact]
     public async Task Team_cannot_work_without_models()
     {
         var mapId = SharedMap();

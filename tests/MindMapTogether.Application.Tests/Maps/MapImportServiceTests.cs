@@ -119,6 +119,61 @@ public sealed class MapImportServiceTests
     }
 
     [Fact]
+    public async Task Layout_and_tasks_come_along()
+    {
+        var task = new NodeTask(Done: true, " Sam ", new DateOnly(2027, 2, 1));
+        var exported = Exported();
+        var file = exported with
+        {
+            Layout = MapLayout.Radial,
+            Nodes = [.. exported.Nodes.Select(node =>
+                node.Id == SampleMap.Sunday ? node with { Type = NodeType.Action, Task = task } : node)],
+        };
+
+        var map = await ImportAsync(file);
+        var state = (await _store.GetStateAsync(Carol.TenantId, map.Id, Cancel)).ShouldNotBeNull();
+
+        map.Settings.Layout.ShouldBe(MapLayout.Radial);
+        state.Nodes.Values.Single(node => node.Label == "Sunday groups").Task.ShouldBe(task with { Owner = "Sam" });
+        MapFile.From(MapReport.Create(map, state, SampleMap.Moment)).Layout.ShouldBe(MapLayout.Radial);
+    }
+
+    [Fact]
+    public async Task A_file_from_before_layouts_is_balanced()
+    {
+        var file = JsonNode.Parse(JsonSerializer.Serialize(Exported(), Json))!.AsObject();
+        file.Remove("layout");
+
+        (await ImportAsync(file.ToJsonString())).Settings.Layout.ShouldBe(MapLayout.Balanced);
+    }
+
+    [Fact]
+    public async Task Only_actions_can_be_tasks()
+    {
+        var exported = Exported();
+        MapFile[] wrong =
+        [
+            exported with
+            {
+                Nodes = [.. exported.Nodes.Select(node =>
+                    node.Id == SampleMap.Sunday ? node with { Task = new NodeTask(false, "Sam", null) } : node)],
+            },
+            exported with
+            {
+                Nodes = [.. exported.Nodes.Select(node => node.Id == SampleMap.Sunday
+                    ? node with { Type = NodeType.Action, Task = new NodeTask(false, new string('x', 201), null) }
+                    : node)],
+            },
+        ];
+
+        foreach (var file in wrong)
+        {
+            (await _service.ImportAsync(Carol, Stream(JsonSerializer.Serialize(file, Json)), Cancel))
+                .Status.ShouldBe(ServiceStatus.Invalid);
+        }
+    }
+
+    [Fact]
     public async Task A_file_that_is_not_JSON_is_refused()
     {
         var result = await _service.ImportAsync(Carol, Stream("<opml/>"), Cancel);
@@ -134,6 +189,7 @@ public sealed class MapImportServiceTests
     [InlineData("version", "0", "not supported")]
     [InlineData("title", "\"\"", "title")]
     [InlineData("phase", "\"Dreaming\"", "not a map that was exported")]
+    [InlineData("layout", "\"Sideways\"", "not a map that was exported")]
     [InlineData("nodes", "[]", "at most")]
     [InlineData("rootNodeId", "\"who\"", "one root node")]
     public async Task A_file_with_wrong_values_is_refused(string property, string value, string reason)
@@ -270,9 +326,11 @@ public sealed class MapImportServiceTests
         result.Error.ShouldNotBeNull().ShouldContain("too large");
     }
 
-    private async Task<Map> ImportAsync(MapFile file)
+    private Task<Map> ImportAsync(MapFile file) => ImportAsync(JsonSerializer.Serialize(file, Json));
+
+    private async Task<Map> ImportAsync(string json)
     {
-        var result = await _service.ImportAsync(Carol, Stream(JsonSerializer.Serialize(file, Json)), Cancel);
+        var result = await _service.ImportAsync(Carol, Stream(json), Cancel);
         result.Error.ShouldBeNull();
         return result.Value.ShouldNotBeNull();
     }

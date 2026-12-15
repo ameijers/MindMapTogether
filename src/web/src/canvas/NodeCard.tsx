@@ -1,4 +1,12 @@
-import { Button, makeStyles, mergeClasses, tokens, Tooltip } from '@fluentui/react-components';
+import {
+  Button,
+  Checkbox,
+  makeStyles,
+  mergeClasses,
+  ProgressBar,
+  tokens,
+  Tooltip,
+} from '@fluentui/react-components';
 import {
   ArrowSyncRegular,
   ChatRegular,
@@ -16,8 +24,9 @@ import { ActorAvatar } from '../agents/ActorAvatar';
 import { useLookOf } from '../agents/agents';
 import { clampLines } from '../common/clamp';
 import { nodeWidth } from '../map/layoutMap';
-import { useCanEdit, useRoom, useUi } from '../room/RoomContext';
+import { useCanEdit, useMapStore, useRoom, useUi } from '../room/RoomContext';
 import { strings } from '../strings';
+import { formatDue, isOverdue, taskOf } from '../tasks/tasks';
 import type { NodeData } from './nodeData';
 import { NodeEditor } from './NodeEditor';
 import { nodeLook } from './nodeLook';
@@ -200,8 +209,39 @@ const useStyles = makeStyles({
     fontSize: tokens.fontSizeBase100,
     lineHeight: tokens.lineHeightBase200,
   },
+  check: {
+    flexShrink: 0,
+    margin: '-6px -4px -6px -8px',
+  },
+  done: {
+    color: tokens.colorNeutralForeground3,
+    textDecorationLine: 'line-through',
+  },
+  meta: {
+    marginTop: tokens.spacingVerticalXXS,
+    color: tokens.colorNeutralForeground3,
+    fontSize: tokens.fontSizeBase100,
+    lineHeight: tokens.lineHeightBase200,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  },
+  late: {
+    color: tokens.colorPaletteRedForeground1,
+    fontWeight: tokens.fontWeightSemibold,
+  },
+  progress: {
+    display: 'flex',
+    flexDirection: 'column',
+    rowGap: '2px',
+    marginTop: tokens.spacingVerticalXS,
+    color: tokens.colorNeutralForeground3,
+    fontSize: tokens.fontSizeBase100,
+    lineHeight: tokens.lineHeightBase200,
+  },
   foldRight: { right: '-30px' },
   foldLeft: { left: '-30px' },
+  foldDown: { top: 'auto', bottom: '-28px', left: '50%', transform: 'translateX(-50%)' },
 });
 
 interface NodeCardProps {
@@ -224,6 +264,8 @@ export function NodeCard({ data }: NodeCardProps) {
   const lookOf = useLookOf();
   const { icon: Icon, color, line } = nodeLook[node.type];
   const isGhost = node.status === 'Proposed';
+  const isTask = node.type === 'Action' && !isGhost;
+  const task = taskOf(node);
   const agent = isGhost ? lookOf(node.createdBy) : null;
   const colors = {
     '--line': agent?.line ?? data.branchColor ?? line ?? color,
@@ -260,14 +302,18 @@ export function NodeCard({ data }: NodeCardProps) {
       }}
     >
       <div className={styles.row}>
-        {!isRoot && (
-          // The colour of the type, also on a suggestion with the border of its agent.
-          <Icon
-            className={styles.icon}
-            style={{ color }}
-            role="img"
-            aria-label={strings.nodeTypes[node.type]}
-          />
+        {isTask ? (
+          <TaskBox nodeId={node.id} label={node.label} />
+        ) : (
+          !isRoot && (
+            // The colour of the type, also on a suggestion with the border of its agent.
+            <Icon
+              className={styles.icon}
+              style={{ color }}
+              role="img"
+              aria-label={strings.nodeTypes[node.type]}
+            />
+          )
         )}
         {(isDraft && isTypingHere) || isEditing ? (
           <div className={styles.label}>
@@ -285,14 +331,38 @@ export function NodeCard({ data }: NodeCardProps) {
           </div>
         ) : (
           <div
-            className={mergeClasses(styles.label, styles.clamped)}
+            className={mergeClasses(styles.label, styles.clamped, task?.done && styles.done)}
             title={node.label.length > 100 ? node.label : undefined}
           >
             {node.label}
           </div>
         )}
       </div>
+      {isTask && task && (task.owner ?? task.dueDate) && (
+        <div className={styles.meta}>
+          {task.owner}
+          {task.owner && task.dueDate && ' · '}
+          {task.dueDate && (
+            <span className={mergeClasses(isOverdue(task) && styles.late)}>
+              {isOverdue(task)
+                ? strings.tasks.late(formatDue(task.dueDate))
+                : formatDue(task.dueDate)}
+            </span>
+          )}
+        </div>
+      )}
       {!isRoot && <Tags tags={node.tags} />}
+      {data.tasksTotal > 0 && (
+        <div className={styles.progress}>
+          {strings.tasks.progress(data.tasksDone, data.tasksTotal)}
+          <ProgressBar
+            value={data.tasksDone / data.tasksTotal}
+            thickness="medium"
+            color={data.tasksDone === data.tasksTotal ? 'success' : 'brand'}
+            aria-label={strings.tasks.progress(data.tasksDone, data.tasksTotal)}
+          />
+        </div>
+      )}
       <Badges data={data} />
       {agent && (
         <>
@@ -324,6 +394,32 @@ export function NodeCard({ data }: NodeCardProps) {
   );
 }
 
+/** Ticks an action off. The details have the owner and the date. */
+function TaskBox({ nodeId, label }: { readonly nodeId: string; readonly label: string }) {
+  const styles = useStyles();
+  const { actions } = useRoom();
+  const canEdit = useCanEdit();
+  const done = useMapStore((state) => {
+    const node = state.view?.nodes[nodeId];
+    return node ? (taskOf(node)?.done ?? false) : false;
+  });
+  return (
+    <Checkbox
+      className={mergeClasses(styles.check, 'nodrag')}
+      checked={done}
+      disabled={!canEdit}
+      tabIndex={-1}
+      aria-label={strings.tasks.doneLabel(label)}
+      onClick={(event) => {
+        event.stopPropagation();
+      }}
+      onChange={(_, { checked }) => {
+        actions.setDone(nodeId, checked === true);
+      }}
+    />
+  );
+}
+
 function FoldButton({ data: { node, hidden, side } }: NodeCardProps) {
   const styles = useStyles();
   const { actions } = useRoom();
@@ -334,7 +430,7 @@ function FoldButton({ data: { node, hidden, side } }: NodeCardProps) {
       className={mergeClasses(
         styles.fold,
         'nodrag',
-        side === 'right' ? styles.foldRight : styles.foldLeft,
+        { right: styles.foldRight, left: styles.foldLeft, down: styles.foldDown }[side],
       )}
       tabIndex={-1}
       aria-label={label}

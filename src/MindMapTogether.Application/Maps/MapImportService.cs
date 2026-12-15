@@ -83,9 +83,9 @@ public sealed class MapImportService(IMapRepository maps, TimeProvider timeProvi
             return $"A goal can have at most {PayloadLimits.MaxTextLength} characters.";
         }
 
-        if (!Enum.IsDefined(file.OutcomeType) || !Enum.IsDefined(file.Phase))
+        if (!Enum.IsDefined(file.OutcomeType) || !Enum.IsDefined(file.Phase) || !Enum.IsDefined(file.Layout))
         {
-            return "The outcome type or the phase does not exist.";
+            return "The outcome type, the phase or the layout does not exist.";
         }
 
         if (file.Nodes.Count is 0 or > MaxNodes || file.Links.Count > MaxLinks)
@@ -157,6 +157,14 @@ public sealed class MapImportService(IMapRepository maps, TimeProvider timeProvi
             return "A node has a place outside the map.";
         }
 
+        if (node.Task is { } task
+            && (node.Type != NodeType.Action || task.Owner is { } owner
+                && (string.IsNullOrWhiteSpace(owner) || owner.Length > PayloadLimits.MaxLabelLength)))
+        {
+            return "Only an action can be a task, and its owner must have 1 to "
+                + $"{PayloadLimits.MaxLabelLength} characters.";
+        }
+
         return node.Sources.Any(source => !IsValid(source)) ? "A source is not complete or too long." : null;
     }
 
@@ -204,7 +212,8 @@ public sealed class MapImportService(IMapRepository maps, TimeProvider timeProvi
         var mapId = Guid.CreateVersion7(now).ToString();
         var map = new Map(
             mapId, user.TenantId, file.Title.Trim(), file.Goal.Trim(), file.OutcomeType, file.Phase, user.UserId,
-            [new MapMember(user.UserId, user.DisplayName, MapRole.Owner)], MapService.DefaultSettings,
+            [new MapMember(user.UserId, user.DisplayName, MapRole.Owner)],
+            MapService.DefaultSettings with { Layout = file.Layout },
             Version: 0, now, now);
 
         var order = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -219,7 +228,8 @@ public sealed class MapImportService(IMapRepository maps, TimeProvider timeProvi
                 [.. node.Sources.Select(source => new SourceRef(
                     source.Kind, source.FoundOnInternet ? string.Empty : MapFileSource.ImportedDocumentId, source.Title, source.Location, source.Snippet,
                     source.Url))],
-                node.Priority, node.Position, place, [.. node.Tags.Select(tag => tag.Trim())], RunId: null);
+                node.Priority, node.Position, place, [.. node.Tags.Select(tag => tag.Trim())], RunId: null,
+                Task: node.Task is { IsEmpty: false } task ? task with { Owner = task.Owner?.Trim() } : null);
         }
 
         var edges = ImmutableDictionary.CreateBuilder<string, Edge>(StringComparer.Ordinal);

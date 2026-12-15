@@ -4,7 +4,7 @@ import type { ChatStoreState } from '../chat/chatStore';
 import type { MapStoreState } from '../map/mapStore';
 import type { MapState } from '../map/state';
 import type { LiveState, RoomSession } from './session';
-import { isPresenting, type UiState } from './uiStore';
+import { isLookingOnly, type UiState } from './uiStore';
 
 export const RoomContext = createContext<RoomSession | null>(null);
 
@@ -44,6 +44,6 @@ export function useMapState(): MapState {
 /** Whether this person can change the map now. Not while the map is presented. */
 export function useCanEdit(): boolean {
   const isViewer = useLive((state) => state.role === 'Viewer');
-  const presenting = useUi(isPresenting);
-  return !isViewer && !presenting;
+  const isLooking = useUi(isLookingOnly);
+  return !isViewer && !isLooking;
 }

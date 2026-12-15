@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mapWith, node } from '../test/mapFixture';
 import { divide, layoutTree, type LayoutNode, type Placed } from './layout';
 import { estimateSize, layoutMap } from './layoutMap';
+import { mapLayouts } from './types';
 
 function box(
   id: string,
@@ -52,6 +53,50 @@ const at = (layout: ReadonlyMap<string, Placed>, id: string): Placed => {
 };
 
 describe('layout', () => {
+  it('puts every branch to the right, or below, or around the centre', () => {
+    const root = box(
+      'root',
+      ['a', 'b', 'c', 'd'].map((id) => box(id, [box(`${id}1`)])),
+    );
+
+    const right = layoutTree(root, 'Right');
+    expect([...right.values()].filter((place) => place.x <= 0).map((place) => place.id)).toEqual([
+      'root',
+    ]);
+    expect(at(right, 'a1').handle).toBe('right');
+
+    const down = layoutTree(root, 'Down');
+    expect([...down.values()].filter((place) => place.y <= 0).map((place) => place.id)).toEqual([
+      'root',
+    ]);
+    expect(at(down, 'a1')).toMatchObject({ side: 'down', handle: 'bottom' });
+    expect(at(down, 'a1').y).toBeGreaterThan(at(down, 'a').y);
+    expect(at(down, 'a').x).toBeLessThan(at(down, 'b').x);
+
+    const radial = layoutTree(root, 'Radial');
+    const distance = (id: string) => Math.hypot(at(radial, id).x, at(radial, id).y);
+    // The first branch starts at the top and the others follow clockwise, each on its own ring.
+    expect(at(radial, 'a').y).toBeLessThan(0);
+    expect(at(radial, 'a').handle).toBe('top');
+    expect(distance('a')).toBeCloseTo(distance('c'));
+    expect(distance('a1')).toBeGreaterThan(distance('a'));
+  });
+
+  it('keeps manual positions in every layout, and the branch below moves along', () => {
+    const moved = { x: 900, y: 900 };
+    for (const kind of mapLayouts) {
+      const plain = layoutTree(box('root', [box('a', [box('b')])]), kind);
+      const layout = layoutTree(
+        box('root', [box('a', [box('b')], { manualPosition: moved })]),
+        kind,
+      );
+      expect(at(layout, 'a')).toMatchObject(moved);
+      expect(at(layout, 'b').x - at(layout, 'a').x).toBeCloseTo(
+        at(plain, 'b').x - at(plain, 'a').x,
+      );
+    }
+  });
+
   it('puts the central topic in the middle and gives the same result every time', () => {
     const layout = layoutTree(randomTree(1));
 
@@ -59,18 +104,19 @@ describe('layout', () => {
     expect([...layoutTree(randomTree(1))]).toEqual([...layout]);
   });
 
-  it.each(Array.from({ length: 40 }, (_, seed) => seed + 1))(
-    'never puts nodes on top of each other (tree %i)',
-    (seed) => {
-      const placed = [...layoutTree(randomTree(seed)).values()];
+  it.each(
+    mapLayouts.flatMap((kind) =>
+      Array.from({ length: 40 }, (_, seed) => [kind, seed + 1] as const),
+    ),
+  )('never puts nodes on top of each other (%s, tree %i)', (kind, seed) => {
+    const placed = [...layoutTree(randomTree(seed), kind).values()];
 
-      const collisions = placed.flatMap((a, i) =>
-        placed.slice(i + 1).flatMap((b) => (overlaps(a, b) ? [`${a.id} and ${b.id}`] : [])),
-      );
+    const collisions = placed.flatMap((a, i) =>
+      placed.slice(i + 1).flatMap((b) => (overlaps(a, b) ? [`${a.id} and ${b.id}`] : [])),
+    );
 
-      expect(collisions).toEqual([]);
-    },
-  );
+    expect(collisions).toEqual([]);
+  });
 
   it('divides equal branches over both sides, clockwise', () => {
     const layout = layoutTree(

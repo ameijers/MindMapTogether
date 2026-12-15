@@ -29,10 +29,13 @@ public sealed record TeamStatusResponse(
 
 /// <param name="WebResearchEnabled">Whether the agents may search the internet for this map.</param>
 /// <param name="RunBudget">The most that one run of the team can get.</param>
-public sealed record MapSettingsResponse(string MapId, bool WebResearchEnabled, decimal RunBudget, decimal MapBudget)
+/// <param name="Layout">How the map is drawn, the same for everybody.</param>
+public sealed record MapSettingsResponse(
+    string MapId, bool WebResearchEnabled, decimal RunBudget, decimal MapBudget, MapLayout Layout)
 {
     public static MapSettingsResponse From(Map map) => new(
-        map.Id, map.Settings.WebResearchEnabled, map.Settings.RunBudget, map.Settings.MapBudget);
+        map.Id, map.Settings.WebResearchEnabled, map.Settings.RunBudget, map.Settings.MapBudget,
+        map.Settings.Layout);
 }
 
 /// <param name="PresenceId">One per connection: somebody with two browser tabs is there twice.</param>

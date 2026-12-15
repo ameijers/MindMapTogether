@@ -35,6 +35,65 @@ internal static partial class OperationRules
             ManualPosition: null, order, payload.Tags ?? [], operation.RunId));
     }
 
+    /// <summary>Adds the nodes one by one, as AddNode would; when one of them cannot be added, none is.</summary>
+    private static Step AddNodes(MapState state, Operation operation, AddNodesPayload payload)
+    {
+        if (payload.Nodes is not { Count: > 0 and <= PayloadLimits.MaxNewNodes } nodes)
+        {
+            return PayloadLimits.Invalid($"A list must have 1 to {PayloadLimits.MaxNewNodes} nodes.");
+        }
+
+        var next = state;
+        foreach (var node in nodes)
+        {
+            if (node is null)
+            {
+                return PayloadLimits.Invalid("A node in the list is missing.");
+            }
+
+            var isTop = node.ParentId is null;
+            var step = AddNode(next, operation, new AddNodePayload(
+                node.NodeId, node.ParentId ?? payload.ParentId, node.Label, node.NodeType,
+                BeforeNodeId: isTop ? payload.BeforeNodeId : null));
+            if (!step.Succeeded)
+            {
+                return step;
+            }
+
+            // Only the list itself: a node may not hang below a node that was already on the map.
+            if (!isTop && !nodes.Any(other => other.NodeId == node.ParentId))
+            {
+                return PayloadLimits.Invalid("A node in the list must be below the list or below a node in it.");
+            }
+
+            next = step.State;
+        }
+
+        return next;
+    }
+
+    private static Step SetTask(MapState state, SetTaskPayload payload)
+    {
+        if (state.FindActiveNode(payload.NodeId) is not { } node)
+        {
+            return NodeNotFound(payload.NodeId);
+        }
+
+        if (node.Type != NodeType.Action)
+        {
+            return PayloadLimits.Invalid("Only an action can have a task.");
+        }
+
+        var owner = string.IsNullOrWhiteSpace(payload.Task?.Owner) ? null : payload.Task.Owner.Trim();
+        if (owner is not null && PayloadLimits.CheckLabel(owner) is { } rejection)
+        {
+            return rejection;
+        }
+
+        var task = payload.Task is null ? null : payload.Task with { Owner = owner };
+        return state.With(node with { Task = task is { IsEmpty: true } ? null : task });
+    }
+
     private static Step UpdateNode(MapState state, UpdateNodePayload payload)
     {
         if (payload is { Label: null, Body: null, NodeType: null, Sources: null, Tags: null })

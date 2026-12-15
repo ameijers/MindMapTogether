@@ -17,6 +17,7 @@ import { LinkDialog } from '../canvas/LinkDialog';
 import { MapCanvas } from '../canvas/MapCanvas';
 import { DocumentPreview } from '../documents/DocumentPreview';
 import { useDocumentUpdates } from '../documents/documents';
+import { PlaybackBar } from '../history/PlaybackBar';
 import { Presenter } from '../present/Presenter';
 import { SearchBox } from '../search/SearchBox';
 import { strings } from '../strings';
@@ -95,6 +96,7 @@ export function Room() {
   const isLeftOpen = useUi((ui) => ui.isLeftOpen);
   const isRightOpen = useUi((ui) => ui.isRightOpen);
   const presenting = useUi(isPresenting);
+  const playback = useUi((ui) => ui.playback);
   useDocumentUpdates();
 
   return (
@@ -119,9 +121,9 @@ export function Room() {
               <ReactFlowProvider>
                 <MapCanvas />
               </ReactFlowProvider>
-              {presenting ? (
-                <Presenter />
-              ) : (
+              {presenting && <Presenter />}
+              {!presenting && playback && <PlaybackBar playback={playback} />}
+              {!presenting && !playback && (
                 <>
                   <SearchBox />
                   <BottomBar />
@@ -179,7 +181,7 @@ function Notices() {
             {notice.text}
           </ToastTitle>
         </Toast>,
-        { toastId, intent: 'warning', timeout: 8_000 },
+        { toastId, intent: notice.intent, timeout: 8_000 },
       );
     }
   }, [notice, dispatchToast, dismissToast]);

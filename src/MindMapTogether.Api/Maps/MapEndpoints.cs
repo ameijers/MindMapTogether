@@ -29,6 +29,16 @@ internal static class MapEndpoints
                     return Results.Created($"/api/maps/{map.Id}", MapResponse.From(map, user.UserId));
                 }));
 
+        maps.MapGet("/deleted", async (ICurrentUser user, MapService service, CancellationToken cancellationToken) =>
+            (await service.ListDeletedAsync(user, cancellationToken)).Select(deleted =>
+                new DeletedMapResponse(MapResponse.From(deleted.Map, user.UserId), deleted.DeletedAt)));
+
+        maps.MapPost("/{id}/restore", async (
+            string id, ICurrentUser user, MapService service, CancellationToken cancellationToken) =>
+            ApiResults.From(
+                await service.RestoreAsync(user, id, cancellationToken),
+                map => Results.Ok(MapResponse.From(map, user.UserId))));
+
         maps.MapGet("/{id}", async (
             string id, ICurrentUser user, MapService service, CancellationToken cancellationToken) =>
             ApiResults.From(

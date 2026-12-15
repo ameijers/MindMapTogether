@@ -149,6 +149,15 @@ function OutlineItem({ state, node }: OutlineItemProps) {
       className={styles.item}
       {...{ [itemAttribute]: node.id }}
       onKeyDown={onKeyDown}
+      onPaste={(event) => {
+        if (
+          event.target === event.currentTarget &&
+          actions.pasteList(event.clipboardData.getData('text/plain'), node.id)
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
       onFocus={(event) => {
         if (event.target === event.currentTarget && !isSelected) {
           actions.select(node.id);

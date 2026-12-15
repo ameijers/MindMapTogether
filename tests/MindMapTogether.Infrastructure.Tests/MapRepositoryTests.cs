@@ -92,6 +92,31 @@ public sealed class MapRepositoryTests(CosmosFixture cosmos)
             .Rejection.Reason.ShouldBe(RejectionReason.MapNotFound);
     }
 
+    [Fact]
+    public async Task Deleted_maps_of_the_owner_are_listed_and_can_be_restored()
+    {
+        var map = await TestMap.CreateAsync(cosmos);
+        var other = await TestMap.CreateAsync(cosmos, map.TenantId, "other");
+        await map.AppliedAsync(TestMap.Alice, new AddNodePayload("a", TestMap.Root, "A"));
+        var deletedAt = DateTimeOffset.UtcNow;
+        await cosmos.Maps.DeleteAsync(map.TenantId, map.MapId, deletedAt, Cancel);
+
+        var deleted = (await cosmos.Maps.ListDeletedAsync(map.TenantId, "alice", deletedAt.AddDays(-1), Cancel))
+            .ShouldHaveSingleItem();
+        deleted.Map.Id.ShouldBe(map.MapId);
+        deleted.DeletedAt.ShouldBe(deletedAt);
+        (await cosmos.Maps.ListDeletedAsync(map.TenantId, "alice", deletedAt.AddSeconds(1), Cancel)).ShouldBeEmpty();
+        (await cosmos.Maps.ListDeletedAsync(map.TenantId, "bob", deletedAt.AddDays(-1), Cancel)).ShouldBeEmpty();
+        (await cosmos.Maps.RestoreAsync(map.TenantId, other.MapId, Cancel)).ShouldBeNull();
+
+        (await cosmos.Maps.RestoreAsync(map.TenantId, map.MapId, Cancel)).ShouldNotBeNull().Id.ShouldBe(map.MapId);
+
+        (await cosmos.Maps.GetStateAsync(map.TenantId, map.MapId, Cancel)).ShouldNotBeNull().Nodes.ShouldContainKey("a");
+        (await cosmos.Maps.ListForMemberAsync(map.TenantId, "alice", Cancel)).Count.ShouldBe(2);
+        (await cosmos.Maps.ListDeletedAsync(map.TenantId, "alice", deletedAt.AddDays(-1), Cancel)).ShouldBeEmpty();
+        (await cosmos.Maps.RestoreAsync(map.TenantId, map.MapId, Cancel)).ShouldBeNull();
+    }
+
     [Theory]
     [InlineData("a/b")]
     [InlineData("a?b#c")]

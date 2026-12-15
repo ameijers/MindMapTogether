@@ -1,6 +1,6 @@
 import { layoutTree, type LayoutNode, type Placed, type Size } from './layout';
 import { childrenOf, findNode, type MapState } from './state';
-import type { MapNode } from './types';
+import type { MapLayout, MapNode } from './types';
 
 export interface MapLayoutOptions {
   /** Sizes measured on the screen; until then an estimate is used. */
@@ -8,11 +8,12 @@ export interface MapLayoutOptions {
   readonly collapsed: ReadonlySet<string>;
   /** Show only this branch. */
   readonly focusId: string | null;
+  readonly layout?: MapLayout;
 }
 
 export function layoutMap(
   state: MapState,
-  { sizes, collapsed, focusId }: MapLayoutOptions,
+  { sizes, collapsed, focusId, layout = 'Balanced' }: MapLayoutOptions,
 ): ReadonlyMap<string, Placed> {
   const focused = focusId === null ? undefined : findNode(state, focusId);
   const root = focused ?? findNode(state, state.rootNodeId);
@@ -30,7 +31,7 @@ export function layoutMap(
         ? []
         : childrenOf(state, node.id).map(toLayoutNode),
   });
-  return layoutTree(toLayoutNode(root));
+  return layoutTree(toLayoutNode(root), layout);
 }
 
 export const nodeWidth = { min: 96, max: 248, root: 300 } as const;

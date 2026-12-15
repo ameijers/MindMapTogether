@@ -1,9 +1,11 @@
 import {
   Button,
   Caption1,
+  Checkbox,
   Field,
   Input,
   makeStyles,
+  mergeClasses,
   Textarea,
   tokens,
   Tooltip,
@@ -16,6 +18,7 @@ import { findNode } from '../map/state';
 import { limits, outcomeSections, type OutcomeItem, type OutcomeSection } from '../map/types';
 import { useCanEdit, useMapState, useRoom } from '../room/RoomContext';
 import { strings } from '../strings';
+import { isDone } from '../tasks/tasks';
 
 const text = strings.outcome;
 
@@ -46,6 +49,10 @@ const useStyles = makeStyles({
   },
   muted: {
     color: tokens.colorNeutralForeground3,
+  },
+  done: {
+    color: tokens.colorNeutralForeground3,
+    textDecorationLine: 'line-through',
   },
   text: {
     margin: 0,
@@ -335,14 +342,28 @@ function Item({ item, hasFocus, onEdit, onRemove }: ItemProps) {
   const canEdit = useCanEdit();
   const state = useMapState();
   const node = item.nodeId ? findNode(state, item.nodeId) : undefined;
+  // A next step that comes from an action is ticked off together with it.
+  const task = node?.type === 'Action' && node.status === 'Accepted' ? node : undefined;
   const planned = [item.owner, item.dueDate ? text.due(dateOf(item.dueDate)) : null]
     .filter(Boolean)
     .join(' · ');
 
   return (
     <div className={styles.item}>
+      {task && (
+        <Checkbox
+          checked={isDone(task)}
+          disabled={!canEdit}
+          aria-label={strings.tasks.doneLabel(item.text)}
+          onChange={(_, { checked }) => {
+            actions.setDone(task.id, checked === true);
+          }}
+        />
+      )}
       <div className={styles.itemText}>
-        <p className={styles.text}>{item.text}</p>
+        <p className={mergeClasses(styles.text, task && isDone(task) && styles.done)}>
+          {item.text}
+        </p>
         {item.detail && <p className={`${styles.text} ${styles.muted}`}>{item.detail}</p>}
         {planned && <Caption1>{planned}</Caption1>}
         {item.editedBy && (

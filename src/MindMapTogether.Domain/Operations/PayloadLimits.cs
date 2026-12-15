@@ -10,6 +10,9 @@ public static class PayloadLimits
     public const int MaxTextLength = 4_000;
     public const int MaxListItems = 100;
 
+    /// <summary>Nodes in one AddNodes, such as a pasted list.</summary>
+    public const int MaxNewNodes = 200;
+
     internal static Rejection? CheckId(string id) =>
         string.IsNullOrWhiteSpace(id) || id.Length > MaxIdLength
             ? Invalid($"An id must have 1 to {MaxIdLength} characters.")

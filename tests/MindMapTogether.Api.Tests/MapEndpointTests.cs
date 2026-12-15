@@ -59,6 +59,41 @@ public sealed class MapEndpointTests(ApiFactory factory) : IClassFixture<ApiFact
         (await StatusAsync(owner, HttpMethod.Get, $"/api/maps/{mapId}")).ShouldBe(HttpStatusCode.NotFound);
     }
 
+    [Fact]
+    public async Task Owner_finds_a_deleted_map_and_brings_it_back()
+    {
+        var user = NewUser();
+        var editor = NewUser();
+        var mapId = factory.AddMap(members: [(user, MapRole.Owner), (editor, MapRole.Editor)]);
+        using var owner = factory.ClientOf(user);
+        using var other = factory.ClientOf(editor);
+        (await StatusAsync(owner, HttpMethod.Delete, $"/api/maps/{mapId}")).ShouldBe(HttpStatusCode.NoContent);
+
+        var deleted = (await GetAsync<List<DeletedMapResponse>>(owner, "/api/maps/deleted")).ShouldHaveSingleItem();
+        deleted.Map.Id.ShouldBe(mapId);
+        (await GetAsync<List<DeletedMapResponse>>(other, "/api/maps/deleted")).ShouldBeEmpty();
+        (await StatusAsync(other, HttpMethod.Post, $"/api/maps/{mapId}/restore")).ShouldBe(HttpStatusCode.NotFound);
+
+        (await StatusAsync(owner, HttpMethod.Post, $"/api/maps/{mapId}/restore")).ShouldBe(HttpStatusCode.OK);
+        (await GetAsync<MapResponse>(other, $"/api/maps/{mapId}")).MyRole.ShouldBe(MapRole.Editor);
+        (await GetAsync<List<DeletedMapResponse>>(owner, "/api/maps/deleted")).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Editor_changes_the_layout_of_the_map()
+    {
+        var user = NewUser();
+        var mapId = factory.AddMap(members: [(NewUser(), MapRole.Owner), (user, MapRole.Editor)]);
+        using var editor = factory.ClientOf(user);
+
+        using var patched = await editor.PatchAsJsonAsync($"/api/maps/{mapId}", new { layout = "Radial" }, Cancel);
+        patched.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await ReadAsync<MapResponse>(patched)).Settings.Layout.ShouldBe(MapLayout.Radial);
+
+        using var wrong = await editor.PatchAsJsonAsync($"/api/maps/{mapId}", new { layout = "Sideways" }, Cancel);
+        wrong.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
     [Theory]
     [InlineData(MapRole.Editor)]
     [InlineData(MapRole.Viewer)]

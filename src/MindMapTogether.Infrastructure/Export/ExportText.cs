@@ -77,6 +77,28 @@ internal static class ExportText
     public static string? Tags(Node node) =>
         node.Tags.Count == 0 ? null : $"Tags: {string.Join(", ", node.Tags.Select(tag => Line(tag)))}";
 
+    /// <summary>The task of an action: a box, ticked when it is done, then who and when.</summary>
+    public static string? Task(Node node)
+    {
+        if (node.Type != NodeType.Action || node.Task is not { } task)
+        {
+            return null;
+        }
+
+        var parts = new List<string> { task.Done ? "☑ Done" : "☐ To do" };
+        if (task.Owner is { } owner)
+        {
+            parts.Add($"Owner: {Line(owner)}");
+        }
+
+        if (task.DueDate is { } due)
+        {
+            parts.Add($"Due {Date(due)}");
+        }
+
+        return string.Join(" · ", parts);
+    }
+
     public static string Source(SourceRef source)
     {
         var parts = new List<string> { source.Title };

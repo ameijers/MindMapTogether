@@ -136,6 +136,7 @@ internal sealed class InMemoryMapStore
                     WebResearchEnabled = update.WebResearchEnabled ?? map.Settings.WebResearchEnabled,
                     RunBudget = update.RunBudget ?? map.Settings.RunBudget,
                     MapBudget = update.MapBudget ?? map.Settings.MapBudget,
+                    Layout = update.Layout ?? map.Settings.Layout,
                 },
             };
             stored.Map = Serialize(map);
@@ -149,9 +150,38 @@ internal sealed class InMemoryMapStore
         await Task.Yield();
         return Read(tenantId, mapId, stored =>
         {
-            stored.IsDeleted = true;
+            stored.DeletedAt = deletedAt;
             return stored;
         }) is not null;
+    }
+
+    public async Task<IReadOnlyList<DeletedMap>> ListDeletedAsync(
+        string tenantId, string ownerId, DateTimeOffset since, CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        lock (_lock)
+        {
+            return [.. _maps
+                .Where(entry => entry.Key.TenantId == tenantId && entry.Value.DeletedAt >= since)
+                .Select(entry => new DeletedMap(Deserialize<Map>(entry.Value.Map), entry.Value.DeletedAt!.Value))
+                .Where(deleted => deleted.Map.OwnerId == ownerId)
+                .OrderByDescending(deleted => deleted.DeletedAt)];
+        }
+    }
+
+    public async Task<Map?> RestoreAsync(string tenantId, string mapId, CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        lock (_lock)
+        {
+            if (!_maps.TryGetValue((tenantId, mapId), out var stored) || !stored.IsDeleted)
+            {
+                return null;
+            }
+
+            stored.DeletedAt = null;
+            return Deserialize<Map>(stored.Map);
+        }
     }
 
     public async Task<ChatMessage> AddAsync(string tenantId, ChatMessage message, CancellationToken cancellationToken)
@@ -330,6 +360,8 @@ internal sealed class InMemoryMapStore
 
         public List<string> Messages { get; } = [];
 
-        public bool IsDeleted { get; set; }
+        public DateTimeOffset? DeletedAt { get; set; }
+
+        public bool IsDeleted => DeletedAt is not null;
     }
 }

@@ -69,6 +69,36 @@ describe('MapsPage', () => {
     expect(await screen.findByText(strings.maps.empty)).toBeInTheDocument();
   });
 
+  it('brings back a map that the owner deleted', async () => {
+    const restoreMap = vi.fn(() => Promise.resolve(mapInfo));
+    const listMaps = vi.fn(() => Promise.resolve([]));
+    open({
+      listMaps,
+      listDeletedMaps: () =>
+        Promise.resolve([
+          { map: { ...mapInfo, title: 'Old plan' }, deletedAt: new Date().toISOString() },
+        ]),
+      restoreMap,
+    });
+
+    const section = await screen.findByRole('region', { name: strings.maps.deleted });
+    await userEvent.click(
+      within(section).getByRole('button', { name: strings.maps.restoreLabel('Old plan') }),
+    );
+
+    expect(restoreMap).toHaveBeenCalledWith('map');
+    await waitFor(() => {
+      expect(listMaps).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('shows nothing about deleted maps when there are none', async () => {
+    open({});
+
+    expect(await screen.findByRole('link', { name: 'Coffee bar' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: strings.maps.deleted })).not.toBeInTheDocument();
+  });
+
   it('does not offer deleting to somebody who is not the owner', async () => {
     open({ listMaps: () => Promise.resolve([{ ...mapInfo, myRole: 'Editor' }]) });
 

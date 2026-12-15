@@ -18,6 +18,8 @@ public sealed class UndoTests
         new DeleteEdgePayload("e"),
         new MergeNodesPayload(["b", "a"], "AB"),
         new SetPriorityPayload("a", Priority.High),
+        new AddNodesPayload("c", [new NewNode("p", null, "P"), new NewNode("q", "p", "Q")]),
+        new SetTaskPayload("t", new NodeTask(true, "Bob", new DateOnly(2027, 1, 15))),
         new AcceptSuggestionPayload("ghost"),
         new RejectSuggestionPayload("ghost"),
         new AcceptRunPayload(Scenario.Run),
@@ -184,6 +186,7 @@ public sealed class UndoTests
     private void PrepareMap()
     {
         _map.WithNodes("a", "a>b", "c");
+        _map.Do(new AddNodePayload("t", "c", "Task", NodeType.Action));
         _map.Do(new UpdateNodePayload("a", Body: "Text"));
         _map.Do(new AddEdgePayload("e", "a", "c", RelationType.DependsOn));
         _map.Propose(new AddNodePayload("ghost", "a", "Ghost"));

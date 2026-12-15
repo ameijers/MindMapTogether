@@ -21,6 +21,10 @@ internal static class UndoRules
         Field<Node>.OfList(node => node.Sources, (node, value) => node with { Sources = value }),
         Field<Node>.OfList(node => node.Tags, (node, value) => node with { Tags = value }),
         Field<Node>.Of(node => node.IsDeleted, (node, value) => node with { IsDeleted = value }),
+        // The parts of a task one by one, so that undoing a tick leaves a new owner alone.
+        Field<Node>.Of(node => node.Task?.Done ?? false, (node, value) => WithTask(node, task => task with { Done = value })),
+        Field<Node>.Of(node => node.Task?.Owner, (node, value) => WithTask(node, task => task with { Owner = value })),
+        Field<Node>.Of(node => node.Task?.DueDate, (node, value) => WithTask(node, task => task with { DueDate = value })),
         // Siblings can be renumbered by somebody else's insert. That must not block an undo.
         Field<Node>.Of(node => node.Order, (node, value) => node with { Order = value }, canConflict: false),
     ];
@@ -224,6 +228,12 @@ internal static class UndoRules
         }
 
         return result;
+    }
+
+    private static Node WithTask(Node node, Func<NodeTask, NodeTask> change)
+    {
+        var task = change(node.Task ?? new NodeTask(Done: false, Owner: null, DueDate: null));
+        return node with { Task = task.IsEmpty ? null : task };
     }
 
     private static Step Conflict() => Step.Reject(

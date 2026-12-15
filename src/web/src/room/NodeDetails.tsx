@@ -41,6 +41,7 @@ import {
 import { strings } from '../strings';
 import { allTags, maxTagLength, tagOptions, withTag } from '../tags/tags';
 import { useHistory } from './history';
+import { TaskFields } from './TaskFields';
 import { useCanEdit, useMapState, useRoom } from './RoomContext';
 
 const useStyles = makeStyles({
@@ -64,6 +65,8 @@ const useStyles = makeStyles({
     flexDirection: 'column',
     rowGap: tokens.spacingVerticalL,
     padding: `0 ${tokens.spacingHorizontalL} ${tokens.spacingVerticalL}`,
+    // The panel scrolls; its parts keep their own height instead of being squeezed.
+    '& > *': { flexShrink: 0 },
   },
   row: {
     display: 'grid',
@@ -181,6 +184,9 @@ export function NodeDetails({ node }: { readonly node: MapNode }) {
             </Dropdown>
           </Field>
         </div>
+        {node.type === 'Action' && node.status === 'Accepted' && (
+          <TaskFields key={node.task?.owner ?? ''} node={node} />
+        )}
         <TagField node={node} />
         {/* A new text from somebody else replaces what is in the box. */}
         <Notes key={node.body} node={node} />

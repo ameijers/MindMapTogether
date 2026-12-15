@@ -140,6 +140,11 @@ internal static class MarkdownExporter
         }
 
         text.AppendLine(depth == 0 ? $"**{Escape(node.Node.Label)}**" : Escape(node.Node.Label));
+        if (ExportText.Task(node.Node) is { } task)
+        {
+            text.Append(indent).Append("  ").AppendLine(Escape(task));
+        }
+
         if (ExportText.Tags(node.Node) is { } tags)
         {
             text.Append(indent).Append("  *").Append(Escape(tags)).AppendLine("*");

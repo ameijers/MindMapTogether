@@ -139,6 +139,11 @@ internal sealed class CosmosMapRepository(CosmosContainers containers) : IMapRep
             changes.Add(PatchOperation.Set("/map/settings/mapBudget", mapBudget));
         }
 
+        if (update.Layout is { } layout)
+        {
+            changes.Add(PatchOperation.Set("/map/settings/layout", layout));
+        }
+
         return PatchAsync(tenantId, mapId, changes, cancellationToken);
     }
 
@@ -146,9 +151,37 @@ internal sealed class CosmosMapRepository(CosmosContainers containers) : IMapRep
         string tenantId, string mapId, DateTimeOffset deletedAt, CancellationToken cancellationToken) =>
         await PatchAsync(tenantId, mapId, [PatchOperation.Set("/deletedAt", deletedAt)], cancellationToken) is not null;
 
+    public async Task<IReadOnlyList<DeletedMap>> ListDeletedAsync(
+        string tenantId, string ownerId, DateTimeOffset since, CancellationToken cancellationToken)
+    {
+        var query = new QueryDefinition(
+            """
+            SELECT * FROM c
+            WHERE c.tenantId = @tenantId
+            AND IS_DEFINED(c.deletedAt) AND NOT IS_NULL(c.deletedAt)
+            AND c.map.ownerId = @ownerId
+            """)
+            .WithParameter("@tenantId", tenantId)
+            .WithParameter("@ownerId", ownerId);
+
+        // An owner deletes few maps, so the date is compared here rather than as text in the query.
+        var documents = await containers.Maps.QueryAsync<MapDocument>(
+            CosmosContainers.TenantKey(tenantId), query, cancellationToken);
+        return [.. documents
+            .Where(document => document.DeletedAt >= since)
+            .Select(document => new DeletedMap(document.Map, document.DeletedAt!.Value))
+            .OrderByDescending(deleted => deleted.DeletedAt)];
+    }
+
+    public Task<Map?> RestoreAsync(string tenantId, string mapId, CancellationToken cancellationToken) =>
+        PatchAsync(
+            tenantId, mapId, [PatchOperation.Remove("/deletedAt")], cancellationToken,
+            onlyIf: "FROM c WHERE IS_DEFINED(c.deletedAt) AND NOT IS_NULL(c.deletedAt)");
+
     /// <summary>Returns the changed map, or null when it does not exist or has been deleted.</summary>
     private async Task<Map?> PatchAsync(
-        string tenantId, string mapId, IReadOnlyList<PatchOperation> changes, CancellationToken cancellationToken)
+        string tenantId, string mapId, IReadOnlyList<PatchOperation> changes, CancellationToken cancellationToken,
+        string onlyIf = "FROM c WHERE NOT IS_DEFINED(c.deletedAt) OR IS_NULL(c.deletedAt)")
     {
         if (!CosmosContainers.IsValidId(mapId))
         {
@@ -163,7 +196,7 @@ internal sealed class CosmosMapRepository(CosmosContainers containers) : IMapRep
                 changes,
                 new PatchItemRequestOptions
                 {
-                    FilterPredicate = "FROM c WHERE NOT IS_DEFINED(c.deletedAt) OR IS_NULL(c.deletedAt)",
+                    FilterPredicate = onlyIf,
                 },
                 cancellationToken);
             return response.Resource.Map;

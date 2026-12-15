@@ -25,6 +25,7 @@ import { SignInNeededError } from '../api/hubConnection';
 import { Placeholder } from '../common/Placeholder';
 import { MyUsage } from '../cost/MyUsage';
 import { strings } from '../strings';
+import { DeletedMaps } from './DeletedMaps';
 import { ImportButton } from './ImportButton';
 import { MapCard } from './MapCard';
 import { NewMapDialog } from './NewMapDialog';
@@ -188,6 +189,8 @@ export function MapsPage() {
             ))}
           </ul>
         )}
+
+        {maps && <DeletedMaps />}
 
         {maps && <MyUsage />}
       </main>

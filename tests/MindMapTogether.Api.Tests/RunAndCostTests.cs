@@ -140,7 +140,7 @@ public sealed class RunAndCostTests : IAsyncDisposable
         (await ChangeAsync(editor)).ShouldBe(HttpStatusCode.Forbidden);
         (await ChangeAsync(owner)).ShouldBe(HttpStatusCode.OK);
 
-        (await bob.NextAsync<MapSettingsResponse>()).ShouldBe(new MapSettingsResponse(mapId, false, 1m, 25m));
+        (await bob.NextAsync<MapSettingsResponse>()).ShouldBe(new MapSettingsResponse(mapId, false, 1m, 25m, MapLayout.Balanced));
         (await bob.NextAsync<ChatMessageResponse>()).Content
             .ShouldContain("changed the budget of this map from €10.00 to €25.00.");
         await bob.ShouldHaveNoEventsAsync();

@@ -64,6 +64,22 @@ public sealed class TenantIsolationTests(CosmosFixture cosmos)
     }
 
     [Fact]
+    public async Task Deleted_maps_of_another_tenant_cannot_be_listed_or_restored()
+    {
+        var map = await CreateAsync(cosmos);
+        var intruder = NewTenant();
+        var deletedAt = DateTimeOffset.UtcNow;
+        await cosmos.Maps.DeleteAsync(map.TenantId, map.MapId, deletedAt, Cancel);
+
+        (await cosmos.Maps.ListDeletedAsync(intruder, Alice.Id, deletedAt.AddDays(-1), Cancel)).ShouldBeEmpty();
+        (await cosmos.Maps.RestoreAsync(intruder, map.MapId, Cancel)).ShouldBeNull();
+
+        (await cosmos.Maps.GetAsync(map.TenantId, map.MapId, Cancel)).ShouldBeNull();
+        (await cosmos.Maps.ListDeletedAsync(map.TenantId, Alice.Id, deletedAt.AddDays(-1), Cancel))
+            .ShouldHaveSingleItem();
+    }
+
+    [Fact]
     public async Task Operations_of_another_tenant_cannot_be_read_or_added()
     {
         var map = await CreateAsync(cosmos);

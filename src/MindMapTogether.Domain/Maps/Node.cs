@@ -1,6 +1,9 @@
+using System.Text.Json.Serialization;
+
 namespace MindMapTogether.Domain.Maps;
 
 /// <summary>One item on the map. Only the root node has no parent.</summary>
+/// <param name="Task">Only for actions: whether it is done, who does it and when. Kept when the type changes.</param>
 public sealed record Node(
     string Id,
     string MapId,
@@ -16,7 +19,16 @@ public sealed record Node(
     int Order,
     IReadOnlyList<string> Tags,
     string? RunId,
-    bool IsDeleted = false);
+    bool IsDeleted = false,
+    NodeTask? Task = null);
+
+/// <summary>An action as a task. Set by people only.</summary>
+/// <param name="Owner">Free text: a name, a team or an email address.</param>
+public sealed record NodeTask(bool Done, string? Owner, DateOnly? DueDate)
+{
+    [JsonIgnore]
+    public bool IsEmpty => !Done && Owner is null && DueDate is null;
+}
 
 /// <summary>Canvas position set by hand. Nodes without one are placed by auto-layout.</summary>
 public sealed record Position(double X, double Y);

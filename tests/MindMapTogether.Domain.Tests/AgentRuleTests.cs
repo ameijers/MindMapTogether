@@ -35,6 +35,8 @@ public sealed class AgentRuleTests
         new SetOutcomeItemPayload(OutcomeSection.KeyIdeas, "1", "Idea"),
         new RemoveOutcomeItemPayload(OutcomeSection.KeyIdeas, "1"),
         new UndoPayload("op-1"),
+        new AddNodesPayload(Scenario.Root, [new NewNode("x", null, "X")]),
+        new SetTaskPayload("a", null),
     ];
 
     [Theory]

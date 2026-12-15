@@ -12,12 +12,12 @@ import {
   ArrowRedoRegular,
   ArrowUndoRegular,
   ColorRegular,
-  OrganizationRegular,
   TargetRegular,
 } from '@fluentui/react-icons';
 import { useCanEdit, useMapState, useMapStore, useRoom, useUi } from '../room/RoomContext';
 import { RunButton } from '../runs/RunButton';
 import { strings } from '../strings';
+import { LayoutMenu } from './LayoutMenu';
 
 const useStyles = makeStyles({
   bar: {
@@ -93,16 +93,7 @@ export function BottomBar() {
             />
           </Tooltip>
           <ToolbarDivider />
-          <Tooltip content={strings.canvas.autoLayoutHint} relationship="description">
-            <ToolbarButton
-              className={styles.button}
-              aria-label={strings.canvas.autoLayout}
-              icon={<OrganizationRegular />}
-              onClick={actions.resetLayout}
-            >
-              <span className={styles.text}>{strings.canvas.autoLayout}</span>
-            </ToolbarButton>
-          </Tooltip>
+          <LayoutMenu className={styles.button} textClassName={styles.text} />
         </>
       )}
       <Tooltip

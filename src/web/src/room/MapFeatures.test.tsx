@@ -1,10 +1,10 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { describe, expect, it } from 'vitest';
-import type { MapRole } from '../map/types';
+import { describe, expect, it, vi } from 'vitest';
+import type { MapNode, MapRole, Operation } from '../map/types';
 import { strings } from '../strings';
-import { ghost, link, node } from '../test/mapFixture';
+import { alice, ghost, link, node } from '../test/mapFixture';
 import { renderInRoom } from '../test/testRoom';
 import { Room } from './Room';
 
@@ -210,6 +210,162 @@ describe('presenting', () => {
     expect(room.ui.getState().slide).toBeNull();
     expect(room.ui.getState().focusId).toBeNull();
     expect(submit).not.toHaveBeenCalled();
+  });
+});
+
+describe('pasting a list', () => {
+  it('puts an indented list below the selected node as one change', async () => {
+    const { room, submit } = await openRoom();
+    act(() => {
+      room.actions.select('c');
+    });
+
+    fireEvent.paste(screen.getByRole('application', { name: strings.canvas.label }), {
+      clipboardData: { getData: () => '- Hiring\n\t- Barista\n- Training' },
+    });
+
+    const payload = submit.mock.lastCall?.[0];
+    expect(payload).toMatchObject({ kind: 'AddNodes', parentId: 'c' });
+    const nodes = payload?.kind === 'AddNodes' ? payload.nodes : [];
+    expect(nodes.map((item) => item.label)).toEqual(['Hiring', 'Barista', 'Training']);
+    expect(nodes.map((item) => item.parentId)).toEqual([null, nodes[0]?.nodeId, null]);
+    expect(screen.getByText(strings.paste.added(3, 'Team'))).toBeInTheDocument();
+  });
+
+  it('leaves one line alone, and refuses too long a list', async () => {
+    const { room, submit } = await openRoom();
+    const canvas = screen.getByRole('application', { name: strings.canvas.label });
+    act(() => {
+      room.actions.select('c');
+    });
+
+    fireEvent.paste(canvas, { clipboardData: { getData: () => 'Just one line' } });
+    fireEvent.paste(canvas, {
+      clipboardData: {
+        getData: () => Array.from({ length: 201 }, (_, i) => `Line ${String(i)}`).join('\n'),
+      },
+    });
+
+    expect(submit).not.toHaveBeenCalled();
+    expect(screen.getByText(strings.paste.tooMany(201))).toBeInTheDocument();
+  });
+});
+
+describe('layout', () => {
+  it('changes the layout for everybody, after a question when nodes were placed by hand', async () => {
+    const updateSettings = vi.fn(() => Promise.resolve());
+    const { room, submit } = await renderInRoom(
+      <RouterProvider router={createMemoryRouter([{ path: '/', Component: Room }])} />,
+      {
+        map: {
+          nodes: [
+            node('root', null, { label: 'Coffee bar' }),
+            node('a', 'root', { label: 'Market', manualPosition: { x: 500, y: 40 } }),
+          ],
+        },
+        api: { updateSettings },
+      },
+    );
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole('button', { name: strings.canvas.layout }));
+    await user.click(screen.getByRole('menuitemradio', { name: strings.canvas.layouts.Down }));
+    const dialog = await screen.findByRole('dialog', { name: strings.canvas.changeLayoutTitle });
+    expect(updateSettings).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole('button', { name: strings.canvas.changeLayout }));
+
+    expect(submit).toHaveBeenCalledWith({ kind: 'SetNodePosition', nodeId: 'a', position: null });
+    expect(updateSettings).toHaveBeenCalledWith('map', { layout: 'Down' });
+    expect(room.live.getState().settings.layout).toBe('Down');
+  });
+});
+
+describe('tasks', () => {
+  it('sets the owner and the date of an action in the details', async () => {
+    const { room, submit } = await renderInRoom(
+      <RouterProvider router={createMemoryRouter([{ path: '/', Component: Room }])} />,
+      {
+        map: {
+          nodes: [node('root', null), node('call', 'root', { label: 'Call', type: 'Action' })],
+        },
+      },
+    );
+    act(() => {
+      room.actions.select('call');
+      room.actions.openDetails('call');
+    });
+    const user = userEvent.setup();
+
+    await user.type(screen.getByRole('textbox', { name: strings.tasks.owner }), 'Sam{Enter}');
+    expect(submit).toHaveBeenLastCalledWith({
+      kind: 'SetTask',
+      nodeId: 'call',
+      task: { done: false, owner: 'Sam', dueDate: null },
+    });
+
+    fireEvent.change(screen.getByLabelText(strings.tasks.due), { target: { value: '2027-01-15' } });
+    expect(submit).toHaveBeenLastCalledWith({
+      kind: 'SetTask',
+      nodeId: 'call',
+      task: { done: false, owner: 'Sam', dueDate: '2027-01-15' },
+    });
+  });
+});
+
+describe('history playback', () => {
+  it('shows the map as it was at each step, and cannot change it meanwhile', async () => {
+    const root = node('root', null, { label: 'Coffee bar' });
+    const first = node('x', 'root', { label: 'First idea' });
+    const later = { ...first, label: 'Better idea' };
+    const operation = (seq: number, changes: MapNode[], before: MapNode[]): Operation => ({
+      id: `op-${String(seq)}`,
+      mapId: 'map',
+      seq,
+      type: seq === 1 ? 'AddNode' : 'UpdateNode',
+      actor: alice,
+      payload: { kind: 'DeleteNode', nodeId: 'x' },
+      status: 'Accepted',
+      runId: null,
+      clientOpId: null,
+      timestamp: '2026-12-15T10:00:00Z',
+      changes: { nodes: changes, edges: [], proposedChanges: [], phase: null, outcome: null },
+      before: { nodes: before, edges: [], proposedChanges: [], phase: null, outcome: null },
+    });
+    const { room } = await renderInRoom(
+      <RouterProvider router={createMemoryRouter([{ path: '/', Component: Room }])} />,
+      {
+        map: { version: 2, nodes: [root, later] },
+        api: {
+          getOperations: () =>
+            Promise.resolve({
+              operations: [operation(1, [first], []), operation(2, [later], [first])],
+              hasMore: false,
+            }),
+        },
+      },
+    );
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole('button', { name: strings.playback.open }));
+    const slider = await screen.findByRole('slider', { name: strings.playback.slider });
+    act(() => {
+      room.actions.setPlayback({ isPlaying: false });
+    });
+    act(() => {
+      room.actions.addChild(null);
+    });
+    expect(room.ui.getState().draft).toBeNull();
+
+    fireEvent.change(slider, { target: { value: '0' } });
+    expect(card('x')).toBeNull();
+    fireEvent.change(slider, { target: { value: '1' } });
+    expect(card('x')).toHaveTextContent('First idea');
+    expect(screen.getByText(/Alice added this/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: strings.playback.close }));
+    expect(card('x')).toHaveTextContent('Better idea');
+    expect(room.ui.getState().playback).toBeNull();
   });
 });
 

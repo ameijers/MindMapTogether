@@ -22,7 +22,11 @@ public sealed class MapService(
     public const int MaxAgents = 20;
     public const int OperationPageSize = 200;
 
+    /// <summary>How long an owner can bring back a map that they deleted.</summary>
+    public static readonly TimeSpan RestorePeriod = TimeSpan.FromDays(30);
+
     private static readonly string WrongBudget = $"A budget must be between 0 and {MaxBudget}.";
+    private const string WrongLayout = "This layout does not exist.";
 
     /// <summary>Used until the owner changes them. The agents are those of README section 5.1.</summary>
     public static MapSettings DefaultSettings { get; } = new(
@@ -71,7 +75,9 @@ public sealed class MapService(
     public async Task<ServiceResult<Map>> UpdateAsync(
         ICurrentUser user, string mapId, MapUpdate update, CancellationToken cancellationToken)
     {
-        if (await RefuseAsync<Map>(user, mapId, MapAccess.Manage, cancellationToken) is { } refusal)
+        // Everybody who edits the map uses its layout; the other settings are the owner's.
+        var access = update.IsLayoutOnly ? MapAccess.Edit : MapAccess.Manage;
+        if (await RefuseAsync<Map>(user, mapId, access, cancellationToken) is { } refusal)
         {
             return refusal;
         }
@@ -109,6 +115,28 @@ public sealed class MapService(
 
         documents.CleanUpMap(user.TenantId, mapId);
         return ServiceResult.Ok(map);
+    }
+
+    /// <summary>The maps that this person deleted as their owner and can still bring back.</summary>
+    public Task<IReadOnlyList<DeletedMap>> ListDeletedAsync(ICurrentUser user, CancellationToken cancellationToken) =>
+        maps.ListDeletedAsync(
+            user.TenantId, user.UserId, timeProvider.GetUtcNow() - RestorePeriod, cancellationToken);
+
+    /// <summary>
+    /// Brings back a deleted map with its nodes, chat and history. Its documents were removed with it.
+    /// Only the owner can, and only within <see cref="RestorePeriod"/>.
+    /// </summary>
+    public async Task<ServiceResult<Map>> RestoreAsync(
+        ICurrentUser user, string mapId, CancellationToken cancellationToken)
+    {
+        // A deleted map does not exist for anybody else, so another person gets "not found" too.
+        var deleted = await ListDeletedAsync(user, cancellationToken);
+        if (!deleted.Any(entry => entry.Map.Id == mapId))
+        {
+            return ServiceResult.NotFound<Map>();
+        }
+
+        return OkOrNotFound(await maps.RestoreAsync(user.TenantId, mapId, cancellationToken));
     }
 
     public async Task<ServiceResult<MapState>> GetStateAsync(
@@ -173,6 +201,11 @@ public sealed class MapService(
             return WrongBudget;
         }
 
+        if (update.Layout is { } layout && !Enum.IsDefined(layout))
+        {
+            return WrongLayout;
+        }
+
         return update.Settings is { } settings ? Validate(settings) : null;
     }
 
@@ -181,6 +214,11 @@ public sealed class MapService(
         if (settings.RunBudget is < 0 or > MaxBudget || settings.MapBudget is < 0 or > MaxBudget)
         {
             return WrongBudget;
+        }
+
+        if (!Enum.IsDefined(settings.Layout))
+        {
+            return WrongLayout;
         }
 
         if (!Enum.IsDefined(settings.DefaultAcceptancePolicy))

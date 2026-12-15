@@ -166,6 +166,7 @@ function DeleteMapDialog({ map, isOpen, onClose }: DeleteMapDialogProps) {
           maps?.filter((item) => item.id !== map.id),
         );
         queryClient.removeQueries({ queryKey: ['map', map.id] });
+        void queryClient.invalidateQueries({ queryKey: ['maps', 'deleted'] });
       });
     },
   });

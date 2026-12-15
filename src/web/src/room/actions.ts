@@ -1,19 +1,24 @@
 import type { Placed } from '../map/layout';
 import type { MapStore } from '../map/mapStore';
-import { canLink, canMove } from '../map/rules';
+import { canLink, canMove, cleanTask } from '../map/rules';
 import { ancestorsOf, childrenOf, findNode, type MapState } from '../map/state';
-import type {
-  NodeType,
-  OperationPayload,
-  Position,
-  Priority,
-  Relation,
-  SourceRef,
+import {
+  limits,
+  type NodeTask,
+  type NodeType,
+  type OperationPayload,
+  type Position,
+  type Priority,
+  type Relation,
+  type SourceRef,
 } from '../map/types';
+import { readList, toNewNodes } from '../paste/pasteList';
+import { strings } from '../strings';
 import { neighbour, type Direction } from './neighbour';
 import {
   notify,
   saveBranchColors,
+  type Playback,
   type RightTab,
   type Search,
   type TypingPlace,
@@ -341,6 +346,14 @@ export function createActions(map: MapStore, ui: UiStore, canEdit: () => boolean
     setPriority: (nodeId: string, priority: Priority | null) => {
       submit({ kind: 'SetPriority', nodeId, priority });
     },
+    setTask: (nodeId: string, task: NodeTask) => {
+      submit({ kind: 'SetTask', nodeId, task: cleanTask(task) });
+    },
+    setDone: (nodeId: string, done: boolean) => {
+      const node = view()?.nodes[nodeId];
+      const task = node?.task ?? { done: false, owner: null, dueDate: null };
+      submit({ kind: 'SetTask', nodeId, task: cleanTask({ ...task, done }) });
+    },
     setTags: (nodeId: string, tags: readonly string[]) => {
       submit({ kind: 'UpdateNode', nodeId, tags: [...tags] });
     },
@@ -357,12 +370,59 @@ export function createActions(map: MapStore, ui: UiStore, canEdit: () => boolean
     closeSearch: () => {
       ui.setState({ search: null });
     },
+    /**
+     * Puts a pasted list below a node: the selected one, or the central topic. Returns false when the
+     * text is not a list, so that it can be pasted as text.
+     */
+    pasteList: (text: string, nodeId: string | null = null): boolean => {
+      const state = view();
+      const lines = readList(text);
+      const parent =
+        state && findNode(state, nodeId ?? ui.getState().selectedNodeId ?? state.rootNodeId);
+      if (!canEdit() || !parent || lines.length < 2) {
+        return false;
+      }
+      if (parent.status !== 'Accepted') {
+        notify(ui, strings.paste.notOnSuggestion);
+        return true;
+      }
+      if (lines.length > limits.newNodes) {
+        notify(ui, strings.paste.tooMany(lines.length));
+        return true;
+      }
+      const nodes = toNewNodes(lines, () => crypto.randomUUID());
+      submit({ kind: 'AddNodes', parentId: parent.id, nodes });
+      ui.setState(({ collapsed }) => ({ collapsed: without(collapsed, parent.id) }));
+      notify(ui, strings.paste.added(nodes.length, parent.label), 'success');
+      return true;
+    },
     toggleBranchColors: () => {
       const isOn = !ui.getState().branchColors;
       saveBranchColors(isOn);
       ui.setState({ branchColors: isOn });
     },
     setSlide,
+    /** Plays the history back; the map can only be looked at meanwhile. */
+    startPlayback: () => {
+      ui.setState({
+        playback: {
+          version: map.getState().confirmed?.version ?? 0,
+          isPlaying: false,
+          speed: 4,
+          timeline: null,
+        },
+        draft: null,
+        editingNodeId: null,
+        newLink: null,
+        focusId: null,
+      });
+    },
+    setPlayback: (change: Partial<Playback>) => {
+      ui.setState(({ playback }) => ({ playback: playback && { ...playback, ...change } }));
+    },
+    stopPlayback: () => {
+      ui.setState({ playback: null });
+    },
     remove,
     toggleCollapsed,
     reveal,

@@ -25,9 +25,17 @@ public sealed record Map(
 
 public sealed record MapMember(string UserId, string DisplayName, MapRole Role);
 
+/// <param name="Layout">How the map is laid out, for everybody on it.</param>
 public sealed record MapSettings(
     decimal RunBudget,
     decimal MapBudget,
     bool WebResearchEnabled,
     AcceptancePolicy DefaultAcceptancePolicy,
-    IReadOnlyList<string> EnabledAgents);
+    IReadOnlyList<string> EnabledAgents,
+    MapLayout Layout = MapLayout.Balanced);
+
+/// <summary>
+/// The shape of the map on the canvas. Balanced puts branches left and right of the central topic, Right
+/// only to the right, Down from top to bottom like an organisation chart, and Radial in circles around it.
+/// </summary>
+public enum MapLayout { Balanced, Right, Down, Radial }

@@ -50,6 +50,9 @@ export function createHttpApi(getToken: GetToken, baseUrl = ''): MapApi {
     deleteMap: async (id) => {
       await request(map(id), 'DELETE');
     },
+    listDeletedMaps: () => get('/maps/deleted'),
+    restoreMap: async (id) =>
+      (await (await request(`${map(id)}/restore`, 'POST')).json()) as MapInfo,
     updateSettings: async (id, change) => {
       await request(map(id), 'PATCH', change);
     },

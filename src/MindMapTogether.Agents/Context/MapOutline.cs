@@ -54,9 +54,18 @@ internal static class MapOutline
         var body = withBody && node.Body is { Length: > 0 } text ? $": {Shorten(UntrustedText.OneLine(text))}" : null;
         return $"{aliases.Of(node.Id)} [{node.Type}] {UntrustedText.OneLine(node.Label)}"
             + (node.Priority is { } priority ? $" (priority {priority})" : null)
+            + Task(node)
             + (node.Tags.Count > 0 ? $" (tags: {string.Join(", ", node.Tags.Select(UntrustedText.OneLine))})" : null)
             + $"{Suggested(node.Status, node.CreatedBy)}{body}";
     }
+
+    /// <summary>Set by people only, so the agents read it as what was agreed.</summary>
+    private static string? Task(Node node) =>
+        node.Type == NodeType.Action && node.Task is { } task
+            ? $" (task: {(task.Done ? "done" : "open")}"
+                + (task.Owner is { } owner ? $", owner {UntrustedText.OneLine(owner)}" : null)
+                + (task.DueDate is { } due ? $", due {due:yyyy-MM-dd}" : null) + ")"
+            : null;
 
     private static (string Text, int TokensLeft) Write(
         MapState state, Node start, NodeAliases aliases, int maxTokens, int maxDepth, bool withBodies)

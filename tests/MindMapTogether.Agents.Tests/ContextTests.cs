@@ -53,6 +53,24 @@ public sealed class ContextTests : IDisposable
     }
 
     [Fact]
+    public async Task A_line_of_an_action_shows_its_task()
+    {
+        await _fixture.AddNodeAsync("a", "Call the bank");
+        var node = (await _fixture.StateAsync()).Nodes["a"] with
+        {
+            Type = NodeType.Action,
+            Task = new NodeTask(Done: false, "Sam\nB", new DateOnly(2027, 1, 15)),
+        };
+
+        MapOutline.Line(node, new NodeAliases(), withBody: false)
+            .ShouldEndWith("Call the bank (task: open, owner Sam B, due 2027-01-15)");
+        MapOutline.Line(node with { Task = new NodeTask(true, null, null) }, new NodeAliases(), withBody: false)
+            .ShouldEndWith("Call the bank (task: done)");
+        MapOutline.Line(node with { Type = NodeType.Idea }, new NodeAliases(), withBody: false)
+            .ShouldEndWith("Call the bank");
+    }
+
+    [Fact]
     public async Task Outline_that_is_too_long_loses_its_deepest_level_first()
     {
         await _fixture.AddNodeAsync("a", "Food");

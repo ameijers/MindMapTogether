@@ -1,6 +1,7 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { ImageFormat } from '../export/mapImage';
 import { nodeTypes, type NodeType, type Position, type SourceRef } from '../map/types';
+import type { Timeline } from '../history/timeline';
 
 export type RightTab = 'chat' | 'outcome' | 'suggestions' | 'activity';
 
@@ -75,7 +76,11 @@ export interface UiState {
   readonly messageToShow: string | null;
   /** Goes up by one every time the whole map should come into view. */
   readonly fitRequest: number;
-  readonly notice: { readonly id: number; readonly text: string } | null;
+  readonly notice: {
+    readonly id: number;
+    readonly text: string;
+    readonly intent: NoticeIntent;
+  } | null;
   readonly uploads: readonly Upload[];
   /** The document that is open, and the source that somebody wants to see in it. */
   readonly openDocument: {
@@ -91,6 +96,19 @@ export interface UiState {
   readonly branchColors: boolean;
   /** The slide that is shown while somebody presents the map; null otherwise. */
   readonly slide: number | null;
+  /** The history being played back; null otherwise. */
+  readonly playback: Playback | null;
+}
+
+export const playbackSpeeds = [1, 4, 16] as const;
+
+export interface Playback {
+  /** The version of the map that is shown. */
+  readonly version: number;
+  readonly isPlaying: boolean;
+  readonly speed: (typeof playbackSpeeds)[number];
+  /** Null while the history is loading, or when it cannot be played back. */
+  readonly timeline: Timeline | null;
 }
 
 export type UiStore = StoreApi<UiState>;
@@ -124,12 +142,16 @@ export function createUiStore(isWide: boolean): UiStore {
     search: null,
     branchColors: readBranchColors(),
     slide: null,
+    playback: null,
   }));
 }
 
-/** Shows a short message at the top. */
-export function notify(ui: UiStore, text: string): void {
-  ui.setState(({ notice }) => ({ notice: { id: (notice?.id ?? 0) + 1, text } }));
+/** Whether a notice says something went wrong or something was done. */
+export type NoticeIntent = 'warning' | 'success';
+
+/** Shows a short message at the top; by default a warning. */
+export function notify(ui: UiStore, text: string, intent: NoticeIntent = 'warning'): void {
+  ui.setState(({ notice }) => ({ notice: { id: (notice?.id ?? 0) + 1, text, intent } }));
 }
 
 const branchColorsKey = 'mindmap.branchColors';
@@ -151,7 +173,11 @@ export function saveBranchColors(isOn: boolean): void {
   }
 }
 
-/** Presenting is for looking only; nothing on the map changes meanwhile. */
 export function isPresenting(state: UiState): boolean {
   return state.slide !== null;
+}
+
+/** Presenting and playing back are for looking only; nothing on the map changes meanwhile. */
+export function isLookingOnly(state: UiState): boolean {
+  return state.slide !== null || state.playback !== null;
 }

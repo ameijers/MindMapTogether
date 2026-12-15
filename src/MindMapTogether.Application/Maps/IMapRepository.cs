@@ -22,12 +22,26 @@ public interface IMapRepository
     /// <summary>Hides the map; its content stays in the database. Returns false when the map does not exist.</summary>
     Task<bool> DeleteAsync(
         string tenantId, string mapId, DateTimeOffset deletedAt, CancellationToken cancellationToken);
+
+    /// <summary>The maps of this owner that were deleted at or after <paramref name="since"/>, latest first.</summary>
+    Task<IReadOnlyList<DeletedMap>> ListDeletedAsync(
+        string tenantId, string ownerId, DateTimeOffset since, CancellationToken cancellationToken);
+
+    /// <summary>Brings a deleted map back. Returns null when the map does not exist or is not deleted.</summary>
+    Task<Map?> RestoreAsync(string tenantId, string mapId, CancellationToken cancellationToken);
 }
+
+public sealed record DeletedMap(Map Map, DateTimeOffset DeletedAt);
 
 /// <summary>New values for a map. A null field stays as it is.</summary>
 /// <param name="WebResearchEnabled">This one setting, whatever the others are. Wins from <paramref name="Settings"/>.</param>
 /// <param name="RunBudget">The same for the budget of a run.</param>
 /// <param name="MapBudget">The same for the budget of the map.</param>
+/// <param name="Layout">The same for the layout. Editors may change only this one.</param>
 public sealed record MapUpdate(
     string? Title = null, string? Goal = null, OutcomeType? OutcomeType = null, MapSettings? Settings = null,
-    bool? WebResearchEnabled = null, decimal? RunBudget = null, decimal? MapBudget = null);
+    bool? WebResearchEnabled = null, decimal? RunBudget = null, decimal? MapBudget = null, MapLayout? Layout = null)
+{
+    /// <summary>True when the update changes the layout and nothing else.</summary>
+    public bool IsLayoutOnly => Layout is not null && this == new MapUpdate(Layout: Layout);
+}

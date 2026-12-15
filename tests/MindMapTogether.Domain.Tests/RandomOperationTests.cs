@@ -72,6 +72,8 @@ public sealed class RandomOperationTests
     {
         // Includes removed items on purpose, as if the sender was looking at an old version.
         string Node() => Pick(random, [.. state.Nodes.Keys.Order(StringComparer.Ordinal)]);
+        string Action() => Pick(random, [.. state.Nodes.Values.Where(node => node.Type == NodeType.Action)
+            .Select(node => node.Id).Order(StringComparer.Ordinal).Append(Node())]);
         string Edge() => Pick(random, [.. state.Edges.Keys.Order(StringComparer.Ordinal), "none"]);
         string Suggestion() => Pick(
             random,
@@ -85,7 +87,7 @@ public sealed class RandomOperationTests
                 "none",
             ]);
 
-        return random.Next(29) switch
+        return random.Next(31) switch
         {
             <= 7 => new AddNodePayload(
                 $"n{step}", Node(), $"Node {step}", Pick(random, Enum.GetValues<NodeType>()),
@@ -109,6 +111,11 @@ public sealed class RandomOperationTests
                     KeyIdeas: [new OutcomeItem($"o{random.Next(9)}", $"Idea {step}"), new OutcomeItem($"o{step % 9}", "Idea")]),
             25 => new SetOutcomeItemPayload(OutcomeSection.KeyIdeas, $"o{random.Next(9)}", $"My idea {step}"),
             26 or 27 => new RemoveOutcomeItemPayload(OutcomeSection.KeyIdeas, $"o{random.Next(9)}"),
+            28 => new AddNodesPayload(
+                Node(), [new NewNode($"l{step}", null, $"List {step}"), new NewNode($"l{step}a", $"l{step}", "Item")],
+                BeforeNodeId: random.Next(2) == 0 ? Node() : null),
+            29 => new SetTaskPayload(
+                Action(), random.Next(4) == 0 ? null : new NodeTask(random.Next(2) == 0, $"Owner {step % 3}", null)),
             _ => RandomUndo(random, actor, log),
         };
     }

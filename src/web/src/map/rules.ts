@@ -9,7 +9,7 @@ import {
   withItems,
   type MapState,
 } from './state';
-import type { Actor, MapLink, MapNode, OperationPayload, Outcome } from './types';
+import type { Actor, MapLink, MapNode, NodeTask, OperationPayload, Outcome } from './types';
 
 /** Space between siblings. The same number as on the server (OperationRules.Nodes.cs). */
 const orderGap = 1024;
@@ -78,6 +78,37 @@ export function predict(state: MapState, payload: OperationPayload, actor: Actor
 
     case 'SetPriority':
       return changeNode(state, payload.nodeId, (node) => ({ ...node, priority: payload.priority }));
+
+    case 'AddNodes': {
+      // All or nothing, like on the server.
+      let next = state;
+      for (const node of payload.nodes) {
+        const after = predict(
+          next,
+          {
+            kind: 'AddNode',
+            nodeId: node.nodeId,
+            parentId: node.parentId ?? payload.parentId,
+            label: node.label,
+            nodeType: node.nodeType,
+            beforeNodeId: node.parentId === null ? payload.beforeNodeId : null,
+          },
+          actor,
+        );
+        if (after === next) {
+          return state;
+        }
+        next = after;
+      }
+      return next;
+    }
+
+    case 'SetTask': {
+      const node = findNode(state, payload.nodeId);
+      return node?.type === 'Action'
+        ? withNodes(state, [{ ...node, task: cleanTask(payload.task) }])
+        : state;
+    }
 
     case 'DeleteNode': {
       const node = findNode(state, payload.nodeId);
@@ -286,8 +317,11 @@ export function nodeIdsOf(payload: OperationPayload): readonly string[] {
     case 'UpdateNode':
     case 'SetNodePosition':
     case 'SetPriority':
+    case 'SetTask':
     case 'DeleteNode':
       return [payload.nodeId];
+    case 'AddNodes':
+      return [payload.parentId];
     case 'MoveNode':
       return [payload.nodeId, payload.newParentId];
     case 'MergeNodes':
@@ -347,6 +381,15 @@ function withLinks(state: MapState, links: readonly MapLink[]): MapState {
 function linksOf(state: MapState, nodes: readonly MapNode[]): MapLink[] {
   const ids = new Set(nodes.map((node) => node.id));
   return activeLinks(state).filter((link) => ids.has(link.fromId) || ids.has(link.toId));
+}
+
+/** The same as the server: an owner without text is no owner, and an empty task is none. */
+export function cleanTask(task: NodeTask | null): NodeTask | null {
+  if (!task) {
+    return null;
+  }
+  const owner = task.owner?.trim() || null;
+  return !task.done && !owner && !task.dueDate ? null : { ...task, owner };
 }
 
 function textOrNull(text: string | null | undefined): string | null {

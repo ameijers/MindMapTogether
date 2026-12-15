@@ -146,6 +146,36 @@ public sealed class ExportTests
     }
 
     [Fact]
+    public void Tasks_show_in_every_export()
+    {
+        var state = SampleMap.State();
+        var sunday = state.Nodes[SampleMap.Sunday] with
+        {
+            Type = NodeType.Action,
+            Task = new NodeTask(Done: false, "Sam", new DateOnly(2027, 1, 15)),
+        };
+        var report = MapReport.Create(SampleMap.Map(), state with { Nodes = state.Nodes.SetItem(sunday.Id, sunday) }, SampleMap.Moment);
+        const string Task = "☐ To do · Owner: Sam · Due 15 January 2027";
+
+        Encoding.UTF8.GetString(_exports.Create(report, ExportFormat.Markdown, image: null).Content)
+            .ShouldContain($"Sunday groups\n      {Task}\n");
+        var opml = XDocument.Load(new MemoryStream(_exports.Create(report, ExportFormat.Opml, image: null).Content));
+        opml.Descendants("outline").Single(element => Text(element) == "Sunday groups")
+            .Attribute("_note")!.Value.ShouldBe($"Action\n\n{Task}");
+
+        using var document = WordprocessingDocument.Open(
+            new MemoryStream(_exports.Create(report, ExportFormat.Word, image: null).Content), isEditable: false);
+        new OpenXmlValidator().Validate(document, Cancel).ShouldBeEmpty();
+        document.MainDocumentPart!.Document!.Body!.InnerText.ShouldContain(Task);
+
+        // A task stays with a node that is no longer an action, but is not shown.
+        var idea = MapReport.Create(
+            SampleMap.Map(), state with { Nodes = state.Nodes.SetItem(sunday.Id, sunday with { Type = NodeType.Idea }) }, SampleMap.Moment);
+        Encoding.UTF8.GetString(_exports.Create(idea, ExportFormat.Markdown, image: null).Content)
+            .ShouldNotContain("To do");
+    }
+
+    [Fact]
     public async Task JSON_can_be_imported_again()
     {
         var file = _exports.Create(Report(), ExportFormat.Json, image: null);

@@ -339,6 +339,11 @@ internal static class WordExporter
             var label = ExportText.Kind(node.Node) is { } kind ? $"{node.Node.Label} ({kind})" : node.Node.Label;
             body.Append(Bullet(label, detail: null, depth, isBold: depth == 0));
             var indent = ((depth + 1) * IndentPerLevel) + 240;
+            if (ExportText.Task(node.Node) is { } task)
+            {
+                body.Append(Paragraph(task, muted: false, indent: indent));
+            }
+
             if (ExportText.Tags(node.Node) is { } tags)
             {
                 body.Append(Paragraph(tags, muted: true, indent: indent));

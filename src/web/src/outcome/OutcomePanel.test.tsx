@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { emptyOutcome } from '../map/outcome';
-import type { Outcome, Snapshot } from '../map/types';
+import type { Outcome, OutcomeItem, Snapshot } from '../map/types';
 import { strings } from '../strings';
 import { bob, node } from '../test/mapFixture';
 import { renderInRoom } from '../test/testRoom';
@@ -42,6 +42,34 @@ describe('OutcomePanel', () => {
     expect(section(text.sections.KeyIdeas)).not.toHaveTextContent('Edited by');
     expect(section(text.sections.OpenQuestions)).toHaveTextContent(text.nothing);
     expect(section(text.sections.NextSteps)).toHaveTextContent('Bob · due Mar 1, 2026');
+  });
+
+  it('ticks off a next step together with the action it comes from', async () => {
+    const step: OutcomeItem = {
+      id: 's2',
+      text: 'Call the bank',
+      owner: null,
+      dueDate: null,
+      nodeId: 'call',
+      editedBy: null,
+    };
+    const { submit } = await renderInRoom(<OutcomePanel />, {
+      map: {
+        nodes: [node('root', null), node('call', 'root', { type: 'Action' })],
+        outcome: { ...outcome, nextSteps: [step] },
+      },
+    });
+
+    await userEvent.click(
+      screen.getByRole('checkbox', { name: strings.tasks.doneLabel('Call the bank') }),
+    );
+
+    expect(submit).toHaveBeenCalledWith({
+      kind: 'SetTask',
+      nodeId: 'call',
+      task: { done: true, owner: null, dueDate: null },
+    });
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(1);
   });
 
   it('shows the node of an item as long as it is on the map', async () => {

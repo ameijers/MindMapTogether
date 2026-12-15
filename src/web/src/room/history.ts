@@ -7,6 +7,15 @@ import { useMapStore, useRoom } from './RoomContext';
 
 /** Everything that ever happened to a node, the latest first. Only read when somebody looks. */
 export function useHistory(nodeId: string) {
+  const { data, isError } = useOperationLog();
+  return {
+    isError,
+    operations: data?.filter((operation) => isAbout(operation, nodeId)).reverse(),
+  };
+}
+
+/** The whole log of the map, oldest first. Read when somebody looks, and kept up to date. */
+export function useOperationLog() {
   const { api } = useBackend();
   const { info } = useRoom();
   const queryClient = useQueryClient();
@@ -33,14 +42,13 @@ export function useHistory(nodeId: string) {
     void refetch();
   }, [version, refetch]);
 
-  return {
-    isError,
-    operations: data?.filter((operation) => isAbout(operation, nodeId)).reverse(),
-  };
+  return { data, isError, refetch };
 }
 
 export function isAbout({ payload, changes }: Operation, nodeId: string): boolean {
   switch (payload.kind) {
+    case 'AddNodes':
+      return payload.nodes.some((node) => node.nodeId === nodeId);
     case 'AddNode':
       // Its neighbours may have got another number in the order, which is not worth mentioning.
       return payload.nodeId === nodeId;
@@ -53,6 +61,7 @@ export function isAbout({ payload, changes }: Operation, nodeId: string): boolea
     case 'UpdateNode':
     case 'SetNodePosition':
     case 'SetPriority':
+    case 'SetTask':
       return nodeIdsOf(payload).includes(nodeId);
     default:
       return changes.nodes.some((node) => node.id === nodeId);

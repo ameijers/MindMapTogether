@@ -32,13 +32,50 @@ async function renderNode(item: MapNode, others: readonly MapNode[] = [], role?:
 }
 
 describe('NodeCard', () => {
-  it.each(nodeTypes)('shows the type %s with an icon that has a name', async (type) => {
-    const { card } = await renderNode(node('a', 'root', { label: 'Opening hours', type }));
+  it.each(nodeTypes.filter((type) => type !== 'Action'))(
+    'shows the type %s with an icon that has a name',
+    async (type) => {
+      const { card } = await renderNode(node('a', 'root', { label: 'Opening hours', type }));
 
-    expect(screen.getByRole('img', { name: strings.nodeTypes[type] })).toBeInTheDocument();
-    expect(screen.getByText('Opening hours')).toBeInTheDocument();
-    expect(card).toHaveAttribute('data-status', 'Accepted');
-    expect(screen.queryByRole('button', { name: strings.canvas.accept })).not.toBeInTheDocument();
+      expect(screen.getByRole('img', { name: strings.nodeTypes[type] })).toBeInTheDocument();
+      expect(screen.getByText('Opening hours')).toBeInTheDocument();
+      expect(card).toHaveAttribute('data-status', 'Accepted');
+      expect(screen.queryByRole('button', { name: strings.canvas.accept })).not.toBeInTheDocument();
+    },
+  );
+
+  it('shows an action as a task that can be ticked off', async () => {
+    const task = { done: false, owner: 'Sam', dueDate: '2000-01-15' };
+    const { submit } = await renderNode(node('a', 'root', { label: 'Call', type: 'Action', task }));
+    const box = screen.getByRole('checkbox', { name: strings.tasks.doneLabel('Call') });
+
+    expect(box).not.toBeChecked();
+    expect(screen.getByText(/^Sam/)).toBeInTheDocument();
+    expect(screen.getByText(/^Late:/)).toBeInTheDocument();
+
+    await userEvent.click(box);
+    expect(submit).toHaveBeenCalledWith({
+      kind: 'SetTask',
+      nodeId: 'a',
+      task: { ...task, done: true },
+    });
+  });
+
+  it('shows how many actions below a node are done', async () => {
+    await renderNode(node('a', 'root', { label: 'Plan' }), [
+      node('a1', 'a', { type: 'Action', task: { done: true, owner: null, dueDate: null } }),
+      node('a2', 'a', { type: 'Action' }),
+    ]);
+
+    expect(
+      screen.getByRole('progressbar', { name: strings.tasks.progress(1, 2) }),
+    ).toBeInTheDocument();
+  });
+
+  it('lets a viewer see a task but not tick it off', async () => {
+    await renderNode(node('a', 'root', { label: 'Call', type: 'Action' }), [], 'Viewer');
+
+    expect(screen.getByRole('checkbox', { name: strings.tasks.doneLabel('Call') })).toBeDisabled();
   });
 
   it('shows a suggestion as a ghost with its agent and three choices', async () => {

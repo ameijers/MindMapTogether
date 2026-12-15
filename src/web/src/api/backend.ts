@@ -10,6 +10,7 @@ import type {
   ExportedFile,
   ExportFormat,
   JoinedMap,
+  DeletedMap,
   MapInfo,
   MapSettings,
   MapSettingsChange,
@@ -36,7 +37,11 @@ export interface MapApi {
   readonly getMap: (mapId: string) => Promise<MapInfo>;
   readonly createMap: (map: NewMap) => Promise<MapInfo>;
   readonly deleteMap: (mapId: string) => Promise<void>;
-  /** Only for the owner. */
+  /** The maps that this person deleted as their owner in the last 30 days, the latest first. */
+  readonly listDeletedMaps: () => Promise<readonly DeletedMap[]>;
+  /** Brings back a map without its documents. */
+  readonly restoreMap: (mapId: string) => Promise<MapInfo>;
+  /** Only for the owner, apart from the layout, which editors can change too. */
   readonly updateSettings: (mapId: string, change: Partial<MapSettings>) => Promise<void>;
   /** What this map has cost. */
   readonly getMapUsage: (mapId: string) => Promise<CostOverview>;

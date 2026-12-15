@@ -1,5 +1,5 @@
 import { suggestionClass } from '../export/mapImage';
-import type { Placed } from '../map/layout';
+import { oppositeOf, type Placed } from '../map/layout';
 import { activeLinks, type MapState } from '../map/state';
 import type { Position as Point } from '../map/types';
 import type { BranchEdgeType, LinkEdgeType } from './edges';
@@ -75,14 +75,13 @@ export function edgesOf(
     const item = data.get(place.id);
     const node = item?.node;
     if (parent && node) {
-      const isLeft = place.x < parent.x;
       edges.push({
         id: `branch-${place.id}`,
         type: 'branch',
         source: parent.id,
         target: place.id,
-        sourceHandle: isLeft ? 'left' : 'right',
-        targetHandle: isLeft ? 'right' : 'left',
+        sourceHandle: place.handle,
+        targetHandle: oppositeOf(place.handle),
         ...(node.status === 'Proposed' && { className: suggestionClass }),
         data: {
           suggestedBy: node.status === 'Proposed' ? node.createdBy : null,
@@ -102,7 +101,8 @@ export function edgesOf(
       // Nodes above each other are linked on their outside, with a curve around them.
       const isStacked = Math.abs(from.x - to.x) < (from.width + to.width) / 2;
       const isLeft = to.x < from.x;
-      const start = isStacked ? from.side : isLeft ? 'left' : 'right';
+      const outside = from.side === 'left' ? 'left' : 'right';
+      const start = isStacked ? outside : isLeft ? 'left' : 'right';
       edges.push({
         id: link.id,
         type: 'link',

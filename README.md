@@ -80,7 +80,7 @@ Language: **English** (UI and agents). Internationalisation is a later option; k
 ```
 ┌───────────────────────────────────────────────────────────────────────────┐
 │ Top bar: map title · phases · participants · search · cost · present ·    │
-│ export                                                                    │
+│ history playback · export                                                 │
 ├───────────────┬───────────────────────────────────────┬───────────────────┤
 │ Left panel    │                                       │ Right panel       │
 │ (collapsible) │          Mind-map canvas              │ (tabs)            │
@@ -88,17 +88,18 @@ Language: **English** (UI and agents). Internationalisation is a later option; k
 │ • Documents   │   central topic, branches, ghosts,    │ • Group chat      │
 │ • Outline     │   cross-links, risk/evidence badges   │ • Outcome         │
 │   (tree view) │                                       │ • Suggestions     │
-│ • Filters     │   minimap · zoom · auto-layout        │   (review queue)  │
+│ • Filters     │   minimap · zoom                      │   (review queue)  │
 │               │                                       │ • Activity/cost   │
 ├───────────────┴───────────────────────────────────────┴───────────────────┤
-│ Bottom bar (canvas): add node · auto-layout · focus mode · branch colours │
-│ · "Let the team work" (autopilot) button with rounds + budget             │
+│ Bottom bar (canvas): add node · layout · focus mode · branch colours ·    │
+│ "Let the team work" (autopilot) button with rounds + budget               │
 └───────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### 3.2 Canvas behaviour
 
-- Tree layout from a central topic, laid out automatically (left/right balanced or radial), with manual dragging allowed. Manual positions are kept; "auto-layout" resets them.
+- Tree layout from a central topic, laid out automatically, with manual dragging allowed. Manual positions are kept; "Put everything back in its automatic place" resets them.
+- **Layouts:** each map has one layout, the same for everybody: *Balanced* (left and right, the default), *To the right*, *Top down* (like an organisation chart) and *Around the centre* (each level on a ring). Owners and Editors choose it in the bottom bar. Places set by hand only fit the layout they were set in, so changing the layout puts them back in automatic places, after a question. In every layout nodes never overlap; the tests check that on random trees.
 - Dragging a node takes its branch along. Dropping it on another node makes it a child of that node.
 - A cross-link is made by dragging from the handle of a node to another node, and then choosing the relation.
 - Node visuals by **type**: idea (default), question (?), risk (warning), evidence (document/quote), decision (check), action (task).
@@ -114,6 +115,9 @@ Language: **English** (UI and agents). Internationalisation is a later option; k
 - **Branch colours:** each main branch has its own colour, on its lines and on the edge of its nodes; suggestions keep the colour of their agent. A personal choice, on by default and kept in the browser. Images of the map follow the screen.
 - **Connections:** selecting a node lets the rest of the map step back a little, except the way to the central topic, everything below the node and the nodes it is linked with. Its cross-links are drawn stronger.
 - **The outline can be written too**, with the keys of the canvas: Enter adds a node, Tab and Shift+Tab move it in and out, Alt with the arrow keys moves it up and down, F2 renames it and Delete removes it. The outline and the canvas share the selection.
+- **Paste a list:** pasting text with more than one line on the canvas or in the outline puts it below the selected node (or the central topic) as a branch. Indentation with tabs or spaces sets the depth; bullets (`-`, `*`, `+`), numbers (`1.`, `1)`), task boxes and heading marks are left off. It is one operation (`AddNodes`) of at most 200 nodes, so one Undo removes it. One line is pasted as text.
+- **Actions are tasks:** an accepted node of the type Action shows a checkbox instead of its icon, and its owner and due date (red when it is late). The detail panel sets them. The owner is free text, because there is one person per map until phase 2. A node with actions below it shows "2 of 5 done" with a bar. A next step in the Outcome that comes from an action has the same checkbox. Only people set tasks (`SetTask`); agents read them, and the Builder takes owner and date over in Next steps. A node that stops being an action keeps its task hidden, in case it becomes one again. See [ADR 0011](docs/adr/0011-tasks-on-action-nodes.md).
+- **History playback** (the clock button in the top bar) plays the map back from its start, or from the import, to now: play and pause, a slider, 1×, 4× or 16×, and who did what at each step. The map is shown as it really was, suggestions included; the filters still apply. Nothing can change meanwhile, and Viewers can use it too. It walks back from the current map with what each operation changed it from (`before`, only in the log, not in live updates), so it also works for an imported map whose start isn't in the log.
 - **Present** shows the map full screen, slide by slide: the title and goal, the central topic with its main branches, then every branch with something below it (two levels deep) on the canvas itself, with its explanation and tags next to it, and at the end the Outcome. Only accepted items are shown, and nothing on the map can change meanwhile. Arrow keys, Space and Page Down go on; Escape stops. Viewers can present too.
 - A Viewer can read and chat, and doesn't see the editing controls.
 - On narrow screens the side panels slide over the canvas.
@@ -331,12 +335,15 @@ Everybody on a map can export it, Viewers too: they could copy it anyway. Export
 
 - **Only what was accepted.** Open and rejected suggestions are left out of every export, the image too. An export says how many suggestions were still waiting for review.
 - **Made on request, not stored.** The server writes Markdown, Word, JSON and OPML (`IExportService`) and sends them straight back. The browser makes the image of the whole map, also what is outside the screen, in the colours of the theme in use. The Word report gets that same image along as a PNG.
+- **Tasks** are in every export: ☐ or ☑, the owner and the due date under the action. JSON keeps them, with the layout of the map.
 - **Tags and explanations** are in every export. Word turns the Markdown of an explanation and of the summary into formatting (bold, italic, lists, links, code); Markdown keeps it as written; OPML gets the text without the marks.
 - **The Word report** has a title page (title, goal, phase, date, people), the summary, key ideas, decisions, open questions and risks (from the Outcome, plus risk nodes that the Outcome doesn't mention), a table of next steps, the map image, and as an appendix the whole map, the links between ideas and the sources. It uses Word's own heading styles.
 
 ### Import
 
 **Import a map** on the maps page starts a new map from an exported JSON file. The person who imports it is the owner, and the only member. The map gets the nodes, links, phase, goal and Outcome, all accepted and with new IDs. Chat, documents, runs, costs and other members are not in the file. Sources keep their title, quote and web address; a source from a document says that the document is on the map it came from. The Outcome counts as written by the importer, so agents don't overwrite it.
+
+The layout and the tasks of actions come along; a file from before layouts existed gets *Balanced*. A task on a node that isn't an action is refused.
 
 The file is untrusted. It can be at most 1.5 MB with 2,000 nodes and 2,000 links, because a new map is saved in one transaction and Cosmos DB takes at most 2 MB at once. Every label and text has the same limits as on a map, the tree must be complete, and links must connect nodes of the map. The import is the start of the map: undo can't go before it.
 
@@ -554,7 +561,7 @@ All documents carry `tenantId`. Cosmos DB containers and partition keys:
 
 Two keys in one cell are a hierarchical partition key: the content of a map can't be reached without naming its tenant. The operation log shares a container with the snapshot, because Cosmos DB can only save two documents together within one container and partition key. The snapshot is split over a header and up to 32 parts, so that large maps fit and a small edit stays cheap. See [ADR 0003](docs/adr/0003-map-storage.md).
 
-Deleting a map marks it as deleted; its nodes, log and chat stay stored. Its documents are really deleted.
+Deleting a map marks it as deleted; its nodes, log and chat stay stored. Its documents are really deleted. For 30 days the owner sees it under "Recently deleted" on the maps page and can bring it back with its nodes, chat and history, but without its documents: sources then say that the document was removed.
 
 ### Main entities (simplified)
 
@@ -567,7 +574,8 @@ record Map(
 
 record MapSettings(
   decimal RunBudget, decimal MapBudget, bool WebResearchEnabled,
-  AcceptancePolicy DefaultAcceptancePolicy, IReadOnlyList<string> EnabledAgents);
+  AcceptancePolicy DefaultAcceptancePolicy, IReadOnlyList<string> EnabledAgents,
+  MapLayout Layout);        // Balanced, Right, Down, Radial; the same for everybody
 
 record Node(
   string Id, string MapId, string? ParentId, string Label, string? Body,
@@ -576,7 +584,11 @@ record Node(
   Actor CreatedBy, IReadOnlyList<SourceRef> Sources,
   Priority? Priority,       // Low, Medium, High
   Position? ManualPosition, int Order,
-  IReadOnlyList<string> Tags, string? RunId, bool IsDeleted);
+  IReadOnlyList<string> Tags, string? RunId, bool IsDeleted,
+  NodeTask? Task);          // only shown on actions; kept when the type changes
+
+// Set by people only. Owner is free text.
+record NodeTask(bool Done, string? Owner, DateOnly? DueDate);
 
 record Edge(string Id, string MapId, string FromId, string ToId,
   RelationType Relation,    // RelatedTo, DependsOn, Contradicts, Supports
@@ -671,11 +683,11 @@ Every change to a map is an operation. Clients and agents send **intents**; the 
 
 ### Operation types
 
-`AddNode`, `UpdateNode`, `MoveNode` (re-parent/reorder), `SetNodePosition`, `DeleteNode` (soft), `AddEdge`, `DeleteEdge`, `MergeNodes`, `SetPriority`, `AcceptSuggestion`, `RejectSuggestion`, `AcceptRun`, `RejectRun`, `SetPhase`, `UpdateOutcome`, `SetOutcomeItem`, `RemoveOutcomeItem`, `Undo` (inverse of a previous operation by the same actor).
+`AddNode`, `UpdateNode`, `MoveNode` (re-parent/reorder), `SetNodePosition`, `DeleteNode` (soft), `AddEdge`, `DeleteEdge`, `MergeNodes`, `SetPriority`, `AcceptSuggestion`, `RejectSuggestion`, `AcceptRun`, `RejectRun`, `SetPhase`, `UpdateOutcome`, `SetOutcomeItem`, `RemoveOutcomeItem`, `AddNodes` (a pasted list: up to 200 new nodes below one parent, all or nothing), `SetTask` (done, owner and due date of an action), `Undo` (inverse of a previous operation by the same actor).
 
 ### Rules
 
-- **Status:** the server decides whether an operation is `Accepted` or `Proposed`; the sender can't choose. Only humans can accept, reject, undo, set a node's position or change single items of the Outcome.
+- **Status:** the server decides whether an operation is `Accepted` or `Proposed`; the sender can't choose. Only humans can accept, reject, undo, set a node's position, paste a list, set a task or change single items of the Outcome.
 - **Root:** the central topic can't be moved, merged or deleted.
 - **Delete** removes the whole branch and its cross-links.
 - **Merge:** the first node survives with the new label and takes over the children, cross-links, sources, tags and text of the others.
@@ -686,6 +698,8 @@ Every change to a map is an operation. Clients and agents send **intents**; the 
 - **Undo** works per field and only on your own operations. Later changes by others to other fields are kept. If the same field has changed since, or others have built on the result, undo is refused. Undoing an undo is a redo.
 - **Stale `baseVersion`:** not an error. The intent is checked against the latest state.
 - **Resending** an operation with the same `clientOpId` returns the first result and doesn't apply it twice. Chat messages work the same way with `clientMessageId`.
+- **Lists:** every node of `AddNodes` is checked like `AddNode`. A node in the list hangs below the parent of the list or below an earlier node of the same list, never below another node of the map.
+- **Tasks:** only an action can get a task. An empty task (not done, no owner, no date) is no task.
 - **Too large:** an operation that changes more than Cosmos DB can save in one go (2 MB) is rejected.
 
 ### Flow
@@ -715,9 +729,9 @@ Server → client: `OperationApplied`, `OperationRejected`, `ChatMessagePosted`,
 
 ### REST API (examples)
 
-`GET /api/config`, `GET /api/agents`, `GET/POST /api/maps`, `GET/PATCH/DELETE /api/maps/{id}`, `GET /api/maps/{id}/snapshot`, `GET /api/maps/{id}/operations?since=`, `GET /api/maps/{id}/messages?before=&count=`, `GET/POST /api/maps/{id}/documents`, `POST /api/maps/{id}/documents/links`, `DELETE /api/maps/{id}/documents/{docId}`, `GET …/{docId}/text`, `GET …/{docId}/file`, `POST …/{docId}/read-again`, `POST …/{docId}/draft`, `GET /api/maps/{id}/runs`, `GET /api/maps/{id}/runs/estimate?rounds=`, `GET /api/maps/{id}/usage`, `GET /api/maps/{id}/export/{format}` (`markdown`, `word`, `json`, `opml`), `POST /api/maps/{id}/export/word` (with a PNG of the map as the body), `POST /api/maps/import` (an exported JSON file as the body), `GET /api/me/usage`.
+`GET /api/config`, `GET /api/agents`, `GET/POST /api/maps`, `GET/PATCH/DELETE /api/maps/{id}`, `GET /api/maps/deleted`, `POST /api/maps/{id}/restore` (owner, within 30 days), `GET /api/maps/{id}/snapshot`, `GET /api/maps/{id}/operations?since=`, `GET /api/maps/{id}/messages?before=&count=`, `GET/POST /api/maps/{id}/documents`, `POST /api/maps/{id}/documents/links`, `DELETE /api/maps/{id}/documents/{docId}`, `GET …/{docId}/text`, `GET …/{docId}/file`, `POST …/{docId}/read-again`, `POST …/{docId}/draft`, `GET /api/maps/{id}/runs`, `GET /api/maps/{id}/runs/estimate?rounds=`, `GET /api/maps/{id}/usage`, `GET /api/maps/{id}/export/{format}` (`markdown`, `word`, `json`, `opml`), `POST /api/maps/{id}/export/word` (with a PNG of the map as the body), `POST /api/maps/import` (an exported JSON file as the body), `GET /api/me/usage`.
 
-Errors are [problem details](https://www.rfc-editor.org/rfc/rfc9457). Operations come in pages of 200, with `hasMore`. A file is uploaded as the body of the request, with its name in `?fileName=`.
+Errors are [problem details](https://www.rfc-editor.org/rfc/rfc9457). Operations come in pages of 200, with `hasMore`; in the log each operation also has `before`, what the items it changed were before it, for history playback. `PATCH /api/maps/{id}` with only `layout` is open to Editors; every other setting is for the owner. A file is uploaded as the body of the request, with its name in `?fileName=`.
 
 ---
 
@@ -793,6 +807,7 @@ Multi-tenancy is mostly a configuration and data-partitioning concern. Rules to 
 - The internet as a source, with a switch per map
 - Outcome tab maintained by the Builder
 - Export: Markdown, Word, PNG/SVG, JSON, OPML
+- Map features (step 9b): search, tags, Markdown in explanations, branch colours, highlighted connections, an editable outline, presenting, pasting an indented list, four layouts, actions as tasks, history playback, and restoring a deleted map
 - Cost meter, price table, budgets
 - Bicep + azd deployment, CI pipeline, Application Insights
 

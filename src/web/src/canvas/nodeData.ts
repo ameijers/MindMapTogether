@@ -10,6 +10,7 @@ import {
 } from '../map/state';
 import type { ChatMessage, MapNode } from '../map/types';
 import type { Filters } from '../room/uiStore';
+import { progressOf } from '../tasks/tasks';
 import { branchColor, branchNumbers, connectedTo } from './emphasis';
 
 /** Everything that a node on the canvas shows, apart from selection and editing. */
@@ -33,6 +34,9 @@ export interface NodeData extends Record<string, unknown> {
   readonly isMatch: boolean;
   /** The colour of its main branch, when branch colours are on. */
   readonly branchColor: string | null;
+  /** Accepted actions further down, and how many of them are done. */
+  readonly tasksDone: number;
+  readonly tasksTotal: number;
 }
 
 /** What else changes the look of the nodes. */
@@ -92,6 +96,7 @@ export function describeNodes(
     }
   }
 
+  const progress = progressOf(state);
   const result = new Map<string, NodeData>();
   for (const { id, side, parentId } of layout.values()) {
     const node = findNode(state, id);
@@ -112,6 +117,8 @@ export function describeNodes(
         isFaded: connected !== null && !connected.has(id),
         isMatch: found.has(id),
         branchColor: node.status === 'Accepted' ? branchColor(branches?.get(id)) : null,
+        tasksDone: progress.get(id)?.done ?? 0,
+        tasksTotal: progress.get(id)?.total ?? 0,
       });
     }
   }

@@ -102,7 +102,15 @@ export const strings = {
     more: (title: string) => `More options for ${title}`,
     delete: 'Delete',
     deleteTitle: 'Delete this map?',
-    deleteText: (title: string) => `“${title}” disappears for everybody who takes part in it.`,
+    deleteText: (title: string) =>
+      `“${title}” disappears for everybody who takes part in it. Its documents are removed. You can bring back the rest within 30 days.`,
+    deleted: 'Recently deleted',
+    deletedHint:
+      'Bring a map back within 30 days, with its nodes, chat and history. Its documents do not come back.',
+    deletedWhen: (when: string) => `Deleted ${when}`,
+    restore: 'Restore',
+    restoreLabel: (title: string) => `Restore ${title}`,
+    restoreFailed: 'The map could not be restored.',
     deleteFailed: 'The map could not be deleted.',
     createTitle: 'New map',
     topic: 'Central topic',
@@ -379,8 +387,20 @@ export const strings = {
     addNode: 'Add node',
     undo: 'Undo',
     redo: 'Redo',
-    autoLayout: 'Auto-layout',
-    autoLayoutHint: 'Put everything back in its automatic place',
+    autoLayout: 'Put everything back in its automatic place',
+    layout: 'Layout',
+    layoutHint: 'How the map is drawn, for everybody on it',
+    layouts: {
+      Balanced: 'Balanced: left and right',
+      Right: 'To the right',
+      Down: 'Top down',
+      Radial: 'Around the centre',
+    },
+    changeLayoutTitle: 'Change the layout?',
+    changeLayoutText:
+      'Nodes that somebody placed by hand go back to automatic places, for everybody on the map.',
+    changeLayout: 'Change layout',
+    layoutFailed: 'The layout could not be changed.',
     focus: 'Focus on this branch',
     focusHint: 'Select a node first',
     leaveFocus: 'Show the whole map',
@@ -456,6 +476,39 @@ export const strings = {
     tooLong: (max: number) => `At most ${String(max)} characters.`,
   },
 
+  tasks: {
+    title: 'Task',
+    done: 'Done',
+    doneLabel: (label: string) => `Done: ${label}`,
+    owner: 'Owner',
+    ownerPlaceholder: 'Who does it?',
+    due: 'Due',
+    late: (date: string) => `Late: ${date}`,
+    progress: (done: number, total: number) => `${String(done)} of ${String(total)} done`,
+  },
+
+  playback: {
+    open: 'Play back the history',
+    title: 'History playback',
+    play: 'Play',
+    pause: 'Pause',
+    slider: 'Moment in the history',
+    step: (step: number, total: number) => `Step ${String(step)} of ${String(total)}`,
+    start: 'How the map started',
+    speed: 'Speed',
+    times: (speed: number) => `${String(speed)}×`,
+    close: 'Back to now',
+    loading: 'Loading the history…',
+    unavailable: 'The history of this map cannot be played back.',
+  },
+
+  paste: {
+    added: (count: number, parent: string) => `${String(count)} items added below “${parent}”.`,
+    tooMany: (count: number) =>
+      `This list has ${String(count)} lines. You can paste at most 200 lines at once.`,
+    notOnSuggestion: 'Accept the suggestion first, then paste the list below it.',
+  },
+
   history: {
     AddNode: 'added this',
     UpdateNode: 'changed the text or type',
@@ -475,6 +528,8 @@ export const strings = {
     SetOutcomeItem: 'changed the outcome',
     RemoveOutcomeItem: 'took something out of the outcome',
     Undo: 'undid an earlier change',
+    AddNodes: 'added a list',
+    SetTask: 'changed the task',
     proposed: 'suggested this',
   },
 
