@@ -1,0 +1,166 @@
+﻿Feature,Category,Suggested tier,What it does,Products,Found in,Your decision
+Keyboard-first node creation,Map building,Core,"Tab adds a child, Enter adds a sibling, arrow keys move around, so typing never stops.",6,"Xmind, MindManager, MindMeister, Ayoa, Miro, Whimsical",Exists
+Drag-and-drop restructuring,Map building,Core,Drag a node or whole branch onto a new parent or position.,5,"MindManager, SimpleMind, EdrawMind, Ayoa, Miro",Exists
+Automatic layout,Map building,Core,The map spaces and balances itself as nodes are added.,6,"MindNode, SimpleMind, Coggle, Ayoa, Miro, Whimsical",Exists
+Infinite canvas,Map building,Core,No page edge and no practical limit on map size.,3,"MindMeister, SimpleMind, Whimsical",Exists
+Cross-links between branches,Map building,Core,Draw a relationship line between any two nodes outside the hierarchy.,8,"Xmind, MindManager, MindNode, SimpleMind, Coggle, Freeplane, Miro, TheBrain",Exists
+Rich text in nodes,Map building,Expected,"Bold, lists, headings or Markdown inside a node.",4,"MindMeister, Coggle, Miro, Whimsical",
+Free node positioning,Map building,Expected,Place nodes by hand when automatic layout gets in the way.,4,"MindMeister, SimpleMind, EdrawMind, Freeplane",Exists
+Floating topics,Map building,Expected,Text or images on the canvas that belong to no branch.,2,"Xmind, Coggle",
+Multiple central topics,Map building,Expected,Several root nodes on one canvas.,2,"SimpleMind, Coggle",
+Boundaries around groups,Map building,Expected,Enclose related nodes or a branch in a visible shape.,4,"Xmind, MindManager, SimpleMind, Freeplane",Phase 1 (step 9c)
+Callouts,Map building,Expected,Attach a short annotation to a node or line.,3,"Xmind, MindManager, SimpleMind",
+Automatic numbering,Map building,Expected,"Number branches by position (1, 1.1, 1.2).",3,"Xmind, MindManager, SimpleMind",
+Autosave,Map building,Core,Every change is saved without user action.,1,Coggle,Exists
+Labelled or typed relationships,Map building,Advanced,"Name a link, or give it a type such as 'causes' or 'depends on'.",3,"SimpleMind, Freeplane, TheBrain",Exists
+Summary brackets,Map building,Advanced,Bracket several nodes and write one conclusion beside them.,2,"Xmind, Freeplane",
+Multiple sheets per file,Map building,Advanced,Keep several related maps in one document.,1,Xmind,
+Merge maps,Map building,Advanced,Combine several map files into one.,1,Xmind,
+Sort nodes,Map building,Advanced,Reorder topics automatically instead of by hand.,1,MindManager,
+Reusable map parts,Map building,Advanced,Save a branch as a building block for other maps.,1,MindManager,
+Alignment guides,Map building,Advanced,Guidelines that help line nodes up while dragging.,1,Xmind,
+Loops and joined branches,Map building,Advanced,"Let branches rejoin or circle back, for process flows.",1,Coggle,
+Zones,Map building,Differentiator,"Group part of a map so it can be edited, exported and printed separately.",1,Xmind,
+Synced node clones,Map building,Differentiator,The same node appears in several places and updates everywhere.,1,Freeplane,
+Nodes with several parents,Map building,Differentiator,A true network instead of a tree. Miro's help page lists this as something it lacks natively.,1,TheBrain,Phase 1 (step 9c)
+Choice of map layouts,Layouts and diagram types,Core,"Switch one map between horizontal, vertical, radial, list and other structures.",7,"Xmind, MindManager, MindNode, SimpleMind, EdrawMind, Ayoa, Miro",Phase 1 (step 9b)
+Org chart,Layouts and diagram types,Expected,Top-down hierarchy for teams and reporting lines.,2,"MindManager, Mindmup",Phase 1 (step 9b): Top down layout
+Timeline,Layouts and diagram types,Expected,Lay topics along a time axis.,2,"MindManager, EdrawMind",
+Flowchart,Layouts and diagram types,Expected,Shapes and connectors for process flows.,5,"MindManager, EdrawMind, Coggle, Ayoa, Whimsical",
+Concept map,Layouts and diagram types,Advanced,Network of ideas with linking statements.,2,"MindManager, EdrawMind",
+Fishbone,Layouts and diagram types,Advanced,Cause-and-effect layout for root-cause analysis.,1,EdrawMind,
+Matrix,Layouts and diagram types,Advanced,Arrange branches as rows and columns.,2,"MindManager, SimpleMind",
+"Venn, onion and funnel diagrams",Layouts and diagram types,Advanced,Ready-made shapes for strategy work.,1,MindManager,
+Whiteboard space,Layouts and diagram types,Advanced,Freeform board with sticky notes and drawing next to the map.,4,"MindManager, MindMeister, Ayoa, Miro",
+Mixed layouts in one map,Layouts and diagram types,Differentiator,"Give individual branches their own structure, such as a timeline inside a radial map.",1,Xmind,
+"Organic, hand-drawn branches",Layouts and diagram types,Differentiator,"Curved, tapered branches in the traditional mind-mapping style.",1,Ayoa,
+Radial pie map,Layouts and diagram types,Differentiator,Nested ring chart for goals or steps.,1,Ayoa,
+Argument map,Layouts and diagram types,Differentiator,"Structure claims, reasons and objections.",1,Mindmup,
+Animated network navigation,Layouts and diagram types,Differentiator,Click a node and the whole network re-centres on it.,1,TheBrain,
+Notes on nodes,Node content,Core,"Longer text tucked behind a node, hidden until needed.",7,"Xmind, MindManager, MindMeister, MindNode, SimpleMind, TheBrain, Mindmup",Exists; Markdown in step 9b
+Images,Node content,Core,Add pictures to nodes or the canvas. Miro's help page says its map nodes cannot hold images.,8,"Xmind, MindManager, MindNode, SimpleMind, EdrawMind, Coggle, Ayoa, Mindmup",
+Web links,Node content,Core,Attach a URL to a node.,7,"Xmind, MindManager, MindNode, SimpleMind, EdrawMind, Freeplane, Miro",
+"Icons, emoji and stickers",Node content,Core,Built-in library of visual markers.,7,"Xmind, MindManager, MindMeister, MindNode, SimpleMind, Coggle, Freeplane",Phase 1 (step 9c)
+File attachments,Node content,Expected,Attach documents to a node.,6,"Xmind, MindManager, MindMeister, Ayoa, TheBrain, Mindmup",
+Links to other maps or nodes,Node content,Expected,Jump from a node to another topic or map.,2,"MindManager, SimpleMind",
+Tags or labels,Node content,Expected,Categorise nodes across branches.,7,"Xmind, MindManager, MindNode, EdrawMind, Ayoa, TheBrain, Mindmup",Phase 1 (step 9b)
+Priority and progress markers,Node content,Expected,Quick visual status on a node.,4,"Xmind, MindManager, EdrawMind, Ayoa",Exists (priority); progress in step 9b
+Audio notes,Node content,Advanced,Record a voice memo on a node.,2,"Xmind, SimpleMind",
+Video,Node content,Advanced,Add video to a node.,3,"SimpleMind, Ayoa, Mindmup",
+Equations (LaTeX),Node content,Advanced,Write mathematical formulas in a node.,3,"Xmind, EdrawMind, Freeplane",
+Tables in maps,Node content,Advanced,Insert a small table or spreadsheet.,2,"MindManager, EdrawMind",
+Custom fields,Node content,Advanced,"User-defined properties on nodes, such as budget or owner.",2,"MindManager, Freeplane",
+Calculated nodes,Node content,Differentiator,Spreadsheet-style formulas that read other nodes.,2,"MindManager, Freeplane",
+Number roll-ups,Node content,Differentiator,Attach measurements such as cost or effort to nodes.,1,Mindmup,
+Backlinks and unlinked mentions,Node content,Differentiator,"Show which notes refer to this node, even if nobody linked them.",1,TheBrain,
+Outline view,Views and navigation,Core,"The same content as an indented, editable list.",7,"Xmind, MindManager, MindMeister, MindNode, SimpleMind, EdrawMind, Freeplane",Exists; editable in step 9b
+Collapse and expand branches,Views and navigation,Core,Fold branches away to control detail.,6,"Xmind, MindManager, MindNode, SimpleMind, Freeplane, Miro",Exists
+Zoom and pan,Views and navigation,Core,Move smoothly between overview and detail.,2,"Xmind, MindManager",Exists
+Search,Views and navigation,Core,Find text anywhere in the map.,6,"Xmind, MindManager, MindNode, SimpleMind, Freeplane, TheBrain",Phase 1 (step 9b)
+Find and replace,Views and navigation,Expected,Change a term throughout the map.,2,"Xmind, MindManager",
+Hidden-node counter,Views and navigation,Expected,Show how many nodes sit inside a collapsed branch.,3,"Xmind, MindManager, Miro",Exists
+Focus on one branch,Views and navigation,Expected,Dim or hide everything except the selected branch.,5,"MindManager, MindNode, SimpleMind, EdrawMind, Ayoa",Exists
+Distraction-free mode,Views and navigation,Expected,Full screen with menus and panels hidden.,4,"Xmind, MindMeister, EdrawMind, Mindmup",
+Filter nodes,Views and navigation,Advanced,"Show only nodes that match a tag, marker or rule.",3,"Xmind, MindManager, Freeplane",Exists; tags in step 9b
+Map overview panel,Views and navigation,Advanced,Miniature of the full map for moving around large ones.,2,"EdrawMind, Freeplane",Exists
+Gantt view,Views and navigation,Advanced,Show tasks from the map on a time chart.,4,"Xmind, MindManager, EdrawMind, Ayoa",
+Kanban view,Views and navigation,Advanced,Show nodes as cards in columns.,3,"MindManager, EdrawMind, Ayoa",
+Schedule or timeline view,Views and navigation,Advanced,See dated nodes on a calendar or time axis.,2,"MindManager, TheBrain",
+Tag highlighting,Views and navigation,Advanced,Spotlight or group nodes that share a tag.,2,"MindManager, MindNode",
+Highlight connections,Views and navigation,Advanced,Light up everything linked to the selected node.,1,MindManager,Phase 1 (step 9b)
+Multi-map dashboard,Views and navigation,Differentiator,Roll up information from several maps into one view.,1,MindManager,
+Search across all maps,Views and navigation,Differentiator,One search over the whole collection.,1,TheBrain,
+Ready-made themes,Styling,Core,Change the look of the whole map in one click.,7,"Xmind, MindManager, MindMeister, MindNode, SimpleMind, EdrawMind, Mindmup",
+Node and line styling,Styling,Core,"Change shape, colour, font and line style individually.",8,"Xmind, MindManager, MindMeister, MindNode, SimpleMind, Coggle, Freeplane, Miro",Phase 1 (step 9c)
+Automatic branch colours,Styling,Expected,Each main branch gets its own colour.,3,"Freeplane, Miro, Whimsical",Phase 1 (step 9b)
+Dark mode,Styling,Expected,Dark interface or dark map themes.,4,"Xmind, MindManager, MindNode, SimpleMind",Exists
+Custom themes,Styling,Expected,Build and save your own style or palette.,5,"Xmind, MindManager, MindMeister, MindNode, SimpleMind",
+Copy and paste style,Styling,Expected,Transfer formatting from one node to another.,2,"Xmind, Freeplane",
+Custom background,Styling,Advanced,Set a canvas colour or image.,4,"Xmind, MindMeister, SimpleMind, Freeplane",
+Hand-drawn look,Styling,Differentiator,One-click sketch style for the whole map.,1,Xmind,
+Conditional formatting,Styling,Differentiator,Style nodes automatically based on content or properties.,2,"MindManager, Freeplane",
+Real-time co-editing,Collaboration,Core,Several people edit one map at the same time.,9,"Xmind, MindManager, MindMeister, EdrawMind, Coggle, Ayoa, Miro, Whimsical, Mindmup",
+Comments,Collaboration,Core,Discuss a specific node.,6,"Xmind, MindManager, MindMeister, EdrawMind, Coggle, Miro",
+Sharing with permissions,Collaboration,Core,"Share with people or by link, with view or edit rights.",4,"MindManager, MindMeister, Coggle, Mindmup",
+Version history,Collaboration,Core,See and restore earlier versions.,6,"MindMeister, MindNode, EdrawMind, Coggle, Whimsical, Mindmup",Exists
+Access without an account,Collaboration,Expected,"Guests open or edit through a link, with no sign-up.",2,"MindManager, Mindmup",
+Who changed what,Collaboration,Advanced,Show the author and time of changes.,2,"MindManager, MindMeister",Exists
+Built-in chat,Collaboration,Advanced,Talk inside the map.,3,"EdrawMind, Coggle, Ayoa",Exists
+Voting,Collaboration,Advanced,Collect votes on ideas during a session.,1,Miro,
+Session timer,Collaboration,Advanced,Time-box a group exercise.,1,Miro,
+Follow-the-presenter,Collaboration,Advanced,Everyone's screen follows one person.,1,Mindmup,
+Lock parts of a map,Collaboration,Advanced,Control which elements others may edit.,1,MindManager,
+Public map gallery,Collaboration,Advanced,Publish maps or templates for other users.,2,"Xmind, Miro",
+History playback,Collaboration,Differentiator,Replay how the map grew.,1,Whimsical,Phase 1 (step 9b)
+Prompt to map,AI,Expected,Generate a first map from a short description.,7,"Xmind, MindMeister, EdrawMind, Ayoa, Miro, Whimsical, Mapify",Exists
+Expand a branch,AI,Expected,"Suggest ideas, questions or subtopics for a selected node.",4,"Xmind, MindMeister, Miro, Mapify",Exists
+Document to map,AI,Expected,"Turn a PDF, Word file or other document into a map.",4,"Xmind, MindMeister, EdrawMind, Mapify",Exists
+Web page to map,AI,Advanced,Summarise a URL as a map.,2,"Xmind, Mapify",Exists
+Image or photo to map,AI,Advanced,Read notes or a whiteboard photo into nodes.,2,"Xmind, Mapify",
+Audio or meeting to map,AI,Advanced,Structure a recording as a map.,2,"Xmind, Mapify",
+Video or podcast to map,AI,Advanced,Summarise a YouTube video or podcast as a map.,1,Mapify,
+Chat with the map or source,AI,Advanced,Ask questions about the content.,2,"EdrawMind, Mapify",Exists
+Web-grounded generation,AI,Advanced,Let AI search the web while building the map.,2,"Xmind, Mapify",Exists
+Reorganise with AI,AI,Advanced,Restructure an existing map.,1,Xmind,
+Break work into tasks,AI,Advanced,Turn a goal into a work breakdown or to-do list.,1,Xmind,
+Summarise map to document,AI,Advanced,Write up the key points of a map as text.,1,Miro,Exists
+Translate a map,AI,Advanced,Convert content to another language.,2,"EdrawMind, Mapify",
+AI slides or video,AI,Advanced,Generate a presentation or explainer video from the map.,2,"Xmind, EdrawMind",
+Connect outside AI agents (MCP),AI,Differentiator,Let assistants such as Claude or ChatGPT create and edit maps.,3,"Xmind, MindMeister, Whimsical",
+Links back to the source,AI,Differentiator,Nodes point to the web source or video timestamp they came from.,1,Mapify,Exists
+Sketch to map,AI,Differentiator,Convert a hand drawing into a clean map.,1,Xmind,
+Sensitive-data masking,AI,Differentiator,Mask private data around AI use.,1,Xmind,
+AI as a sparring partner,AI,Differentiator,AI challenges the user's thinking and leaves the map in their hands.,1,MindNode,Exists
+Checkboxes,Tasks and planning,Expected,Tick off nodes as to-dos.,3,"Xmind, MindNode, SimpleMind",Phase 1 (step 9b)
+Task details,Tasks and planning,Expected,"Dates, assignee and priority on a node.",4,"Xmind, MindManager, MindMeister, Ayoa",Phase 1 (step 9b)
+Send tasks to other apps,Tasks and planning,Advanced,"Push nodes to tools such as MeisterTask, Apple Reminders or Outlook.",4,"MindManager, MindMeister, MindNode, SimpleMind",
+Reminders,Tasks and planning,Advanced,Alerts for dated nodes.,3,"MindManager, Ayoa, TheBrain",
+Progress roll-up,Tasks and planning,Advanced,Parent nodes show the combined progress of their children.,2,"MindManager, SimpleMind",Phase 1 (step 9b)
+Working-day calendars,Tasks and planning,Advanced,Skip weekends and holidays when scheduling.,2,"Xmind, MindManager",
+Dependencies and critical path,Tasks and planning,Advanced,Link tasks and see which ones drive the end date.,1,MindManager,
+Resource and cost tracking,Tasks and planning,Advanced,Plan capacity and budget in the map.,1,MindManager,
+Automation rules,Tasks and planning,Differentiator,"When a condition is met, change icons, tags or properties automatically.",1,MindManager,
+Presentation mode,Presenting and publishing,Expected,Walk through the map branch by branch as slides.,6,"Xmind, MindManager, MindMeister, SimpleMind, EdrawMind, Miro",Phase 1 (step 9b)
+Printing,Presenting and publishing,Expected,Print the map on paper.,4,"Xmind, MindMeister, SimpleMind, Freeplane",
+Embed in a website,Presenting and publishing,Expected,Show a live map on another page.,3,"MindMeister, Coggle, Mindmup",
+Publish as an interactive web page,Presenting and publishing,Advanced,Readers explore the map in a browser.,2,"MindManager, Mindmup",
+Share by QR code,Presenting and publishing,Advanced,"Scan to open the map, handy in workshops and classrooms.",1,Coggle,
+Styled map screenshot,Presenting and publishing,Differentiator,Capture the map with frames and shadows for sharing.,1,Xmind,
+PDF and image export,Import and export,Core,Save the map as PDF or PNG/JPG.,8,"Xmind, MindMeister, SimpleMind, Coggle, Ayoa, Miro, Mapify, Mindmup",Exists (images); PDF in phase 2
+Text or Markdown export,Import and export,Expected,Save the structure as an outline.,5,"Xmind, SimpleMind, Coggle, Mapify, Mindmup",Exists
+Word export,Import and export,Expected,Turn the map into a structured document.,5,"Xmind, MindManager, MindMeister, Ayoa, Mindmup",Exists
+PowerPoint export,Import and export,Expected,Turn branches into slides.,4,"Xmind, MindMeister, EdrawMind, Mindmup",
+Import from other mindmap tools,Import and export,Expected,"Open FreeMind, Xmind or MindManager files so people can switch.",3,"MindManager, MindMeister, Coggle",
+Paste an indented list as branches,Import and export,Expected,Copy a list from anywhere and get nodes.,1,Whimsical,Phase 1 (step 9b)
+OPML,Import and export,Expected,Exchange outlines with other apps.,3,"Xmind, MindManager, SimpleMind",Exists
+SVG export,Import and export,Advanced,Scalable vector output for design work.,4,"Xmind, Freeplane, Mapify, Mindmup",Exists
+Excel or CSV export,Import and export,Advanced,Get nodes as rows. Miro needs a marketplace add-on.,3,"Xmind, MindManager, Miro",
+Visio or MS Project exchange,Import and export,Advanced,Hand over to diagramming or planning software.,2,"MindManager, Coggle",
+Local backup files,Import and export,Advanced,Download a full copy and re-import it later.,1,Mindmup,Exists (JSON export)
+Mermaid code,Import and export,Differentiator,"Paste diagram code and get editable shapes. Found for flowcharts, not mind maps.",1,Whimsical,
+Templates,Capture and getting started,Core,Start from a ready-made map.,6,"Xmind, MindManager, MindMeister, EdrawMind, Freeplane, Miro",
+Quick capture,Capture and getting started,Expected,Jot down ideas fast and structure them afterwards.,4,"Xmind, MindNode, Ayoa, TheBrain",
+Web clipper,Capture and getting started,Advanced,Save web content into a map from the browser.,3,"Xmind, MindManager, Mapify",
+In-app tutorials,Capture and getting started,Advanced,Guided help inside the product.,1,MindManager,
+Stylus support,Capture and getting started,Advanced,Use Apple Pencil on a tablet.,2,"MindNode, TheBrain",
+Idea bank,Capture and getting started,Differentiator,Park stray ideas and assign them to a map later.,1,Ayoa,
+Web app,Platforms and integrations,Core,Runs in the browser without installing anything.,9,"Xmind, MindManager, MindMeister, Coggle, Miro, Whimsical, Mapify, TheBrain, Mindmup",Exists
+Native desktop app,Platforms and integrations,Expected,"Installed app for Windows, macOS or Linux.",8,"Xmind, MindManager, MindNode, SimpleMind, EdrawMind, Freeplane, TheBrain, Mindmup",
+Mobile and tablet apps,Platforms and integrations,Expected,Full or reduced editing on phone and tablet.,9,"Xmind, MindMeister, MindNode, SimpleMind, EdrawMind, Ayoa, Miro, Mapify, TheBrain",
+Offline use,Platforms and integrations,Expected,Keep working without a connection.,2,"Freeplane, Mindmup",
+Large-map performance,Platforms and integrations,Core,Stay smooth with very big maps. Xmind and TheBrain both cite it in release or feature notes.,2,"Xmind, TheBrain",
+Use your own cloud storage,Platforms and integrations,Advanced,"Store maps in Dropbox, iCloud, OneDrive or Google Drive.",3,"MindManager, SimpleMind, Mindmup",
+Google Workspace or Microsoft Teams,Platforms and integrations,Advanced,Work from the suite the team already uses.,3,"MindManager, MindMeister, Mindmup",
+Jira and Zapier,Platforms and integrations,Advanced,Connect maps to issue tracking and other apps.,1,MindManager,
+Scripts and add-ons,Platforms and integrations,Differentiator,Users extend the tool with their own code.,2,"MindManager, Freeplane",
+Command-line tool,Platforms and integrations,Differentiator,Create or change maps from scripts.,1,Xmind,
+Recover deleted maps,Security and administration,Expected,Restore a map after accidental deletion.,2,"MindMeister, Mindmup",Phase 1 (step 9b)
+Team management,Security and administration,Advanced,"Shared spaces, roles and user administration.",3,"Xmind, MindMeister, Mindmup",
+Single sign-on,Security and administration,Advanced,Log in with the company account.,4,"Xmind, MindMeister, Coggle, Mindmup",Exists
+Password-protected maps,Security and administration,Advanced,Lock an individual file or node.,2,"Xmind, Freeplane",
+Custom branding,Security and administration,Advanced,Company logo and colours on exports.,1,MindMeister,
+Compliance exports and backups,Security and administration,Advanced,Bulk copies for company records.,1,MindMeister,
+Spell check,Accessibility and language,Expected,Flag typos in nodes and notes.,2,"MindManager, Freeplane",
+Right-to-left text,Accessibility and language,Advanced,"Support for Arabic, Hebrew and similar scripts.",2,"MindNode, Freeplane",
+System accessibility settings,Accessibility and language,Expected,"Respect larger text, reduced motion and non-colour cues.",1,Xmind,
+Readability options,Accessibility and language,Differentiator,Dyslexia-friendly fonts and adjustable backgrounds.,1,Ayoa,
