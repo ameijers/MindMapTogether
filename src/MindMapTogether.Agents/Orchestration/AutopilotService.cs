@@ -9,6 +9,7 @@ using MindMapTogether.Application.Live;
 using MindMapTogether.Application.Maps;
 using MindMapTogether.Application.Operations;
 using MindMapTogether.Application.Security;
+using MindMapTogether.Application.Telemetry;
 using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Runs;
 
@@ -79,6 +80,7 @@ public sealed partial class AutopilotService(
             return ServiceResult.Invalid<AgentRun>(AlreadyWorking);
         }
 
+        AppMetrics.RunStarted(nameof(RunMode.Autopilot));
         await notifier.RunChangedAsync(run);
         await notifier.MessagePostedAsync(await chat.PostNoticeAsync(
             map.TenantId, map.Id, Announce(user.DisplayName, run, state), run.Id, CancellationToken.None));

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MindMapTogether.Application.Telemetry;
 using MindMapTogether.Application.Usage;
 using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Usage;
@@ -35,6 +36,10 @@ public sealed partial class CostService(
         if (cost is null)
         {
             LogNoPrice(record.Deployment);
+        }
+        else
+        {
+            AppMetrics.CostRecorded(record.Agent, record.Deployment, cost.Value);
         }
 
         try

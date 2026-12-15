@@ -28,5 +28,6 @@ export const nodeLook: Record<NodeType, NodeLook> = {
   Risk: { icon: WarningRegular, color: tokens.colorPaletteDarkOrangeBorderActive },
   Evidence: { icon: DocumentTextRegular, color: tokens.colorPaletteGrapeBorderActive },
   Decision: { icon: CheckmarkCircleRegular, color: tokens.colorPaletteGreenBorderActive },
-  Action: { icon: TaskListSquareLtrRegular, color: tokens.colorPaletteMarigoldBorderActive },
+  // The darker gold: the usual one is too light on a light card.
+  Action: { icon: TaskListSquareLtrRegular, color: tokens.colorPaletteMarigoldForeground2 },
 };

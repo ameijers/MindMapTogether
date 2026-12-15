@@ -32,4 +32,9 @@ export const darkTheme: Theme = {
   // Lighter than the default, which is hard to read on a dark background with this brand colour.
   colorBrandForeground1: brand[110],
   colorBrandForeground2: brand[120],
+  // Links too: the default is under the WCAG AA contrast of 4.5 on the dark backgrounds.
+  colorBrandForegroundLink: brand[120],
+  colorBrandForegroundLinkHover: brand[130],
+  colorBrandForegroundLinkPressed: brand[110],
+  colorBrandForegroundLinkSelected: brand[120],
 };

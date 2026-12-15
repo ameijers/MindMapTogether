@@ -6,7 +6,7 @@ MindMapTogether is a collaborative mind-mapping application in which people and 
 
 The application runs in the Microsoft ecosystem: a custom web app on Azure, AI agents on Microsoft Foundry, and Microsoft Teams as an additional channel.
 
-**Status:** concept / phase 1 in development. This document is the single source of truth for what the application is and how it is built. It will change over time. When the design changes, update this file in the same commit.
+**Status:** phase 1 complete (see [CHANGELOG.md](CHANGELOG.md)); phase 2 not started. This document is the single source of truth for what the application is and how it is built. It will change over time. When the design changes, update this file in the same commit.
 
 ---
 
@@ -804,8 +804,9 @@ Multi-tenancy is mostly a configuration and data-partitioning concern. Rules to 
 - The spans of a round, a turn and a model call carry `tenantId`, `mapId`, `runId`, `agentName` and `phase`. They never contain what people or agents wrote.
 - The agents are registered in the Foundry project as **external agents**: they run in our API, and Foundry shows their traces under Build > Agents. It matches them by `gen_ai.agent.id`, which is the id of the agent in the configuration. `npm run register-agents` does this, once per environment and again when an agent is added or its role changes.
 - The query of a URL is hidden in traces, because the one of the hub holds the access token. Azure Monitor shows it unless told otherwise.
-- Dashboards: active maps, runs per day, cost per agent/model, failed runs, document ingestion failures, p95 agent latency.
-- Alerts: budget nearly reached, ingestion failure rate, agent error rate.
+- Metrics from the meter `MindMapTogether`: runs started and ended, documents read or not, model cost per agent and model, and the time of an agent turn. Their tags are names of kinds, never a map, a person or what was said.
+- Dashboards, in the workbook "MindMapTogether": active maps, runs per day, cost per agent/model, failed runs, document ingestion failures, p95 agent latency.
+- Alerts: model cost in 24 hours above a limit (the budgets per map and person are enforced by the app itself), ingestion failure rate, agent error rate. They are e-mailed to `ALERT_EMAIL` from the azd environment when it is set. Queries and what to do are in [docs/monitoring.md](docs/monitoring.md).
 
 ---
 

@@ -125,6 +125,7 @@ export function PhaseStepper() {
                   >
                     {index < current ? <CheckmarkRegular /> : index + 1}
                   </span>
+                  {/* Between the two, so that the visible text is the same as the name. */}{' '}
                   <span className={mergeClasses(!isCurrent && styles.name)}>{name}</span>
                 </button>
               </Tooltip>

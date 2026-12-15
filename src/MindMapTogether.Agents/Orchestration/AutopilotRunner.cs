@@ -6,6 +6,7 @@ using MindMapTogether.Application.Chat;
 using MindMapTogether.Application.Cost;
 using MindMapTogether.Application.Live;
 using MindMapTogether.Application.Operations;
+using MindMapTogether.Application.Telemetry;
 using MindMapTogether.Domain.Chat;
 using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Operations;
@@ -232,6 +233,7 @@ internal sealed partial class AutopilotRunner(
         };
         team.Run = run;
         await runs.SaveAsync(run);
+        AppMetrics.RunEnded(run.Mode.ToString(), run.Status.ToString());
         await PostAsync(run, written?.Text.Trim() ?? Describe(team, end, map));
         await services.Notifier.TeamStatusChangedAsync(new TeamStatus(run.TenantId, run.MapId, TeamActivity.Idle));
         if (run.Counts is { Accepted: > 0 })

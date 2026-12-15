@@ -10,6 +10,7 @@
     "entraWebClientId": { "value": "${ENTRA_WEB_CLIENT_ID}" },
     "deploySearch": { "value": "${DEPLOY_SEARCH=false}" },
     "apiExists": { "value": "${SERVICE_API_RESOURCE_EXISTS=false}" },
-    "githubSubject": { "value": "${GITHUB_SUBJECT=}" }
+    "githubSubject": { "value": "${GITHUB_SUBJECT=}" },
+    "alertEmail": { "value": "${ALERT_EMAIL=}" }
   }
 }

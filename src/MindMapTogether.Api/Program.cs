@@ -13,8 +13,10 @@ using MindMapTogether.Application.Chat;
 using MindMapTogether.Application.Maps;
 using MindMapTogether.Application.Operations;
 using MindMapTogether.Application.Security;
+using MindMapTogether.Application.Telemetry;
 using MindMapTogether.Infrastructure;
 using MindMapTogether.ServiceDefaults;
+using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 
 const long MaxRequestBytes = 1024 * 1024;
@@ -47,6 +49,7 @@ builder.Services.AddSingleton<ChatService>();
 builder.Services.AddSingleton<MapAnnouncer>();
 
 builder.Services.ConfigureOpenTelemetryTracerProvider(tracing => tracing.AddSource(AgentTelemetry.SourceName));
+builder.Services.ConfigureOpenTelemetryMeterProvider(metrics => metrics.AddMeter(AppMetrics.MeterName));
 
 var app = builder.Build();
 

@@ -142,7 +142,7 @@ function Summary() {
   return (
     <section className={styles.section} aria-label={text.summary}>
       <div className={styles.header}>
-        <h3 className={styles.heading}>{text.summary}</h3>
+        <h2 className={styles.heading}>{text.summary}</h2>
         {canEdit && draft === null && (
           <IconButton
             label={text.editSummary}
@@ -259,7 +259,7 @@ function ItemSection({ section }: { readonly section: OutcomeSection }) {
   return (
     <section className={styles.section} aria-label={text.sections[section]}>
       <div className={styles.header}>
-        <h3 className={styles.heading}>{text.sections[section]}</h3>
+        <h2 className={styles.heading}>{text.sections[section]}</h2>
         {canEdit && !isAdding && (
           <IconButton
             label={text.add[section]}

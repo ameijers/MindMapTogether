@@ -102,8 +102,10 @@ export function Room() {
   return (
     <div className={styles.room}>
       {!presenting && <TopBar />}
-      <ConnectionBanner />
-      {isLoaded && !presenting && <PhaseSuggestion />}
+      <section aria-label={strings.room.notices}>
+        <ConnectionBanner />
+        {isLoaded && !presenting && <PhaseSuggestion />}
+      </section>
       <div className={styles.body}>
         {isLoaded ? (
           <>

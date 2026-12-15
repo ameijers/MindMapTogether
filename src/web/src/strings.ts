@@ -128,7 +128,9 @@ export const strings = {
     notFound: 'This map does not exist, or you do not take part in it.',
     rejected: (reason: string) => `That change was not possible. ${reason}`,
     phase: 'Phase',
-    phaseOf: (name: string, number: number) => `Phase ${String(number)}: ${name}`,
+    // Starts with what the button shows, so that people who speak to their computer can say it.
+    phaseOf: (name: string, number: number) => `${String(number)} ${name}`,
+    notices: 'Notices',
     phaseSuggestion: (agent: string, phase: string, goal: string) =>
       `The ${agent} suggests the phase ${phase}: ${goal.charAt(0).toLowerCase()}${goal.slice(1)}.`,
     goToPhase: (phase: string) => `Go to ${phase}`,
@@ -382,7 +384,7 @@ export const strings = {
 
   canvas: {
     label: 'Mind map',
-    help: 'Enter adds a sibling, Tab a child, F2 edits, Control and Enter opens the details, Control and G makes a group, Space folds, Delete removes, and the arrow keys move around. Escape clears the selection.',
+    help: 'Enter adds a sibling, Tab a child, F2 edits, Control and Enter opens the details, Control and G makes a group, Space folds, Delete removes, and the arrow keys move around. Escape clears the selection; after that, Tab leaves the map.',
     selected: (label: string, type: string, status: string) => `${label}, ${type}, ${status}`,
     nothingSelected: 'Nothing selected',
     addNode: 'Add node',

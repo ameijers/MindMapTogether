@@ -11,7 +11,8 @@ export const branchPalette: readonly string[] = [
   tokens.colorPaletteLavenderBorderActive,
   tokens.colorPaletteForestBorderActive,
   tokens.colorPaletteCranberryBorderActive,
-  tokens.colorPaletteMarigoldBorderActive,
+  // Marigold was too light for a line on a light canvas (WCAG AA asks 3:1).
+  tokens.colorPaletteBrownBorderActive,
 ];
 
 /** For every node below the central topic: the number of its main branch, from top to bottom. */

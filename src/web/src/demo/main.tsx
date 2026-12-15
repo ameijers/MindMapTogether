@@ -7,9 +7,13 @@ import '../index.css';
 import { routes } from '../routes';
 import { createDemoBackend } from './demoBackend';
 
-// demo.html?role=Viewer shows what somebody sees who may only read.
-const isViewer = new URLSearchParams(window.location.search).get('role') === 'Viewer';
-const backend = createDemoBackend(isViewer ? 'Viewer' : 'Owner');
+// demo.html?role=Viewer shows what somebody sees who may only read; demo.html?big#/maps/big opens a
+// map of 500 nodes.
+const query = new URLSearchParams(window.location.search);
+const backend = createDemoBackend(
+  query.get('role') === 'Viewer' ? 'Viewer' : 'Owner',
+  query.has('big'),
+);
 const container = document.getElementById('root');
 
 if (container) {

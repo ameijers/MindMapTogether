@@ -50,9 +50,11 @@ export const colorLook: Readonly<Record<NodeColor, ColorLook>> = {
     text: tokens.colorPaletteDarkOrangeForeground2,
   },
   Yellow: {
-    line: tokens.colorPaletteYellowBorderActive,
+    // The usual yellow line can hardly be seen on a light card.
+    line: tokens.colorPaletteYellowForeground1,
     tint: tokens.colorPaletteYellowBackground2,
-    text: tokens.colorPaletteYellowForeground2,
+    // Fluent's yellow text is too light for a name on a yellow frame (WCAG AA); this gold is not.
+    text: tokens.colorPaletteMarigoldForeground2,
   },
   Green: {
     line: tokens.colorPaletteGreenBorderActive,

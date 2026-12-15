@@ -19,6 +19,7 @@ import type {
 import { ApiError } from '../api/httpApi';
 import { strings } from '../strings';
 import { idle, letSpeak, team, type DemoStage } from './demoAgents';
+import { bigSnapshot } from './bigMap';
 import { demoFile, demoLink, sampleDocuments } from './demoDocuments';
 import { workTogether } from './demoRun';
 import {
@@ -45,7 +46,8 @@ interface Room {
 }
 
 /** Does what the server does, in this browser tab and only as far as the demo page needs it. */
-export function createDemoBackend(role: MapRole): Backend {
+/** `withBigMap` adds a map of 500 nodes, to see how the app copes with that. */
+export function createDemoBackend(role: MapRole, withBigMap = false): Backend {
   const rooms = new Map<string, Room>();
   const deleted = new Map<string, { room: Room; deletedAt: string }>();
   const listeners = new Map<string, Set<MapEvents>>();
@@ -76,6 +78,16 @@ export function createDemoBackend(role: MapRole): Backend {
     [...sampleRuns],
     [...sampleCosts],
   );
+  if (withBigMap) {
+    open(
+      { ...sampleMap, id: 'big', title: 'Five hundred nodes', phase: 'Converge', version: 1 },
+      [],
+      fromSnapshot(bigSnapshot('big')),
+      [],
+      [],
+      [],
+    );
+  }
 
   function roomOf(mapId: string): Room {
     const room = rooms.get(mapId);

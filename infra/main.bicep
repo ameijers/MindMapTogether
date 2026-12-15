@@ -68,6 +68,9 @@ param apiExists bool = false
 @description('The GitHub environment that may deploy the app; empty for none. See docs/setup-deploy.md.')
 param githubSubject string = ''
 
+@description('Where alerts are sent; from the azd environment value ALERT_EMAIL. Empty: only in the portal.')
+param alertEmail string = ''
+
 var tags = { 'azd-env-name': environmentName }
 var uniqueSuffix = uniqueString(subscription().id, environmentName, location)
 var apiName = 'ca-mindmap-api-${environmentName}'
@@ -98,6 +101,7 @@ module monitoring 'modules/monitoring.bicep' = {
     tags: tags
     apiPrincipalId: apiIdentity.outputs.principalId
     developerPrincipalId: principalId
+    alertEmail: alertEmail
   }
 }
 

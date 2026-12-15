@@ -8,6 +8,7 @@ using MindMapTogether.Agents.Context;
 using MindMapTogether.Agents.Tools;
 using MindMapTogether.Application.Chat;
 using MindMapTogether.Application.Live;
+using MindMapTogether.Application.Telemetry;
 using MindMapTogether.Domain.Chat;
 using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Runs;
@@ -56,6 +57,8 @@ internal sealed partial class TurnAgent(
     {
         var writer = new MessageWriter(
             services.Notifier, services.TimeProvider, services.Options.StreamInterval, round, turn.Agent.Actor);
+        var started = services.TimeProvider.GetTimestamp();
+        var succeeded = false;
         try
         {
             if (await services.Maps.GetStateAsync(round.TenantId, round.MapId, cancellationToken) is not { } state)
@@ -95,6 +98,7 @@ internal sealed partial class TurnAgent(
 
             var text = await PostAsync(writer, result, cancellationToken);
             await ReportOutdatedAsync(result);
+            succeeded = true;
             return text;
         }
         catch (Exception exception)
@@ -116,6 +120,10 @@ internal sealed partial class TurnAgent(
             LogFailed(exception, turn.Agent.Id, round.MapId);
             await ReportFailureAsync();
             return null;
+        }
+        finally
+        {
+            AppMetrics.TurnTaken(turn.Agent.Id, services.TimeProvider.GetElapsedTime(started), succeeded);
         }
     }
 

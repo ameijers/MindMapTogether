@@ -7,6 +7,7 @@ using MindMapTogether.Application.Cost;
 using MindMapTogether.Application.Knowledge;
 using MindMapTogether.Application.Live;
 using MindMapTogether.Application.Maps;
+using MindMapTogether.Application.Telemetry;
 using MindMapTogether.Domain.Documents;
 using MindMapTogether.Domain.Usage;
 
@@ -105,14 +106,14 @@ public sealed partial class DocumentWorker(
 
         if (document.Attempts >= MaxAttempts)
         {
-            await FailAsync(document, Unexpected, stoppingToken);
+            await FailAsync(document, Unexpected, "error", stoppingToken);
             return;
         }
 
         if (await maps.GetAsync(task.TenantId, task.MapId, stoppingToken) is { } map
             && await costs.FindUsedUpAsync(map, document.AddedBy.Id, stoppingToken) is { } budget)
         {
-            await FailAsync(document, BudgetText.ForDocument(budget, map, costs.Currency), stoppingToken);
+            await FailAsync(document, BudgetText.ForDocument(budget, map, costs.Currency), "budget", stoppingToken);
             return;
         }
 
@@ -131,18 +132,18 @@ public sealed partial class DocumentWorker(
         }
         catch (DocumentProblemException problem)
         {
-            await FailAsync(document, problem.Message, stoppingToken);
+            await FailAsync(document, problem.Message, "problem", stoppingToken);
         }
         catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested)
         {
-            await FailAsync(document, "Reading this document took too long. Try again later.", stoppingToken);
+            await FailAsync(document, "Reading this document took too long. Try again later.", "timeout", stoppingToken);
         }
 #pragma warning disable CA1031 // Whatever happens, people must see that this document was not read.
         catch (Exception exception) when (exception is not OperationCanceledException)
 #pragma warning restore CA1031
         {
             LogFailed(exception, task.Kind, task.DocumentId, task.MapId, document.Attempts);
-            await FailAsync(document, Unexpected, stoppingToken);
+            await FailAsync(document, Unexpected, "error", stoppingToken);
         }
     }
 
@@ -191,6 +192,7 @@ public sealed partial class DocumentWorker(
     private async Task FinishAsync(DocumentInfo document, bool isFirstTime, CancellationToken cancellationToken)
     {
         document = document with { Status = DocumentStatus.Ready, Error = null, ReadAt = timeProvider.GetUtcNow() };
+        AppMetrics.DocumentRead(document.Kind.ToString(), "read");
         if (!await SaveAsync(document, cancellationToken) || !isFirstTime)
         {
             return;
@@ -206,10 +208,15 @@ public sealed partial class DocumentWorker(
     }
 
     /// <summary>Text that was read earlier stays usable.</summary>
-    private Task<bool> FailAsync(DocumentInfo document, string error, CancellationToken cancellationToken) =>
-        SaveAsync(
+    /// <param name="reason">For the metrics: problem, timeout, budget or error.</param>
+    private Task<bool> FailAsync(
+        DocumentInfo document, string error, string reason, CancellationToken cancellationToken)
+    {
+        AppMetrics.DocumentRead(document.Kind.ToString(), reason);
+        return SaveAsync(
             document with { Status = document.HasText() ? DocumentStatus.Ready : DocumentStatus.Failed, Error = error },
             cancellationToken);
+    }
 
     /// <summary>Returns false when the document was deleted while it was read; then nothing may stay behind.</summary>
     private async Task<bool> SaveAsync(DocumentInfo document, CancellationToken cancellationToken)

@@ -1,6 +1,7 @@
 using MindMapTogether.Application.Cost;
 using MindMapTogether.Application.Live;
 using MindMapTogether.Application.Operations;
+using MindMapTogether.Application.Telemetry;
 using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Runs;
 
@@ -20,6 +21,7 @@ internal sealed class RunRecorder(
             map.Settings.RunBudget, CostSoFar: 0, AcceptancePolicy.ReviewAtCheckpoint, FocusNodeId: null,
             RunStatus.Running, userId, now, EndedAt: null);
         await runs.SaveAsync(map.TenantId, run, cancellationToken);
+        AppMetrics.RunStarted(mode.ToString());
         return run;
     }
 
@@ -36,6 +38,7 @@ internal sealed class RunRecorder(
                 EndedAt = timeProvider.GetUtcNow(),
             },
             CancellationToken.None);
+        AppMetrics.RunEnded(run.Mode.ToString(), status.ToString());
         await ShowCostAsync(run);
     }
 
