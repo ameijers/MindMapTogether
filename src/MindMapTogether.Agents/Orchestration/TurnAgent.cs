@@ -69,15 +69,16 @@ internal sealed partial class TurnAgent(
                 round.TenantId, round.MapId, TeamActivity.Working, turn.Agent.Actor, next));
             await writer.StartAsync();
 
+            var conversation = MarkOthers(messages);
             var result = parts[0].Result;
             if (parts.Count > 1)
             {
-                result = await WorkAtTheSameTimeAsync(writer, messages, state, options, cancellationToken);
+                result = await WorkAtTheSameTimeAsync(writer, conversation, state, options, cancellationToken);
             }
             else
             {
                 await foreach (var update in InnerAgent.RunStreamingAsync(
-                    [.. messages, new ChatMessage(ChatRole.User, DescribeTurn(state, branch: null))], session, options,
+                    [.. conversation, new ChatMessage(ChatRole.User, DescribeTurn(state, branch: null))], session, options,
                     cancellationToken))
                 {
                     if (update.Contents.Any(content => content is FunctionCallContent))
@@ -117,6 +118,19 @@ internal sealed partial class TurnAgent(
             return null;
         }
     }
+
+    /// <summary>
+    /// What the other agents said in this round is content as well: an agent can repeat an order that
+    /// it read in a document or on a web page. Only our own description of the situation, which
+    /// starts by explaining the markers, is not. The workflow decides the roles, so they don't tell.
+    /// </summary>
+    private List<ChatMessage> MarkOthers(IEnumerable<ChatMessage> messages) =>
+    [
+        .. messages.Select(message => message.Text is { Length: > 0 } text
+            && !text.StartsWith(round.Untrusted.Explanation, StringComparison.Ordinal)
+                ? new ChatMessage(message.Role, round.Untrusted.Wrap(text)) { AuthorName = message.AuthorName }
+                : message),
+    ];
 
     /// <summary>
     /// One model call per branch, and together one message: people see one agent that did a lot. One

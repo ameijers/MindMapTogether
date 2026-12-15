@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it } from 'vitest';
@@ -6,6 +6,7 @@ import type { MapRole, Operation } from '../map/types';
 import { strings } from '../strings';
 import { alice, ghost, node, nodeAdded } from '../test/mapFixture';
 import { renderInRoom } from '../test/testRoom';
+import { backAgainTime } from './ConnectionBanner';
 import { Room } from './Room';
 
 const history: Operation[] = [
@@ -133,6 +134,38 @@ describe('Room', () => {
     await userEvent.click(screen.getByRole('button', { name: strings.room.phaseOf('Seed', 1) }));
     expect(submit).not.toHaveBeenCalled();
     expect(screen.getByRole('textbox', { name: strings.chat.placeholder })).toBeEnabled();
+  });
+
+  it('tells screen readers that the connection is lost, and that it is back', async () => {
+    const { events } = await openRoom();
+    // Fluent's announcer sets innerText, which jsdom keeps apart from the text content.
+    const announced = () =>
+      [...document.querySelectorAll<HTMLElement>('[aria-live] span')]
+        .map((span) => span.innerText)
+        .join(' ');
+
+    act(() => {
+      events().onStatus('reconnecting');
+    });
+    await waitFor(() => {
+      expect(announced()).toContain(strings.room.status.reconnecting);
+    });
+
+    act(() => {
+      events().onStatus('connected');
+    });
+    expect(
+      screen.getByText(strings.room.status.back, { selector: '.fui-MessageBarBody' }),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(announced()).toContain(strings.room.status.back);
+    });
+    await waitFor(
+      () => {
+        expect(screen.queryByText(strings.room.status.back)).not.toBeInTheDocument();
+      },
+      { timeout: backAgainTime + 1000 },
+    );
   });
 
   it('says what is wrong with the connection, and why a change was refused', async () => {

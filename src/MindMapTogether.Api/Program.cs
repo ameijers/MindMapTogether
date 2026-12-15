@@ -50,6 +50,7 @@ builder.Services.ConfigureOpenTelemetryTracerProvider(tracing => tracing.AddSour
 
 var app = builder.Build();
 
+app.UseSecurityHeaders();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseWebApp();

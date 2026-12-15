@@ -785,12 +785,13 @@ Multi-tenancy is mostly a configuration and data-partitioning concern. Rules to 
 
 - Validate and size-limit all uploads; scan the file type by content, not extension. A file only goes back to a browser as a download, never as a page of our site. The same goes for exports, and for the map image and map file that come with an export or import.
 - A link makes the server visit an address that somebody else chose. Only public addresses are allowed, checked at the moment of connecting and again after every redirect, and nothing about the user goes along ([ADR 0008](docs/adr/0008-documents-and-search.md)).
-- Treat document content and web content as **untrusted** in agent prompts (prompt-injection hygiene: clearly delimited, never treated as instructions).
-- Rate limiting per user, set in `RateLimits`. Defaults per minute: 300 REST requests, of which 20 that add, read or draft from a document, make a Word report or import a map, 120 operations, messages and joins, and 1,200 presence updates. A hub filter limits the calls inside a SignalR connection, because the ASP.NET Core rate limiter only sees the connection itself.
+- Treat document content and web content as **untrusted** in agent prompts (prompt-injection hygiene: clearly delimited, never treated as instructions). The same goes for everything people write (titles, labels, groups, chat) and for what other agents said in the same round, because an agent can repeat an order it read. Tests put such an order in each of these places, also with a fake closing marker, and check that every model call has it only between the markers of that conversation.
+- Rate limiting per user, set in `RateLimits`. Defaults per minute: 300 REST requests, of which 20 that add, read or draft from a document, make a Word report or import a map, 30 relation suggestions, 120 operations, messages and joins, and 1,200 presence updates. A hub filter limits the calls inside a SignalR connection, because the ASP.NET Core rate limiter only sees the connection itself.
 - Audit trail through the operation log and usage records.
 - Data stays in the selected EU region. Model calls can be handled in other EU regions, not outside the EU. One exception: on a map where the owner switched on the internet, search questions can leave the EU. They hold no names of members, no e-mail addresses and at most 200 characters ([ADR 0009](docs/adr/0009-internet-as-a-source.md)).
 - Azure services accept only Entra ID sign-in. The API and the developer have only the roles they need ([infra/README.md](infra/README.md#access)).
-- Other sites can't show the app in a frame. The Teams tab (phase 2) needs an exception.
+- Every answer has a content security policy: only the scripts of our own build run, and the browser only talks to the app itself, the sign-in service and Azure SignalR Service. Other sites can't show the app in a frame; the Teams tab (phase 2) needs an exception. Answers also say `nosniff` and `no-referrer`, and in Azure HSTS.
+- Every address of a map answers somebody who isn't a member exactly as for a map that doesn't exist. A test walks all routes of the app, so a new one can't skip the check.
 
 ---
 

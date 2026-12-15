@@ -1,4 +1,4 @@
-import { FluentProvider } from '@fluentui/react-components';
+import { AriaLiveAnnouncer, FluentProvider } from '@fluentui/react-components';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -215,9 +215,11 @@ export function renderApp(content: ReactNode, backend: Backend) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <FluentProvider theme={lightTheme}>
-      <QueryClientProvider client={queryClient}>
-        <BackendContext value={backend}>{content}</BackendContext>
-      </QueryClientProvider>
+      <AriaLiveAnnouncer>
+        <QueryClientProvider client={queryClient}>
+          <BackendContext value={backend}>{content}</BackendContext>
+        </QueryClientProvider>
+      </AriaLiveAnnouncer>
     </FluentProvider>,
   );
 }

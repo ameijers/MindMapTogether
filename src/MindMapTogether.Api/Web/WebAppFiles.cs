@@ -59,11 +59,6 @@ internal static class WebAppFiles
             headers[HeaderNames.CacheControl] = context.Context.Request.Path.StartsWithSegments("/assets")
                 ? "public, max-age=31536000, immutable"
                 : "no-cache";
-            headers[HeaderNames.XContentTypeOptions] = "nosniff";
-
-            // Other sites cannot show the app in a frame and trick people into clicking in it. MSAL
-            // renews tokens in a frame of our own.
-            headers[HeaderNames.ContentSecurityPolicy] = "frame-ancestors 'self'";
         },
     };
 }

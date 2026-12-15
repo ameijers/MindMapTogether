@@ -1,5 +1,6 @@
 using MindMapTogether.Agents.Orchestration;
 using MindMapTogether.Api.Contracts;
+using MindMapTogether.Api.RateLimiting;
 using MindMapTogether.Application.Chat;
 using MindMapTogether.Application.Maps;
 using MindMapTogether.Application.Security;
@@ -45,7 +46,8 @@ internal static class MapEndpoints
             CancellationToken cancellationToken) =>
             ApiResults.From(
                 await suggester.SuggestAsync(user, id, request.FromId, request.ToId, cancellationToken),
-                answer => answer.Suggestion is { } suggestion ? Results.Ok(suggestion) : Results.NoContent()));
+                answer => answer.Suggestion is { } suggestion ? Results.Ok(suggestion) : Results.NoContent()))
+            .RequireRateLimiting(RateLimitSetup.SuggestionPolicy);
 
         maps.MapGet("/{id}", async (
             string id, ICurrentUser user, MapService service, CancellationToken cancellationToken) =>

@@ -147,6 +147,7 @@ export const strings = {
       signedOut: 'Your sign-in has expired. Sign in again to go on.',
       refused: 'You no longer have access to this map.',
       behind: 'Missed changes could not be loaded yet. Trying again.',
+      back: 'Connected again. Everything is up to date.',
     },
     tabs: {
       chat: 'Chat',

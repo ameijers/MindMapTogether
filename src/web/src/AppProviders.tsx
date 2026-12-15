@@ -1,4 +1,4 @@
-import { FluentProvider, useFocusFinders } from '@fluentui/react-components';
+import { AriaLiveAnnouncer, FluentProvider, useFocusFinders } from '@fluentui/react-components';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { ApiError } from './api/httpApi';
@@ -33,7 +33,10 @@ export function AppProviders({ children }: { readonly children: ReactNode }) {
     // A class on this element would also end up on every tooltip and menu.
     <FluentProvider theme={theme}>
       <FocusManagement />
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      {/* Message bars and notices tell screen readers about themselves through this. */}
+      <AriaLiveAnnouncer>
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      </AriaLiveAnnouncer>
     </FluentProvider>
   );
 }

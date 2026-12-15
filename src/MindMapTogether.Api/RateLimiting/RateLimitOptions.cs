@@ -13,6 +13,9 @@ public sealed class RateLimitOptions
     /// <summary>Adding and reading documents and links, which costs more than other requests.</summary>
     public int DocumentsPerMinute { get; set; } = 20;
 
+    /// <summary>Suggestions from a model while somebody draws a link.</summary>
+    public int SuggestionsPerMinute { get; set; } = 30;
+
     /// <summary>Typing, cursor and selection.</summary>
     public int PresenceUpdatesPerMinute { get; set; } = 1_200;
 }
