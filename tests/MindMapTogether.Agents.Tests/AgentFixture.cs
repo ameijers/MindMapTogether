@@ -181,6 +181,9 @@ internal sealed class AgentFixture : IDisposable
 
     public Task StartMapAsync() => TriggerAsync(AgentTriggerKind.NewMap, Alice);
 
+    /// <summary>The team has started already, so the next message is an ordinary one.</summary>
+    public Task<ChatMessage> HasStartedAsync() => PostAsync(Facilitator.Actor, "Welcome.");
+
     /// <summary>Puts a document on the map that has already been read. Its id is its title in lower case.</summary>
     public void AddDocument(string title, string text, string tenantId = Tenant) =>
         Documents.AddReady(tenantId, MapId, title, text, title.ToLowerInvariant());

@@ -72,6 +72,18 @@ public sealed class MapService(
         return OkOrNotFound(await maps.GetAsync(user.TenantId, mapId, cancellationToken));
     }
 
+    /// <summary>The map, for somebody who may change what is on it.</summary>
+    public async Task<ServiceResult<Map>> GetToEditAsync(
+        ICurrentUser user, string mapId, CancellationToken cancellationToken)
+    {
+        if (await RefuseAsync<Map>(user, mapId, MapAccess.Edit, cancellationToken) is { } refusal)
+        {
+            return refusal;
+        }
+
+        return OkOrNotFound(await maps.GetAsync(user.TenantId, mapId, cancellationToken));
+    }
+
     public async Task<ServiceResult<Map>> UpdateAsync(
         ICurrentUser user, string mapId, MapUpdate update, CancellationToken cancellationToken)
     {

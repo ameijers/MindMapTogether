@@ -120,11 +120,19 @@ internal sealed partial class RoundRunner(
         var documents = await services.Library.ListAsync(map.TenantId, map.Id, cancellationToken);
         var draft = await FindDraftAsync(triggers, agents, cancellationToken);
 
-        // Somebody can be so quick that the first message is there before the welcome.
+        // The agents start on a new map when somebody lets them, or with the first message that is not
+        // for one agent in particular. Until then people put their own ideas on the map.
         var isNewMap = triggers.Any(trigger => trigger.Kind == AgentTriggerKind.NewMap);
-        var order = isNewMap
-            ? new SpeakingOrder([.. FirstOnNewMap(agents)], [])
-            : ChatRules.Decide(news, agents);
+        var order = ChatRules.Decide(news, agents);
+        if (!isNewMap && order.LetFacilitatorChoose && HasNotStarted(state, history))
+        {
+            isNewMap = true;
+        }
+
+        if (isNewMap)
+        {
+            order = new SpeakingOrder([.. FirstOnNewMap(agents)], []);
+        }
 
         // Somebody who mentions an agent goes first. Otherwise the new phase is what people want to see.
         var sources = new SourcesOnMap(documents.Count > 0, services.CanSearchWeb(map), services.Web.IsAvailable);
@@ -369,6 +377,12 @@ internal sealed partial class RoundRunner(
         agents.FirstOrDefault(agent => agent.LeadsPhase == phase
             && agent.Id != AgentRegistry.FacilitatorId
             && (hasSources || !agent.NeedsSources));
+
+    /// <summary>In Seed, when no agent has said or suggested anything yet.</summary>
+    private static bool HasNotStarted(MapState state, IReadOnlyList<MapMessage> history) =>
+        state.Phase == Phase.Seed
+        && !history.Any(message => message.Author.Kind == ActorKind.Agent)
+        && !state.Nodes.Values.Any(node => node.CreatedBy.Kind == ActorKind.Agent);
 
     /// <summary>
     /// A new map: the Facilitator welcomes people, suggests the first branches and asks what it needs

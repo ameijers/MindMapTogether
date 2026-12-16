@@ -44,6 +44,7 @@ public sealed partial class PromptInjectionTests : IDisposable
     [Fact]
     public async Task Orders_in_the_map_chat_documents_and_web_pages_stay_content_in_a_conversation()
     {
+        await _fixture.HasStartedAsync();
         await PlantEverywhereAsync();
         var hostilePerson = AgentFixture.Bob with { DisplayName = Attack };
         for (var i = 0; i < 8; i++)

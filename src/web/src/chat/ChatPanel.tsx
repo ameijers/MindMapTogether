@@ -11,6 +11,7 @@ import { describeConversation } from './conversation';
 import { mentionablesOf } from './mentions';
 import { Message } from './Message';
 import { OutgoingMessageItem } from './OutgoingMessageItem';
+import { StartAgents } from './StartAgents';
 import { TeamLine } from './TeamLine';
 import { UnfinishedMessageItem } from './UnfinishedMessageItem';
 
@@ -158,6 +159,7 @@ export function ChatPanel() {
         </ol>
       </div>
       <Typing />
+      <StartAgents messages={messages} />
       <TeamLine messages={messages} waiting={waiting} />
       <Composer people={others} />
     </>

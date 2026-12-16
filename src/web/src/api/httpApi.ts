@@ -60,6 +60,9 @@ export function createHttpApi(getToken: GetToken, baseUrl = ''): MapApi {
     updateSettings: async (id, change) => {
       await request(map(id), 'PATCH', change);
     },
+    startAgents: async (id) => {
+      await request(`${map(id)}/agents/start`, 'POST');
+    },
     getMapUsage: (id) => get(`${map(id)}/usage`),
     getMyUsage: () => get('/me/usage'),
     listRuns: (id) => get(`${map(id)}/runs`),

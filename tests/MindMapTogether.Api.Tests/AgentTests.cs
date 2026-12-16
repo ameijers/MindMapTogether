@@ -148,16 +148,28 @@ public sealed class AgentTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task New_map_gets_a_welcome_with_questions()
+    public async Task New_map_waits_until_people_let_the_agents_start()
     {
         _model.Script(
             "facilitator",
             Use(("ask_humans", new { questions = new[] { new { question = "Who is it for?" } } })),
             Text("Welcome!"));
+        _model.Script("explorer", Text("Two more angles."));
         using var client = _factory.ClientOf("alice");
 
         var created = await client.PostAsJsonAsync("/api/maps", new { title = "Lunch club" }, Cancel);
         created.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        // Nobody starts by themselves: people put their own ideas on the map first.
+        await Task.Delay(500, Cancel);
+        (await client.GetStringAsync($"{created.Headers.Location}/messages", Cancel)).ShouldBe("[]");
+        _model.Calls.ShouldBeEmpty();
+
+        using var stranger = _factory.ClientOf("bob");
+        using var refused = await stranger.PostAsync($"{created.Headers.Location}/agents/start", null, Cancel);
+        refused.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        using var started = await client.PostAsync($"{created.Headers.Location}/agents/start", null, Cancel);
+        started.StatusCode.ShouldBe(HttpStatusCode.Accepted);
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));

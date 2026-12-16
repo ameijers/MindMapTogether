@@ -1,6 +1,7 @@
 using MindMapTogether.Agents.Orchestration;
 using MindMapTogether.Api.Contracts;
 using MindMapTogether.Api.RateLimiting;
+using MindMapTogether.Application.Agents;
 using MindMapTogether.Application.Chat;
 using MindMapTogether.Application.Maps;
 using MindMapTogether.Application.Security;
@@ -19,16 +20,30 @@ internal static class MapEndpoints
             (await service.ListAsync(user, cancellationToken)).Select(map => MapResponse.From(map, user.UserId)));
 
         maps.MapPost("/", async (
-            NewMap request, ICurrentUser user, MapService service, AgentDispatcher agents,
-            CancellationToken cancellationToken) =>
+            NewMap request, ICurrentUser user, MapService service, CancellationToken cancellationToken) =>
             ApiResults.From(
                 await service.CreateAsync(user, request, cancellationToken),
+                // The agents wait until people have put something on the map and let them start.
+                map => Results.Created($"/api/maps/{map.Id}", MapResponse.From(map, user.UserId))));
+
+        maps.MapPost("/{id}/agents/start", async (
+            string id, ICurrentUser user, MapService service, AgentDispatcher agents, IChatModelFactory models,
+            CancellationToken cancellationToken) =>
+            ApiResults.From(
+                await service.GetToEditAsync(user, id, cancellationToken),
                 map =>
                 {
-                    // The Facilitator starts the conversation while the browser opens the map.
+                    if (!models.IsAvailable)
+                    {
+                        return ApiResults.Problem(
+                            StatusCodes.Status400BadRequest, "There are no agents in this environment.");
+                    }
+
+                    // The Facilitator and the Explorer start, with what people have put on the map so far.
                     agents.Enqueue(new AgentTrigger(user.TenantId, map.Id, user.UserId, AgentTriggerKind.NewMap));
-                    return Results.Created($"/api/maps/{map.Id}", MapResponse.From(map, user.UserId));
-                }));
+                    return Results.Accepted();
+                }))
+            .RequireRateLimiting(RateLimitSetup.SuggestionPolicy);
 
         maps.MapGet("/deleted", async (ICurrentUser user, MapService service, CancellationToken cancellationToken) =>
             (await service.ListDeletedAsync(user, cancellationToken)).Select(deleted =>

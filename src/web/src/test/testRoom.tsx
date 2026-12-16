@@ -126,6 +126,7 @@ export function fakeBackend(api: Partial<MapApi> = {}) {
       restoreMap: () => Promise.resolve(mapInfo),
       suggestRelation: () => Promise.resolve(null),
       updateSettings: () => Promise.resolve(),
+      startAgents: () => Promise.resolve(),
       getMapUsage: () => Promise.resolve({ total: 0, budget: 10, currency: 'EUR', items: [] }),
       getMyUsage: () => Promise.resolve({ total: 0, budget: 10, currency: 'EUR', items: [] }),
       listRuns: () => Promise.resolve([]),

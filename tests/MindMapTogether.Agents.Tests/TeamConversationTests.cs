@@ -21,6 +21,7 @@ public sealed class TeamConversationTests : IDisposable
     [Fact]
     public async Task People_see_who_is_working_and_who_is_next()
     {
+        await _fixture.HasStartedAsync();
         Model.Script(Chooser, Choice(("explorer", "Ideas"), ("critic", "React")));
         Model.Script("explorer", Text("Soup."));
         Model.Script("critic", Text("Cold soup?"));
@@ -34,6 +35,7 @@ public sealed class TeamConversationTests : IDisposable
     [Fact]
     public async Task People_hear_that_nobody_has_to_answer()
     {
+        await _fixture.HasStartedAsync();
         Model.Script(Chooser, Choice());
 
         await _fixture.SayAsync(AgentFixture.Alice, "Thanks!");
@@ -70,6 +72,7 @@ public sealed class TeamConversationTests : IDisposable
     [Fact]
     public async Task Second_agent_reacts_to_the_first()
     {
+        await _fixture.HasStartedAsync();
         Model.Script(Chooser, Choice(("explorer", "Ideas"), ("critic", "React")));
         Model.Script("explorer", Text("Soup every day."));
         Model.Script("critic", Text("The Explorer forgets the summer."));

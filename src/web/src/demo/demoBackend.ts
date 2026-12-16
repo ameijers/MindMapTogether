@@ -323,7 +323,7 @@ export function createDemoBackend(role: MapRole, withBigMap = false): Backend {
             outcome: emptyOutcome(id, now),
           }),
         );
-        askAgents(id, ['facilitator'], true);
+        // The agents wait until people let them start.
         return roomOf(id).info;
       },
       deleteMap: async (mapId) => {
@@ -444,6 +444,10 @@ export function createDemoBackend(role: MapRole, withBigMap = false): Backend {
       readDocumentAgain: async (mapId, documentId) => {
         await wait();
         read(mapId, documentOf(mapId, documentId));
+      },
+      startAgents: async (mapId) => {
+        await wait();
+        askAgents(mapId, ['facilitator'], true);
       },
       draftFromDocument: async (mapId) => {
         await wait();

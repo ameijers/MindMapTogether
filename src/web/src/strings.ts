@@ -690,6 +690,11 @@ export const strings = {
   },
 
   chat: {
+    start: {
+      title: 'The agents are waiting for you',
+      text: 'Put your first ideas on the map, add documents or links, or write what you have in mind. The agents start when you let them, or with your first message.',
+      button: 'Let the agents start',
+    },
     label: 'Group chat',
     empty: 'Start the conversation',
     emptyHint: 'Everybody on this map reads along. Write @ to ask a person or an agent something.',

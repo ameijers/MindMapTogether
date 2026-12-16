@@ -117,8 +117,43 @@ public sealed class RoundTests : IDisposable
     }
 
     [Fact]
+    public async Task First_message_on_a_new_map_lets_the_team_start_with_what_people_added()
+    {
+        await _fixture.AddNodeAsync("food", "Food");
+        Model.Script("facilitator", Text("Welcome! Food is a good start."));
+        Model.Script("explorer", Text("I added two angles."));
+
+        await _fixture.SayAsync(AgentFixture.Alice, "Here is what we have so far.");
+
+        var facilitator = Model.CallsOf("facilitator").ShouldHaveSingleItem();
+        facilitator.Input.ShouldContain("This map is new.");
+        facilitator.Input.ShouldContain("Food (added by Alice)");
+        facilitator.Input.ShouldContain("Here is what we have so far.");
+        Model.CallsOf("explorer").ShouldNotBeEmpty();
+
+        // Once the agents have spoken, a message is an ordinary message again.
+        Model.Script(Chooser, Choice(("explorer", "More ideas")));
+        Model.Script("explorer", Text("Here are more."));
+        await _fixture.SayAsync(AgentFixture.Alice, "More please.");
+        Model.CallsOf("facilitator").Count.ShouldBe(1);
+        Model.CallsOf("explorer")[^1].Input.ShouldNotContain("This map is new.");
+    }
+
+    [Fact]
+    public async Task First_message_for_one_agent_goes_to_that_agent_only()
+    {
+        Model.Script("explorer", Text("Ideas."));
+
+        await _fixture.SayAsync(AgentFixture.Alice, "@Explorer ideas?", "explorer");
+
+        Model.CallsOf("facilitator").ShouldBeEmpty();
+        Model.CallsOf("explorer").ShouldHaveSingleItem().Input.ShouldNotContain("This map is new.");
+    }
+
+    [Fact]
     public async Task Facilitator_chooses_two_agents_and_the_second_sees_what_the_first_did()
     {
+        await _fixture.HasStartedAsync();
         Model.Script(Chooser, Choice(("explorer", "Find dishes"), ("facilitator", "Ask about the budget")));
         Model.Script(
             "explorer",
@@ -144,6 +179,7 @@ public sealed class RoundTests : IDisposable
     [Fact]
     public async Task Facilitator_can_choose_that_nobody_answers()
     {
+        await _fixture.HasStartedAsync();
         Model.Script(Chooser, Choice());
 
         await _fixture.SayAsync(AgentFixture.Alice, "Thanks Bob!");
@@ -155,6 +191,7 @@ public sealed class RoundTests : IDisposable
     [Fact]
     public async Task Choice_is_limited_to_two_known_agents_and_each_of_them_once()
     {
+        await _fixture.HasStartedAsync();
         Model.Script(Chooser, Choice(("boss", "x"), ("Explorer", "a"), ("explorer", "b"), ("facilitator", "c")));
         Model.Script("explorer", Text("One"));
         Model.Script("facilitator", Text("Two"));
@@ -167,6 +204,7 @@ public sealed class RoundTests : IDisposable
     [Fact]
     public async Task Facilitator_answers_when_the_choice_cannot_be_read()
     {
+        await _fixture.HasStartedAsync();
         Model.Script(Chooser, Text("The Explorer, I think"));
         Model.Script("facilitator", Text("Tell me more."));
 
@@ -207,6 +245,7 @@ public sealed class RoundTests : IDisposable
     [Fact]
     public async Task Failing_agent_takes_back_its_text_and_ends_the_round()
     {
+        await _fixture.HasStartedAsync();
         Model.Script(Chooser, Choice(("explorer", "a"), ("facilitator", "b")));
         Model.Script("explorer", Use(("get_map_summary", new { })), Fail("Secret detail"));
 
@@ -278,6 +317,7 @@ public sealed class RoundTests : IDisposable
     [Fact]
     public async Task Every_model_call_is_recorded_with_its_tokens()
     {
+        await _fixture.HasStartedAsync();
         Model.Script(Chooser, Choice(("explorer", "a")));
         Model.Script("explorer", Use(("get_map_summary", new { })), Text("Done."));
 

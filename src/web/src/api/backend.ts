@@ -50,6 +50,8 @@ export interface MapApi {
   ) => Promise<RelationSuggestion | null>;
   /** Only for the owner, apart from the layout, which editors can change too. */
   readonly updateSettings: (mapId: string, change: Partial<MapSettings>) => Promise<void>;
+  /** The agents start on a new map, with what people have put on it. */
+  readonly startAgents: (mapId: string) => Promise<void>;
   /** What this map has cost. */
   readonly getMapUsage: (mapId: string) => Promise<CostOverview>;
   /** What this person has used this month, on all maps together. */
