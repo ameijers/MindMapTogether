@@ -33,7 +33,15 @@ public sealed record MapSettings(
     AcceptancePolicy DefaultAcceptancePolicy,
     IReadOnlyList<string> EnabledAgents,
     MapLayout Layout = MapLayout.Balanced,
-    bool SuggestRelations = true);
+    bool SuggestRelations = true,
+    AgentReach Reach = AgentReach.Thorough);
+
+/// <summary>
+/// How far the agents go on a map. Focused: a few suggestions on what is asked, one level deep.
+/// Thorough: every main branch, two levels deep. Deep: every branch, three levels deep and more per
+/// turn. The owner chooses; the budgets still apply.
+/// </summary>
+public enum AgentReach { Focused, Thorough, Deep }
 
 /// <summary>
 /// The shape of the map on the canvas. Balanced puts branches left and right of the central topic, Right

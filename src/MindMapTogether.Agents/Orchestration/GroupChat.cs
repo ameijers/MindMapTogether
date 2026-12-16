@@ -13,11 +13,14 @@ internal sealed class GroupChat(ModelConnector models, ToolServices services, IL
 {
     private readonly AgentRuntimeOptions _options = services.Options;
 
-    /// <summary>Only for many ideas in the phase that is meant for that; otherwise it is a normal turn.</summary>
+    /// <summary>
+    /// Only for the lead of the phase, when it can work on branches; otherwise it is a normal turn.
+    /// How many at once depends on how far the agents go on this map.
+    /// </summary>
     public List<string> BranchesFor(
         Round round, MapState state, AgentDefinition agent, IReadOnlyList<string> aliases)
     {
-        if (state.Phase != Phase.Diverge || agent.LeadsPhase != Phase.Diverge)
+        if (!agent.WorksOnBranches || agent.LeadsPhase != state.Phase)
         {
             return [];
         }
@@ -25,7 +28,7 @@ internal sealed class GroupChat(ModelConnector models, ToolServices services, IL
         var branches = aliases.Select(round.Aliases.Find).OfType<string>().Distinct(StringComparer.Ordinal)
             .Where(id => id != state.RootNodeId && state.FindActiveNode(id) is { } node
                 && round.Work?.Covers(state, node) is not false)
-            .Take(_options.MaxParallelBranches).ToList();
+            .Take(_options.For(round.Map.Settings.Reach).ParallelBranches).ToList();
         return branches.Count > 1 ? branches : [];
     }
 
@@ -95,7 +98,8 @@ internal sealed class GroupChat(ModelConnector models, ToolServices services, IL
             ChatOptions = new ChatOptions
             {
                 Instructions = turn.Agent.Instructions,
-                MaxOutputTokens = turn.Agent.MaxOutputTokens,
+                // More room when the agents go further: more suggestions, in more levels.
+                MaxOutputTokens = turn.Agent.MaxOutputTokens * _options.For(round.Map.Settings.Reach).OutputFactor,
                 Reasoning = turn.Agent.ReasoningEffort is { } effort ? new ReasoningOptions { Effort = effort } : null,
 
                 Tools = tools.Create(name =>

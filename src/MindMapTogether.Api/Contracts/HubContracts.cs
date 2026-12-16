@@ -31,13 +31,14 @@ public sealed record TeamStatusResponse(
 /// <param name="RunBudget">The most that one run of the team can get.</param>
 /// <param name="Layout">How the map is drawn, the same for everybody.</param>
 /// <param name="SuggestRelations">Whether an agent suggests the relation of a new link.</param>
+/// <param name="Reach">How far the agents go.</param>
 public sealed record MapSettingsResponse(
     string MapId, bool WebResearchEnabled, decimal RunBudget, decimal MapBudget, MapLayout Layout,
-    bool SuggestRelations)
+    bool SuggestRelations, AgentReach Reach)
 {
     public static MapSettingsResponse From(Map map) => new(
         map.Id, map.Settings.WebResearchEnabled, map.Settings.RunBudget, map.Settings.MapBudget,
-        map.Settings.Layout, map.Settings.SuggestRelations);
+        map.Settings.Layout, map.Settings.SuggestRelations, map.Settings.Reach);
 }
 
 /// <param name="PresenceId">One per connection: somebody with two browser tabs is there twice.</param>

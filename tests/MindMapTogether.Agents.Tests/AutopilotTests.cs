@@ -128,7 +128,7 @@ public sealed class AutopilotTests : IDisposable
     [Fact]
     public async Task Team_stops_when_there_is_enough_to_review()
     {
-        _fixture.Options.MaxSuggestionsPerRun = 2;
+        _fixture.Options.Thorough.SuggestionsPerRun = 2;
         Model.Script(Planner, Plan(("explorer", "Ideas")));
         Model.Script("explorer", Propose("A", "B", "C"), Text("Three."));
         Model.Script(FakeChatModel.Checkpoint, Ending("Look."));

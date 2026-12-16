@@ -28,6 +28,12 @@ public sealed class AgentOptions
     /// <summary>The phase in which this agent has the lead, if any.</summary>
     public Phase? LeadsPhase { get; set; }
 
+    /// <summary>
+    /// When it has the lead, it can work on several branches at the same time, one copy per branch:
+    /// for ideas, facts or risks everywhere on the map.
+    /// </summary>
+    public bool WorksOnBranches { get; set; }
+
     /// <summary>Names of <see cref="Tools.AgentToolbox"/>.</summary>
     public IList<string> Tools { get; } = [];
 }
@@ -68,8 +74,40 @@ public sealed class AgentRuntimeOptions
     /// <summary>Agents that work in one round of a run.</summary>
     public int MaxAgentsPerRunRound { get; set; } = 3;
 
-    /// <summary>Suggestions of all agents in one run. People have to look at every one of them.</summary>
-    public int MaxSuggestionsPerRun { get; set; } = 30;
+    /// <summary>The limits for each choice of how far the agents go on a map.</summary>
+    public ReachOptions Focused { get; set; } = new()
+    {
+        ProposalsPerTurn = 10,
+        SuggestionsPerRun = 30,
+        ParallelBranches = 3,
+        Levels = 1,
+        OutputFactor = 1,
+    };
+
+    public ReachOptions Thorough { get; set; } = new()
+    {
+        ProposalsPerTurn = 25,
+        SuggestionsPerRun = 60,
+        ParallelBranches = 6,
+        Levels = 2,
+        OutputFactor = 2,
+    };
+
+    public ReachOptions Deep { get; set; } = new()
+    {
+        ProposalsPerTurn = 40,
+        SuggestionsPerRun = 100,
+        ParallelBranches = 8,
+        Levels = 3,
+        OutputFactor = 3,
+    };
+
+    public ReachOptions For(AgentReach reach) => reach switch
+    {
+        AgentReach.Focused => Focused,
+        AgentReach.Deep => Deep,
+        _ => Thorough,
+    };
 
     public int RunPlanMaxOutputTokens { get; set; } = 1_500;
 
@@ -78,8 +116,6 @@ public sealed class AgentRuntimeOptions
     public int MaxParallelRounds { get; set; } = 4;
 
     public int MaxModelCallsPerTurn { get; set; } = 6;
-
-    public int MaxProposalsPerTurn { get; set; } = 10;
 
     public int MaxHistoryMessages { get; set; } = 20;
 
@@ -112,9 +148,6 @@ public sealed class AgentRuntimeOptions
     public TimeSpan MaxWebSearchTime { get; set; } = TimeSpan.FromSeconds(45);
 
     public int WebSearchMaxOutputTokens { get; set; } = 1_500;
-
-    /// <summary>Branches that the same agent may work on at the same time.</summary>
-    public int MaxParallelBranches { get; set; } = 3;
 
     /// <summary>Messages after which the Facilitator sums up the conversation.</summary>
     public int RecapAfterMessages { get; set; } = 10;
@@ -151,4 +184,23 @@ public sealed class OutcomeKeeperOptions
     public int MaxOutputTokens { get; set; } = 3_000;
 
     public int MaxParallelUpdates { get; set; } = 2;
+}
+
+/// <summary>How far the agents go with one choice of <see cref="AgentReach"/>.</summary>
+public sealed class ReachOptions
+{
+    /// <summary>Suggestions of one agent in one turn, nodes below new nodes included.</summary>
+    public int ProposalsPerTurn { get; set; }
+
+    /// <summary>Suggestions of all agents in one run. People have to look at every one of them.</summary>
+    public int SuggestionsPerRun { get; set; }
+
+    /// <summary>Branches that the same agent may work on at the same time.</summary>
+    public int ParallelBranches { get; set; }
+
+    /// <summary>Levels of new nodes that an agent may suggest in one go: 1 is only below existing nodes.</summary>
+    public int Levels { get; set; }
+
+    /// <summary>The room for an answer, as a multiple of what the configuration gives an agent.</summary>
+    public int OutputFactor { get; set; }
 }

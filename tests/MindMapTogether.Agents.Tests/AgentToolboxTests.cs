@@ -92,10 +92,63 @@ public sealed class AgentToolboxTests : IDisposable
         (await tools.ProposeNodesAsync([], Cancel)).ShouldBe("The list was empty.");
     }
 
+    [Theory]
+    [InlineData(AgentReach.Focused, 1)]
+    [InlineData(AgentReach.Thorough, 2)]
+    [InlineData(AgentReach.Deep, 3)]
+    public async Task Nodes_below_new_nodes_go_as_deep_as_the_map_allows(AgentReach reach, int levels)
+    {
+        await _fixture.Store.UpdateAsync(
+            AgentFixture.Tenant, AgentFixture.MapId, new MapUpdate(Reach: reach), DateTimeOffset.UtcNow, Cancel);
+        var (tools, round) = await CreateAsync();
+
+        var answer = await tools.ProposeNodesAsync(
+            [new("n1", "Soup day", NodeType.Idea, Below:
+                [new("Vegan soup", NodeType.Idea, Below: [new("Ask the cook", NodeType.Action)]),
+                 new("Bread too", NodeType.Idea)])],
+            Cancel);
+
+        var state = await _fixture.StateAsync();
+        var byLabel = state.Nodes.Values.ToDictionary(node => node.Label);
+        byLabel["Soup day"].ParentId.ShouldBe(AgentFixture.Root);
+        byLabel["Soup day"].Status.ShouldBe(SuggestionStatus.Proposed);
+        if (levels >= 2)
+        {
+            byLabel["Vegan soup"].ParentId.ShouldBe(byLabel["Soup day"].Id);
+            byLabel["Bread too"].ParentId.ShouldBe(byLabel["Soup day"].Id);
+            answer.ShouldContain($"  Suggested as {round.Aliases.Of(byLabel["Vegan soup"].Id)}.");
+        }
+
+        if (levels >= 3)
+        {
+            byLabel["Ask the cook"].ParentId.ShouldBe(byLabel["Vegan soup"].Id);
+        }
+        else
+        {
+            byLabel.ShouldNotContainKey("Ask the cook");
+            answer.ShouldContain($"at most {levels} level");
+        }
+
+        _result.ProposedNodeIds.Count.ShouldBe(levels switch { 1 => 1, 2 => 3, _ => 4 });
+    }
+
+    [Fact]
+    public async Task Nodes_below_a_node_that_is_already_there_go_below_that_one()
+    {
+        await _fixture.AddNodeAsync("food", "Food");
+        var (tools, _) = await CreateAsync();
+
+        var answer = await tools.ProposeNodesAsync(
+            [new("n1", "food", NodeType.Idea, Below: [new("Soup", NodeType.Idea)])], Cancel);
+
+        answer.ShouldContain("what is below it goes there");
+        (await _fixture.StateAsync()).Nodes.Values.Single(node => node.Label == "Soup").ParentId.ShouldBe("food");
+    }
+
     [Fact]
     public async Task Number_of_suggestions_in_one_turn_is_limited()
     {
-        _fixture.Options.MaxProposalsPerTurn = 2;
+        _fixture.Options.Thorough.ProposalsPerTurn = 2;
         var (tools, _) = await CreateAsync();
 
         await tools.ProposeNodesAsync([new("n1", "One", NodeType.Idea)], Cancel);
@@ -202,7 +255,7 @@ public sealed class AgentToolboxTests : IDisposable
         map.ShouldNotContain("Every Monday.");
 
         var branch = await tools.GetSubtreeAsync(round.Aliases.Of("soup"), 1, Cancel);
-        branch.ShouldContain("Soup day: Every Monday.");
+        branch.ShouldContain("Soup day (added by Alice): Every Monday.");
         branch.ShouldContain("Vegan");
         branch.ShouldNotContain("Salad");
 

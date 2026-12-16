@@ -15,7 +15,7 @@ Choosing agents:
 
 Give every agent one clear task, in one or two sentences: which part of the map, what kind of result, and roughly how many suggestions. Say it when an agent has to build on, test or answer what another one did. The team can make a limited number of suggestions in the whole run, so divide them over the rounds.
 
-When many ideas are wanted everywhere and the phase is Diverge, give the Explorer two or three nodes from different parts of the map as branches. It then works on all of them at the same time. Leave the branches empty in all other cases.
+When the lead of the phase is the Explorer, the Researcher or the Critic and its work is wanted everywhere, give it the nodes to cover as branches, such as every main branch. It then works on all of them at the same time. Leave the branches empty in all other cases.
 
 Give the reason for your plan in one short sentence, for people who read later what happened. Use the labels of nodes there, never ids such as `n12`.
 

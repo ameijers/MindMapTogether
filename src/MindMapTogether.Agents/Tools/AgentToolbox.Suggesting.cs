@@ -17,13 +17,52 @@ internal sealed partial class AgentToolbox
     private const string NeedsSource =
         "Evidence needs a source: the id of a passage that you found in this turn. Nothing was suggested.";
 
-    [Description("Suggests new nodes. People accept or reject them. Put all your suggestions in one call.")]
-    public Task<string> ProposeNodesAsync(
+    [Description("Suggests new nodes, each with the nodes below it when that helps. People accept or reject them. Put all your suggestions in one call.")]
+    public async Task<string> ProposeNodesAsync(
         [Description("The nodes, in the order in which they should appear.")] IReadOnlyList<NodeInput> nodes,
-        CancellationToken cancellationToken) =>
-        ForEachAsync(nodes, (state, node) => ProposeNodeAsync(state, node, cancellationToken), cancellationToken);
+        CancellationToken cancellationToken)
+    {
+        var levels = services.Options.For(round.Map.Settings.Reach).Levels;
+        var answers = new List<string>();
+        foreach (var node in nodes)
+        {
+            await ProposeTreeAsync(node.ParentId, node.ToNewNode(), 1, levels, answers, cancellationToken);
+        }
 
-    private async Task<string> ProposeNodeAsync(MapState state, NodeInput input, CancellationToken cancellationToken)
+        return answers.Count > 0 ? string.Join('\n', answers) : "The list was empty.";
+    }
+
+    /// <summary>A new node, and then what goes below it: as far as this map allows in one go.</summary>
+    private async Task ProposeTreeAsync(
+        string parentAlias, NewNode node, int level, int levels, List<string> answers,
+        CancellationToken cancellationToken)
+    {
+        string? nodeId = null;
+        var answer = await SuggestAsync(
+            state => ProposeNodeAsync(state, parentAlias, node, id => nodeId = id, cancellationToken),
+            cancellationToken);
+        var indent = new string(' ', (level - 1) * 2);
+        answers.Add(indent + answer);
+        if (nodeId is null || node.Below.Count == 0)
+        {
+            return;
+        }
+
+        if (level >= levels)
+        {
+            answers.Add($"{indent}  The nodes below it were not suggested: on this map, you go at most {levels} level{(levels == 1 ? null : "s")} deep in one go.");
+            return;
+        }
+
+        foreach (var below in node.Below)
+        {
+            await ProposeTreeAsync(round.Aliases.Of(nodeId), below, level + 1, levels, answers, cancellationToken);
+        }
+    }
+
+    /// <param name="placed">Gets the node that what is below it goes under: the new one, or the same one that was there.</param>
+    private async Task<string> ProposeNodeAsync(
+        MapState state, string parentAlias, NewNode input, Action<string> placed, CancellationToken cancellationToken)
     {
         if (!TryFindSources(input.Sources, out var sources, out var unknown))
         {
@@ -35,15 +74,16 @@ internal sealed partial class AgentToolbox
             return NeedsSource;
         }
 
-        if (FindNode(state, input.ParentId) is not { } parent)
+        if (FindNode(state, parentAlias) is not { } parent)
         {
-            return MissingNode(input.ParentId);
+            return MissingNode(parentAlias);
         }
 
         var label = UntrustedText.OneLine(input.Label);
         if (state.Nodes.Values.FirstOrDefault(node => node.IsActive() && HasLabel(node, label)) is { } existing)
         {
-            return $"This is already on the map as {round.Aliases.Of(existing.Id)}. Nothing was suggested.";
+            placed(existing.Id);
+            return $"This is already on the map as {round.Aliases.Of(existing.Id)}. Nothing was suggested; what is below it goes there.";
         }
 
         var nodeId = NewId();
@@ -55,6 +95,7 @@ internal sealed partial class AgentToolbox
         }
 
         result.ProposedNodeIds.Add(nodeId);
+        placed(nodeId);
         return $"Suggested as {round.Aliases.Of(nodeId)}.";
     }
 
@@ -239,6 +280,13 @@ internal sealed partial class AgentToolbox
         string.Equals(UntrustedText.OneLine(node.Label), label, StringComparison.OrdinalIgnoreCase);
 }
 
+/// <summary>A new node, with what goes below it, whatever level it is on.</summary>
+internal sealed record NewNode(
+    string Label, NodeType Type, string? Body, IReadOnlyList<string>? Sources, IReadOnlyList<NewNode> Below);
+
+// Three levels as three types, without a type that contains itself: a schema that refers to itself
+// is not understood by every model.
+
 /// <summary>A new node as the model writes it.</summary>
 internal sealed record NodeInput(
     [property: Description("Node to put it under, such as n12.")] string ParentId,
@@ -246,7 +294,34 @@ internal sealed record NodeInput(
     [property: Description("The kind of node.")] NodeType Type,
     [property: Description("One or two sentences of explanation, when the label needs it.")] string? Body = null,
     [property: Description("Ids of passages from the documents that it is based on, such as s1. Required for evidence, and otherwise left out.")]
-    IReadOnlyList<string>? Sources = null);
+    IReadOnlyList<string>? Sources = null,
+    [property: Description("New nodes that go below this one, when it should be worked out further.")]
+    IReadOnlyList<NodeBelowInput>? Below = null)
+{
+    public NewNode ToNewNode() => new(Label, Type, Body, Sources, [.. (Below ?? []).Select(node => node.ToNewNode())]);
+}
+
+/// <summary>A new node below a new node.</summary>
+internal sealed record NodeBelowInput(
+    [property: Description("Two to six words.")] string Label,
+    [property: Description("The kind of node.")] NodeType Type,
+    [property: Description("One or two sentences of explanation, when the label needs it.")] string? Body = null,
+    [property: Description("Ids of passages that it is based on, such as s1.")] IReadOnlyList<string>? Sources = null,
+    [property: Description("New nodes that go below this one, when it should be worked out further.")]
+    IReadOnlyList<NodeFurtherBelowInput>? Below = null)
+{
+    public NewNode ToNewNode() => new(Label, Type, Body, Sources, [.. (Below ?? []).Select(node => node.ToNewNode())]);
+}
+
+/// <summary>The deepest level that can be suggested in one go.</summary>
+internal sealed record NodeFurtherBelowInput(
+    [property: Description("Two to six words.")] string Label,
+    [property: Description("The kind of node.")] NodeType Type,
+    [property: Description("One or two sentences of explanation, when the label needs it.")] string? Body = null,
+    [property: Description("Ids of passages that it is based on, such as s1.")] IReadOnlyList<string>? Sources = null)
+{
+    public NewNode ToNewNode() => new(Label, Type, Body, Sources, []);
+}
 
 internal sealed record UpdateInput(
     [property: Description("The node, such as n12.")] string NodeId,

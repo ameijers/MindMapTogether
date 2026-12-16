@@ -37,6 +37,7 @@ internal sealed record ToolServices(
 internal sealed partial class AgentToolbox(
     ToolServices services, Round round, AgentDefinition agent, TurnResult result)
 {
+    public const string ProposeNodes = "propose_nodes";
     public const string AskPeople = "ask_humans";
     public const string RaiseHand = "raise_hand";
     public const string SearchDocuments = "search_documents";
@@ -54,7 +55,7 @@ internal sealed partial class AgentToolbox(
         ["get_map_summary"] = toolbox => toolbox.GetMapSummaryAsync,
         ["get_subtree"] = toolbox => toolbox.GetSubtreeAsync,
         ["search_nodes"] = toolbox => toolbox.SearchNodesAsync,
-        ["propose_nodes"] = toolbox => toolbox.ProposeNodesAsync,
+        [ProposeNodes] = toolbox => toolbox.ProposeNodesAsync,
         ["propose_update"] = toolbox => toolbox.ProposeUpdateAsync,
         ["propose_move"] = toolbox => toolbox.ProposeMoveAsync,
         ["propose_merge"] = toolbox => toolbox.ProposeMergeAsync,
@@ -98,7 +99,7 @@ internal sealed partial class AgentToolbox(
     private async Task<string> SuggestAsync(
         Func<MapState, Task<string>> suggest, CancellationToken cancellationToken)
     {
-        if (result.ProposalCount >= services.Options.MaxProposalsPerTurn)
+        if (result.ProposalCount >= services.Options.For(round.Map.Settings.Reach).ProposalsPerTurn)
         {
             return "You have suggested enough for one turn. Let people look at it first.";
         }

@@ -203,7 +203,7 @@ Agents interact with the map only through tools. All write tools create **propos
 Every turn also starts with the whole map in this compact form, up to 6,000 tokens (`AgentRuntime:MaxMapTokens`, a few hundred nodes). When the whole tree fits with them, each node also has the first 100 characters of its notes; otherwise the notes are left out first and then the deepest levels. When several Explorers work at once in Diverge, each gets the main branch it works on with everything in it, notes included.
 | `get_subtree(nodeId, depth)` | Full detail of a branch | All |
 | `search_nodes(query)` | Find existing nodes (avoid duplicates) | All |
-| `propose_nodes(nodes[])` | Propose new nodes, each with a parent, label, body, type and later sources. Several in one call, because small models rarely call a tool more than once at a time. An evidence node must name a passage that `search_documents` or `search_web` returned in the same turn | Explorer, Researcher, Critic, Structurer, Facilitator |
+| `propose_nodes(nodes[])` | Propose new nodes, each with a parent, label, body, type and later sources, and the new nodes below it (up to three levels in one go, as far as the map allows, §5.5). Several in one call, because small models rarely call a tool more than once at a time. An evidence node must name a passage that `search_documents` or `search_web` returned in the same turn | Explorer, Researcher, Critic, Structurer, Facilitator |
 | `propose_update(changes[])` | Propose changes to nodes | Structurer, Researcher |
 | `propose_move(moves[])` | Propose re-parenting, also to a group that is itself still a suggestion | Structurer |
 | `propose_merge(merges[])` | Propose merging duplicates | Structurer |
@@ -225,7 +225,7 @@ Agents always see the titles of the documents on the map, and whether they can u
 - Pattern: **group chat with a manager**. The Facilitator acts as the manager that picks the next speaker (Agent Framework group-chat / Magentic-style orchestration). It uses the built-in group chat of the Agent Framework with our own manager.
 - A model only picks the speaker when nobody was mentioned; the rules of §6.1 are code. That choice runs on the fast model, because it is made for most messages.
 - Agents run in the background in the API, one round per map at a time. See [ADR 0006](docs/adr/0006-agent-runtime.md).
-- Parallelism: during Diverge, the Facilitator may run several Explorer calls concurrently on different branches, at most three. Together they post one message, so they count as one answer.
+- Parallelism: the lead of the phase can work on several branches at once, when its configuration says `WorksOnBranches`: the Explorer (Diverge), the Researcher (Ground) and the Critic (Challenge). It happens when the phase starts (the main branches with the least in them first) and when people want its work everywhere. How many at once depends on how far the agents go (§5.5). Together the copies post one message, so they count as one answer.
 - The Builder also works outside the group chat: `OutcomeKeeper` updates the Outcome in the background (§9).
 - Context: agents never receive the full map by default. They get `get_map_summary` (budgeted) plus the relevant subtree and the last N chat messages. This keeps cost down and quality up.
 - Every agent call is tagged with `mapId`, `runId`, `agentName` and `phase` for tracing and cost attribution.
@@ -239,6 +239,21 @@ Agents always see the titles of the documents on the map, and whether they can u
 - Never pretend to be human; always identify as the agent role.
 - Respect the current phase and the map's goal.
 - When unsure about the user's intent, the Facilitator asks instead of guessing.
+
+### 5.5 How far the agents go
+
+The owner of a map chooses how far the agents go, in the cost popover in the top bar ([ADR 0013](docs/adr/0013-how-far-the-agents-go.md)). Everybody sees the choice, and the chat says when it changes. It is about doing more, not about saving money: the budgets of §10 still apply, and the cost stays visible.
+
+| Choice | Covers | Levels of new nodes in one go | Suggestions per turn / per run | Branches at once | Room for an answer |
+|---|---|---|---|---|---|
+| Focused | what is asked | 1 | 10 / 30 | 3 | as configured |
+| **Thorough** (default) | every main branch, nodes people added first | 2 | 25 / 60 | 6 | 2× |
+| Deep | every branch at every level | 3 | 40 / 100 | 8 | 3× |
+
+- Each turn tells the agent the choice, from `Prompts/reach-*.md`, and how many suggestions it can still make.
+- The map the agents see marks nodes that people added ("added by Alice"), and the shared instructions put those first.
+- A suggested node that is already on the map gets nothing new, but the nodes suggested below it go below the one that is there.
+- The cost estimate of a run counts the longer answers, and at the high end a copy of the lead for every main branch. As an indication, with our list prices: a Diverge round on six branches costs a few cents (fast model), a Challenge round about €0.50 to €1 (reasoning model).
 
 ---
 
@@ -282,8 +297,8 @@ Users can let the agents work on their own for a limited number of rounds.
 - A **round** = the Facilitator looks at what was done and plans → one to three agents act (possibly in parallel). Judging and planning are one model call.
 - **A run is quiet.** The agents don't post in the chat. The status line shows the round, who is working and the cost so far. What every agent did per round is in the **Activity** tab, also afterwards.
 - **Humans can keep working.** A message during a run is answered after the round that is going on; then the run continues. Agents don't ask questions during a run, but put them on the map as question nodes.
-- **Limits in code:** only the chosen branch, at most 30 suggestions per run, and one run per map at a time.
-- The run stops when: the rounds are used up, the budget is reached, the Facilitator finds that it is enough, a round brought nothing new, there are 30 suggestions, or an Owner or Editor presses **Stop**. Stop breaks off at once; what is on the map stays. If the app restarts during a run, the run is closed with a message.
+- **Limits in code:** only the chosen branch, at most 30, 60 or 100 suggestions per run, depending on how far the agents go (§5.5), and one run per map at a time.
+- The run stops when: the rounds are used up, the budget is reached, the Facilitator finds that it is enough, a round brought nothing new, the suggestions of the run are used up, or an Owner or Editor presses **Stop**. Stop breaks off at once; what is on the map stays. If the app restarts during a run, the run is closed with a message.
 - At the end, a **checkpoint** message appears: "14 new nodes · 2 risks · 3 changes · 3 rounds · €0.08", with a few sentences about what deserves attention first, and **Review** (opens the Suggestions tab filtered on this run), **Accept all** and **Reject all**. The last two are about what is still open. When the phase seems finished after a run on the whole map, the Facilitator suggests the next one.
 
 The reasons are in [ADR 0010](docs/adr/0010-runs-and-budgets.md).
@@ -391,7 +406,7 @@ Each agent is mapped to a Foundry model **deployment** in configuration, so mode
 }
 ```
 
-The key is the id of the agent. The app doesn't start with an unknown tool, a missing prompt or a missing setting. `AgentRuntime` has the limits for all agents together, such as the number of model calls per turn and how much of the chat and the map an agent gets.
+The key is the id of the agent. The app doesn't start with an unknown tool, a missing prompt or a missing setting. `AgentRuntime` has the limits for all agents together, such as the number of model calls per turn and how much of the chat and the map an agent gets, and the limits of each choice of how far the agents go (`Focused`, `Thorough`, `Deep`, §5.5).
 
 Only **Foundry models** are used for now. `GET /api/agents` tells the web app which agents there are; without a Foundry address there are none, and the rest of the app works.
 

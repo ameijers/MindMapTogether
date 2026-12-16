@@ -99,6 +99,27 @@ describe('the cost of a map', () => {
     expect(await dialog.findByRole('alert')).toHaveTextContent('Only the owner can do this.');
   });
 
+  it('lets the owner choose how far the agents go, Thorough until then', async () => {
+    const updateSettings = vi.fn(() => Promise.resolve());
+    const { room } = await renderInRoom(<CostMeter />, { api: { updateSettings } });
+    const dialog = await open();
+    const choices = dialog.getByRole('radiogroup', { name: strings.cost.reach.title });
+    expect(within(choices).getByRole('radio', { name: /^Thorough/ })).toBeChecked();
+
+    await userEvent.click(within(choices).getByRole('radio', { name: /^Deep/ }));
+
+    expect(updateSettings).toHaveBeenCalledWith('map', { reach: 'Deep' });
+    expect(room.live.getState().settings.reach).toBe('Deep');
+  });
+
+  it('shows the others how far the agents go, without the choice', async () => {
+    await renderInRoom(<CostMeter />, { role: 'Editor' });
+    const dialog = await open();
+    expect(dialog.queryByRole('radiogroup')).not.toBeInTheDocument();
+    expect(dialog.getByText(strings.cost.reach.onlyOwner)).toBeInTheDocument();
+    expect(dialog.getByText(/^Thorough:/)).toBeInTheDocument();
+  });
+
   it('shows the others the budget, but not the form', async () => {
     await renderInRoom(<CostMeter />, { role: 'Editor' });
     const dialog = await open();

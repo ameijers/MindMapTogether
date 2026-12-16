@@ -102,7 +102,7 @@ internal sealed partial class AutopilotRunner(
 
         var number = run.RoundsCompleted + 1;
         var plan = string.Empty;
-        var work = new TeamWork(run, _options.MaxSuggestionsPerRun);
+        var work = new TeamWork(run, _options.For(map.Settings.Reach).SuggestionsPerRun);
         using var round = new Round(run.Id, run.StartedBy, map, work);
         work.Reported = ShowTurnAsync;
         using var activity = AgentTelemetry.Start("agent_team_round", round, state.Phase);
@@ -187,7 +187,7 @@ internal sealed partial class AutopilotRunner(
             {outline}{branch}
 
             The current phase is {state.Phase}.{(lead is null ? null : $" The {lead.Name} has the lead in it.")}
-            You plan round {number} of at most {round.Work!.RoundsRequested}. The team can still make {Math.Max(_options.MaxSuggestionsPerRun - run.Counts.Total, 0)} suggestions in this run.
+            You plan round {number} of at most {round.Work!.RoundsRequested}. The team can still make {Math.Max(_options.For(round.Map.Settings.Reach).SuggestionsPerRun - run.Counts.Total, 0)} suggestions in this run.
             """,
             agents, cancellationToken);
         return (plan.Reason, [.. plan.Turns.Select(turn => new SpeakerTurn(
@@ -208,7 +208,7 @@ internal sealed partial class AutopilotRunner(
                 && await services.Maps.GetStateAsync(run.TenantId, run.MapId, stoppingToken) is { } state)
             {
                 using var round = new Round(
-                    run.Id, run.StartedBy, found, new TeamWork(run, _options.MaxSuggestionsPerRun));
+                    run.Id, run.StartedBy, found, new TeamWork(run, _options.For(found.Settings.Reach).SuggestionsPerRun));
                 written = await checkpoints.WriteAsync(round, state, run, registry, stoppingToken);
                 run = run with { CostSoFar = run.CostSoFar + round.Cost };
                 if (written is { IsPhaseFinished: true } && run.FocusNodeId is null)

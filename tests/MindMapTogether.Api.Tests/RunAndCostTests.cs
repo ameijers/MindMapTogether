@@ -129,6 +129,30 @@ public sealed class RunAndCostTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Only_the_owner_chooses_how_far_the_agents_go_and_everybody_hears_it()
+    {
+        var mapId = _factory.AddMap(members: [("alice", MapRole.Owner), ("bob", MapRole.Editor)]);
+        await using var bob = await HubClient.ConnectAsync(_factory.HubOf("bob"));
+        await bob.JoinAsync(mapId);
+        using var owner = _factory.ClientOf("alice");
+        using var editor = _factory.ClientOf("bob");
+
+        (await ChangeAsync(editor, "Deep")).ShouldBe(HttpStatusCode.Forbidden);
+        (await ChangeAsync(owner, "Everything")).ShouldBe(HttpStatusCode.BadRequest);
+        (await ChangeAsync(owner, "Deep")).ShouldBe(HttpStatusCode.OK);
+
+        (await bob.NextAsync<MapSettingsResponse>()).Reach.ShouldBe(AgentReach.Deep);
+        (await bob.NextAsync<ChatMessageResponse>()).Content.ShouldContain("changed how far the agents go to Deep");
+        await bob.ShouldHaveNoEventsAsync();
+
+        async Task<HttpStatusCode> ChangeAsync(HttpClient client, string reach)
+        {
+            using var response = await client.PatchAsJsonAsync($"/api/maps/{mapId}", new { reach }, Cancel);
+            return response.StatusCode;
+        }
+    }
+
+    [Fact]
     public async Task Everybody_hears_when_the_owner_changes_a_budget()
     {
         var mapId = _factory.AddMap(members: [("alice", MapRole.Owner), ("bob", MapRole.Editor)]);
@@ -140,7 +164,7 @@ public sealed class RunAndCostTests : IAsyncDisposable
         (await ChangeAsync(editor)).ShouldBe(HttpStatusCode.Forbidden);
         (await ChangeAsync(owner)).ShouldBe(HttpStatusCode.OK);
 
-        (await bob.NextAsync<MapSettingsResponse>()).ShouldBe(new MapSettingsResponse(mapId, false, 1m, 25m, MapLayout.Balanced, SuggestRelations: true));
+        (await bob.NextAsync<MapSettingsResponse>()).ShouldBe(new MapSettingsResponse(mapId, false, 1m, 25m, MapLayout.Balanced, SuggestRelations: true, AgentReach.Thorough));
         (await bob.NextAsync<ChatMessageResponse>()).Content
             .ShouldContain("changed the budget of this map from €10.00 to €25.00.");
         await bob.ShouldHaveNoEventsAsync();

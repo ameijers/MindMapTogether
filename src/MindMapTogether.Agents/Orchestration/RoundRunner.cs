@@ -181,7 +181,7 @@ internal sealed partial class RoundRunner(
                 : lead is not null
                 ? [new SpeakerTurn(
                     lead, Task: null, isNewPhase ? TurnReason.PhaseChanged : TurnReason.InternetSwitchedOn, [],
-                    BranchesToStartWith(state, lead))]
+                    BranchesToStartWith(map, state, lead))]
                 : order.LetFacilitatorChoose
                     ? await ChooseAsync(round, state, conversation, agents, focus, cancellationToken)
                     : [.. order.Speakers.Select(agent => new SpeakerTurn(
@@ -379,13 +379,16 @@ internal sealed partial class RoundRunner(
             .Concat(agents.Where(agent => agent.LeadsPhase == Phase.Diverge
                 && agent.Id != AgentRegistry.FacilitatorId).Take(1));
 
-    /// <summary>When ideas are wanted: the main branches with the least in them.</summary>
-    private List<string> BranchesToStartWith(MapState state, AgentDefinition lead)
+    /// <summary>
+    /// When the lead starts a phase in which it works on branches: the main branches with the least in
+    /// them, as many as this map allows at once.
+    /// </summary>
+    private List<string> BranchesToStartWith(Map map, MapState state, AgentDefinition lead)
     {
-        List<string> branches = lead.LeadsPhase == Phase.Diverge
+        List<string> branches = lead.WorksOnBranches
             ? [.. state.ChildrenOf(state.RootNodeId)
                 .OrderBy(node => state.BranchOf(node).Count).ThenBy(node => node.Order)
-                .Take(_options.MaxParallelBranches).Select(node => node.Id)]
+                .Take(_options.For(map.Settings.Reach).ParallelBranches).Select(node => node.Id)]
             : [];
         return branches.Count > 1 ? branches : [];
     }

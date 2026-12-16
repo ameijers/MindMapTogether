@@ -23,6 +23,7 @@ import { explain } from '../documents/documents';
 import { useLive, useRoom } from '../room/RoomContext';
 import { strings } from '../strings';
 import { BudgetForm } from './BudgetForm';
+import { ReachChoice } from './ReachChoice';
 import { budgetState, sumBy, type CostRow } from './overview';
 
 const useStyles = makeStyles({
@@ -177,6 +178,7 @@ function Overview({ cost, currency, onClose }: OverviewProps) {
           {strings.cost.perRun}
         </Link>
       </Caption1>
+      <ReachChoice />
       {isOwner ? (
         <BudgetForm currency={currency} />
       ) : (

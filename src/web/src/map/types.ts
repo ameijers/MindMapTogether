@@ -583,6 +583,10 @@ export interface TeamStatus {
   readonly hasNothingToAdd: boolean;
 }
 
+/** How far the agents go on a map. */
+export const agentReaches = ['Focused', 'Thorough', 'Deep'] as const;
+export type AgentReach = (typeof agentReaches)[number];
+
 export const mapLayouts = ['Balanced', 'Right', 'Down', 'Radial'] as const;
 export type MapLayout = (typeof mapLayouts)[number];
 
@@ -597,6 +601,8 @@ export interface MapSettings {
   readonly layout?: MapLayout;
   /** Whether an agent suggests the relation of a new link. Older servers do not send it. */
   readonly suggestRelations?: boolean;
+  /** How far the agents go. Older servers do not send it; for them it is Thorough. */
+  readonly reach?: AgentReach;
 }
 
 export interface MapSettingsChange extends MapSettings {

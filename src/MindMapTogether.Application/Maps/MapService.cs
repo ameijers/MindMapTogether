@@ -201,6 +201,11 @@ public sealed class MapService(
             return WrongBudget;
         }
 
+        if (update.Reach is { } reach && !Enum.IsDefined(reach))
+        {
+            return "This choice of how far the agents go does not exist.";
+        }
+
         if (update.Layout is { } layout && !Enum.IsDefined(layout))
         {
             return WrongLayout;

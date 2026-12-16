@@ -16,7 +16,8 @@ public sealed record AgentDefinition(
     ReasoningEffort? ReasoningEffort,
     IReadOnlyList<string> Tools,
     string Instructions,
-    Phase? LeadsPhase = null)
+    Phase? LeadsPhase = null,
+    bool WorksOnBranches = false)
 {
     /// <summary>The Builder, whatever it is called.</summary>
     public bool KeepsOutcome => Tools.Contains(AgentToolbox.UpdateOutcome);
@@ -77,7 +78,8 @@ public sealed class AgentRegistry
         return new AgentDefinition(
             section.Key.ToLowerInvariant(), options.DisplayName, options.Role, options.Color, options.Deployment,
             options.MaxOutputTokens, options.ReasoningEffort, [.. options.Tools],
-            $"{PromptFiles.Read("shared.md")}\n\n{PromptFiles.Read(options.PromptFile)}", options.LeadsPhase);
+            $"{PromptFiles.Read("shared.md")}\n\n{PromptFiles.Read(options.PromptFile)}", options.LeadsPhase,
+            options.WorksOnBranches);
     }
 
     private static void Require(IConfigurationSection section, string name, string value)

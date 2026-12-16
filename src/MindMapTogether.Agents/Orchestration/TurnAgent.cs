@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
+using MindMapTogether.Agents.Configuration;
 using MindMapTogether.Agents.Context;
 using MindMapTogether.Agents.Tools;
 using MindMapTogether.Application.Chat;
@@ -367,9 +368,17 @@ internal sealed partial class TurnAgent(
                 .Append(round.Untrusted.Wrap(string.Join('\n', parts.Select(part => part.Branch).OfType<Node>()
                     .Where(other => other.Id != branch.Id)
                     .Select(other => MapOutline.Line(other, round.Aliases, withBody: false)))))
-                .Append("\nYou don't see their ideas. So suggest three or four nodes that only fit below your node, ")
+                .Append("\nYou don't see what they suggest. So suggest only what fits below your node, at any level of it, ")
                 .Append("and leave out what they could think of as well. In the chat, write one sentence of at most 20 words ")
                 .Append("about the direction you took, without repeating the name of the node.\n");
+        }
+
+        if (turn.Agent.Tools.Contains(AgentToolbox.ProposeNodes))
+        {
+            var reach = round.Map.Settings.Reach;
+            text.Append('\n').Append(PromptFiles.Read($"reach-{reach.ToString().ToLowerInvariant()}.md"))
+                .Append("\nYou can make at most ").Append(services.Options.For(reach).ProposalsPerTurn)
+                .Append(" suggestions in this turn, nodes below new nodes included.\n");
         }
 
         return text.Append("It is your turn, ").Append(turn.Agent.Name).Append('.').ToString();

@@ -99,7 +99,7 @@ public sealed class RoundTests : IDisposable
 
         var call = Model.Calls[0];
         call.Deployment.ShouldBe("reasoning-model");
-        call.Options.MaxOutputTokens.ShouldBe(AgentFixture.Facilitator.MaxOutputTokens);
+        call.Options.MaxOutputTokens.ShouldBe(AgentFixture.Facilitator.MaxOutputTokens * _fixture.Options.Thorough.OutputFactor);
         call.Input.ShouldContain("This map is new.");
         call.Input.ShouldContain("More people at lunch");
 
@@ -334,7 +334,7 @@ public sealed class RoundTests : IDisposable
             [new AgentTrigger(AgentFixture.Tenant, AgentFixture.MapId, "alice", AgentTriggerKind.Message, message.Id)], new HashSet<string>(),
             TestContext.Current.CancellationToken);
 
-        Model.Calls[0].Input.ShouldContain("Food: Only warm dishes.");
+        Model.Calls[0].Input.ShouldContain("Food (added by Alice): Only warm dishes.");
     }
 
     [Fact]

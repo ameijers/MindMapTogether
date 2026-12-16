@@ -21,7 +21,7 @@ internal sealed class MapAnnouncer(
         var isOn = now.WebResearchEnabled;
         var isInternetChanged = old.WebResearchEnabled != isOn;
         if (!isInternetChanged && old.MapBudget == now.MapBudget && old.RunBudget == now.RunBudget
-            && old.Layout == now.Layout && old.SuggestRelations == now.SuggestRelations)
+            && old.Layout == now.Layout && old.SuggestRelations == now.SuggestRelations && old.Reach == now.Reach)
         {
             return;
         }
@@ -36,6 +36,11 @@ internal sealed class MapAnnouncer(
         if (old.RunBudget != now.RunBudget)
         {
             await PostAsync(after, $"{user.DisplayName} changed what the team can use in one run from {Amount(old.RunBudget)} to {Amount(now.RunBudget)}.");
+        }
+
+        if (old.Reach != now.Reach)
+        {
+            await PostAsync(after, $"{user.DisplayName} changed how far the agents go to {ReachText(now.Reach)}.");
         }
 
         if (!isInternetChanged)
@@ -56,6 +61,13 @@ internal sealed class MapAnnouncer(
     }
 
     private string Amount(decimal amount) => BudgetText.Amount(amount, costs.Currency);
+
+    private static string ReachText(AgentReach reach) => reach switch
+    {
+        AgentReach.Focused => "Focused: a few suggestions, on what is asked",
+        AgentReach.Deep => "Deep: every branch, up to three levels deep",
+        _ => "Thorough: every main branch, two levels deep",
+    };
 
     private async Task PostAsync(Map map, string text) => await notifier.MessagePostedAsync(
         await chat.PostNoticeAsync(map.TenantId, map.Id, text, runId: null, CancellationToken.None));

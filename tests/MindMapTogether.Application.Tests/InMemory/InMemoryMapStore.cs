@@ -138,6 +138,7 @@ internal sealed class InMemoryMapStore
                     MapBudget = update.MapBudget ?? map.Settings.MapBudget,
                     Layout = update.Layout ?? map.Settings.Layout,
                     SuggestRelations = update.SuggestRelations ?? map.Settings.SuggestRelations,
+                    Reach = update.Reach ?? map.Settings.Reach,
                 },
             };
             stored.Map = Serialize(map);

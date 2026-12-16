@@ -252,6 +252,25 @@ export const strings = {
     estimated: 'Calculated from list prices; the bill can differ a little.',
     perRun: 'See the cost per run',
     onlyOwner: 'The owner of this map sets the budget.',
+    reach: {
+      title: 'How far the agents go',
+      hint: 'More means more suggestions and more cost; the budgets still apply.',
+      onlyOwner: 'The owner of this map chooses this.',
+      choices: {
+        Focused: {
+          name: 'Focused',
+          description: 'A few suggestions, on what is asked, one level deep.',
+        },
+        Thorough: {
+          name: 'Thorough',
+          description: 'Every main branch, nodes people added first, two levels deep.',
+        },
+        Deep: {
+          name: 'Deep',
+          description: 'Every branch, up to three levels deep, many suggestions per turn.',
+        },
+      },
+    },
     budgets: 'Budgets',
     mapBudget: 'This map',
     runBudget: 'One run, at most',

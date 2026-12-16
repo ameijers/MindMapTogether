@@ -80,8 +80,15 @@ internal static class MapOutline
             + Task(node)
             + (node.Tags.Count > 0 ? $" (tags: {string.Join(", ", node.Tags.Select(UntrustedText.OneLine))})" : null)
             + (state is null ? null : Structure(state, node, aliases))
+            + AddedByPerson(node)
             + $"{Suggested(node.Status, node.CreatedBy)}{body}";
     }
+
+    /// <summary>What people put on the map themselves matters most to them; agents build on it first.</summary>
+    private static string? AddedByPerson(Node node) =>
+        node is { ParentId: not null, Status: SuggestionStatus.Accepted, CreatedBy.Kind: ActorKind.Human }
+            ? $" (added by {UntrustedText.OneLine(node.CreatedBy.DisplayName)})"
+            : null;
 
     /// <summary>Set by people only, like the task.</summary>
     private static string? Structure(MapState state, Node node, NodeAliases aliases)

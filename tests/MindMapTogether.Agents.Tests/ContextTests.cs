@@ -36,8 +36,8 @@ public sealed class ContextTests : IDisposable
         MapOutline.OfMap(state, new NodeAliases(), 1_000).ShouldBe(
             """
             - n1 [Idea] Lunch club
-              - n2 [Idea] Food
-                - n3 [Idea] Soup day
+              - n2 [Idea] Food (added by Alice)
+                - n3 [Idea] Soup day (added by Alice)
                 - n4 [Question] Why soup? (suggested by Explorer, not accepted yet)
             Link: n3 Supports n1
             """.ReplaceLineEndings("\n"));
@@ -52,9 +52,9 @@ public sealed class ContextTests : IDisposable
         var state = await _fixture.StateAsync();
 
         var roomy = MapOutline.OfMap(state, new NodeAliases(), 1_000, withNoteStarts: true);
-        roomy.ShouldContain("- n2 [Idea] Food: Hot soup every Friday,");
+        roomy.ShouldContain("- n2 [Idea] Food (added by Alice): Hot soup every Friday,");
         roomy.ShouldContain("…");
-        roomy.ShouldContain("- n3 [Idea] Soup: Cheap");
+        roomy.ShouldContain("- n3 [Idea] Soup (added by Alice): Cheap");
         roomy.Length.ShouldBeLessThan(note.Length + 100);
 
         // Without room for the notes, all nodes still come first.
@@ -77,9 +77,9 @@ public sealed class ContextTests : IDisposable
         MapOutline.OfMap(await _fixture.StateAsync(), new NodeAliases(), 1_000).ShouldBe(
             """
             - n1 [Idea] Lunch club
-              - n2 [Idea] Food
-                - n4 [Idea] Soup (group "Warm meals") (also under n3)
-              - n3 [Idea] Money
+              - n2 [Idea] Food (added by Alice)
+                - n4 [Idea] Soup (group "Warm meals") (also under n3) (added by Alice)
+              - n3 [Idea] Money (added by Alice)
             """.ReplaceLineEndings("\n"));
     }
 
@@ -89,7 +89,7 @@ public sealed class ContextTests : IDisposable
         await _fixture.AddNodeAsync("a", "Food");
         var node = (await _fixture.StateAsync()).Nodes["a"] with { Tags = ["menu", "cost\nnow"] };
 
-        MapOutline.Line(node, new NodeAliases(), withBody: false).ShouldEndWith("Food (tags: menu, cost now)");
+        MapOutline.Line(node, new NodeAliases(), withBody: false).ShouldEndWith("Food (tags: menu, cost now) (added by Alice)");
     }
 
     [Fact]
@@ -103,11 +103,11 @@ public sealed class ContextTests : IDisposable
         };
 
         MapOutline.Line(node, new NodeAliases(), withBody: false)
-            .ShouldEndWith("Call the bank (task: open, owner Sam B, due 2027-01-15)");
+            .ShouldEndWith("Call the bank (task: open, owner Sam B, due 2027-01-15) (added by Alice)");
         MapOutline.Line(node with { Task = new NodeTask(true, null, null) }, new NodeAliases(), withBody: false)
-            .ShouldEndWith("Call the bank (task: done)");
+            .ShouldEndWith("Call the bank (task: done) (added by Alice)");
         MapOutline.Line(node with { Type = NodeType.Idea }, new NodeAliases(), withBody: false)
-            .ShouldEndWith("Call the bank");
+            .ShouldEndWith("Call the bank (added by Alice)");
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public sealed class ContextTests : IDisposable
         UntrustedText.Tokens(outline).ShouldBeLessThan(120);
         outline.ShouldContain("Place");
         outline.ShouldContain("Dish number 0");
-        outline.ShouldMatch(@"Food \(\d+ more below\)");
+        outline.ShouldMatch(@"Food \(added by Alice\) \(\d+ more below\)");
     }
 
     [Fact]

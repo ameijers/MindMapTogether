@@ -37,7 +37,7 @@ public sealed class OutcomeKeeperTests : IDisposable
         (run.Mode, run.StartedBy).ShouldBe((RunMode.Background, "alice"));
         var call = Model.Calls.ShouldHaveSingleItem("the model is not asked to comment on its own work");
         call.Deployment.ShouldBe("fast-model");
-        call.Input.ShouldContain("Soup day: Every Monday.");
+        call.Input.ShouldContain("Soup day (added by Alice): Every Monday.");
         call.Options.Tools.ShouldNotBeNull().ShouldHaveSingleItem().Name.ShouldBe("update_outcome");
         _fixture.Store.Usage.ShouldHaveSingleItem().Agent.ShouldBe("builder");
     }

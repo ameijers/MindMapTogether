@@ -1,4 +1,5 @@
 using MindMapTogether.Agents.Orchestration;
+using MindMapTogether.Application.Maps;
 using MindMapTogether.Domain.Chat;
 using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Operations;
@@ -165,6 +166,7 @@ public sealed class PhaseAndRecapTests : IDisposable
     {
         await AddBranchesAsync("Food", "Place", "Price", "Time");
         await _fixture.AddNodeAsync("soup", "Soup", "Food");
+        await SetReachAsync(AgentReach.Focused);
         await SetPhaseAsync(Phase.Diverge);
         Model.Script("explorer", Text("1"), Text("2"), Text("3"));
 
@@ -177,6 +179,30 @@ public sealed class PhaseAndRecapTests : IDisposable
         content.ShouldContain("Time");
         content.ShouldNotContain("Food");
     }
+
+    [Theory]
+    [InlineData(AgentReach.Thorough)]
+    [InlineData(AgentReach.Deep)]
+    public async Task Thorough_or_deep_starts_on_every_main_branch_and_says_how_far_to_go(AgentReach reach)
+    {
+        await AddBranchesAsync("Food", "Place", "Price", "Time");
+        await SetReachAsync(reach);
+        await SetPhaseAsync(Phase.Diverge);
+        Model.Script("explorer", Text("1"), Text("2"), Text("3"), Text("4"));
+
+        await _fixture.TriggerAsync(AgentTriggerKind.PhaseChanged, AgentFixture.Alice);
+
+        Model.Calls.Count.ShouldBe(4);
+        var limits = _fixture.Options.For(reach);
+        Model.Calls.ShouldAllBe(call => call.Options.MaxOutputTokens == AgentFixture.Explorer.MaxOutputTokens * limits.OutputFactor);
+        Model.Calls[0].Input.ShouldContain($"at most {limits.ProposalsPerTurn} suggestions in this turn");
+        Model.Calls[0].Input.ShouldContain(reach == AgentReach.Deep ? "up to three levels deep" : "two levels deep");
+        Model.Calls[0].Input.ShouldContain("Nodes that people added come first.");
+    }
+
+    private async Task SetReachAsync(AgentReach reach) =>
+        await _fixture.Store.UpdateAsync(
+            AgentFixture.Tenant, AgentFixture.MapId, new MapUpdate(Reach: reach), _fixture.Time.GetUtcNow(), Cancel);
 
     [Fact]
     public async Task One_branch_that_fails_does_not_spoil_the_others()

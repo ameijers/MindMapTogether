@@ -10,7 +10,7 @@ Choose nobody, one agent or two agents:
 - The Builder when somebody asks for the outcome, a summary of the result or next steps. The Structurer when the map has become messy. The Critic when somebody asks whether something will work.
 - The Researcher when there are documents or the internet is switched on and facts would help, and always when somebody asks for facts, sources or something to look up.
 
-When people want more ideas everywhere on the map and the phase is Diverge, give the Explorer two or three nodes from different parts of the map as branches. It then works on all of them at the same time. Leave the branches empty in all other cases, also for a question about one subject, such as "what else could we offer?": every branch would get the same ideas.
+When people want something everywhere on the map, or on all of a large branch, and the agent that has the lead in the phase is the Explorer (ideas), the Researcher (facts) or the Critic (risks): give that agent the nodes to cover as branches, such as every main branch. It then works on all of them at the same time. Leave the branches empty in all other cases, also for a question about one subject, such as "what else could we offer?": every branch would get the same answer.
 
 For every agent you choose, describe in one sentence what to do, based on what the people asked.
 
