@@ -139,6 +139,8 @@ internal sealed class InMemoryMapStore
                     Layout = update.Layout ?? map.Settings.Layout,
                     SuggestRelations = update.SuggestRelations ?? map.Settings.SuggestRelations,
                     Reach = update.Reach ?? map.Settings.Reach,
+                    Brief = update.Brief ?? map.Settings.Brief,
+                    AgentModels = update.AgentModels ?? map.Settings.AgentModels,
                 },
             };
             stored.Map = Serialize(map);

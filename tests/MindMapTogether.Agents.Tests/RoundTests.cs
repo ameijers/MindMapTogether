@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using MindMapTogether.Agents.Orchestration;
+using MindMapTogether.Application.Maps;
 using MindMapTogether.Domain.Chat;
 using MindMapTogether.Domain.Maps;
 using MindMapTogether.Domain.Runs;
@@ -315,9 +316,29 @@ public sealed class RoundTests : IDisposable
     }
 
     [Fact]
+    public async Task Every_agent_reads_the_whole_brief_and_uses_the_model_chosen_for_the_map()
+    {
+        await _fixture.HasStartedAsync();
+        var brief = "About 40 guests.\n" + new string('x', 1_900);
+        await _fixture.Store.UpdateAsync(
+            AgentFixture.Tenant, AgentFixture.MapId, new MapUpdate(Brief: brief), _fixture.Time.GetUtcNow(), TestContext.Current.CancellationToken);
+        await _fixture.ChooseModelsAsync(new AgentModelChoice("explorer", "fast-model", ThinkingLevel.High));
+        Model.Script(Chooser, Choice(("explorer", "a")));
+        Model.Script("explorer", Text("Done."));
+
+        await _fixture.SayAsync(AgentFixture.Bob, "Hello");
+
+        var call = Model.Calls.Single(call => call.Speaker == "explorer");
+        call.Input.ShouldContain(brief);
+        call.Deployment.ShouldBe("fast-model");
+        call.Options.Reasoning.ShouldNotBeNull().Effort.ShouldBe(Microsoft.Extensions.AI.ReasoningEffort.High);
+    }
+
+    [Fact]
     public async Task Every_model_call_is_recorded_with_its_tokens()
     {
         await _fixture.HasStartedAsync();
+        await _fixture.ChooseModelsAsync(new AgentModelChoice("explorer", "fast-model", ThinkingLevel.Low));
         Model.Script(Chooser, Choice(("explorer", "a")));
         Model.Script("explorer", Use(("get_map_summary", new { })), Text("Done."));
 

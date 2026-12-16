@@ -32,13 +32,16 @@ public sealed record TeamStatusResponse(
 /// <param name="Layout">How the map is drawn, the same for everybody.</param>
 /// <param name="SuggestRelations">Whether an agent suggests the relation of a new link.</param>
 /// <param name="Reach">How far the agents go.</param>
+/// <param name="Brief">The facts about the situation that every agent reads.</param>
+/// <param name="AgentModels">The models and thinking the owner chose instead of the defaults.</param>
 public sealed record MapSettingsResponse(
     string MapId, bool WebResearchEnabled, decimal RunBudget, decimal MapBudget, MapLayout Layout,
-    bool SuggestRelations, AgentReach Reach)
+    bool SuggestRelations, AgentReach Reach, string Brief, IReadOnlyList<AgentModelChoice> AgentModels)
 {
     public static MapSettingsResponse From(Map map) => new(
         map.Id, map.Settings.WebResearchEnabled, map.Settings.RunBudget, map.Settings.MapBudget,
-        map.Settings.Layout, map.Settings.SuggestRelations, map.Settings.Reach);
+        map.Settings.Layout, map.Settings.SuggestRelations, map.Settings.Reach, map.Settings.Brief,
+        map.Settings.AgentModels ?? []);
 }
 
 /// <param name="PresenceId">One per connection: somebody with two browser tabs is there twice.</param>

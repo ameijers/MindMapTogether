@@ -2,6 +2,14 @@
 
 What changed per release. The design is in [README.md](README.md), the decisions in [docs/adr/](docs/adr/).
 
+## After phase 1 (December 2026)
+
+- A line under the phases, notes on nodes (off, short or full), a menu on a node, and agents that see more of the map.
+- How far the agents go per map: Focused, Thorough or Deep, with nested suggestions up to three levels ([ADR 0013](docs/adr/0013-how-far-the-agents-go.md)).
+- On a new map the agents wait until people let them start.
+- A brief per map that every agent reads, which the Facilitator keeps up to date, and instructions to be concrete ([ADR 0014](docs/adr/0014-the-brief.md)).
+- The owner chooses per agent the model and how much it thinks; new defaults for the Facilitator, the Explorer and the Builder ([ADR 0015](docs/adr/0015-models-per-map.md)).
+
 ## Phase 1 (December 2026)
 
 The first complete version: 1–4 people and a team of agents work on one map and in one chat, and end with an Outcome and next steps.

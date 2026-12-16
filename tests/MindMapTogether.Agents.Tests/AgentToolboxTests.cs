@@ -293,6 +293,41 @@ public sealed class AgentToolboxTests : IDisposable
         JsonSerializer.Serialize(schema).ShouldNotContain("cancellationToken");
     }
 
+    [Fact]
+    public async Task Facilitator_adds_facts_to_the_brief_and_tells_everybody()
+    {
+        await _fixture.Store.UpdateAsync(
+            AgentFixture.Tenant, AgentFixture.MapId, new MapUpdate(Brief: "Written by Alice."), DateTimeOffset.UtcNow, Cancel);
+        var (tools, round) = await CreateAsync(AgentFixture.Facilitator);
+
+        var answer = await tools.AddToBriefAsync([" About 40 guests. ", "written by alice.", "", "In June."], Cancel);
+
+        answer.ShouldBe("Added 2 to the brief.");
+        var map = (await _fixture.Store.GetAsync(AgentFixture.Tenant, AgentFixture.MapId, Cancel)).ShouldNotBeNull();
+        map.Settings.Brief.ShouldBe("Written by Alice.\n- About 40 guests.\n- In June.");
+        round.Brief.ShouldBe(map.Settings.Brief);
+        _fixture.Notifier.Events.OfType<Map>().ShouldHaveSingleItem().Settings.Brief.ShouldBe(map.Settings.Brief);
+        _fixture.Notifier.Messages.ShouldHaveSingleItem().Content
+            .ShouldBe("Facilitator added to the brief:\n- About 40 guests.\n- In June.");
+        _fixture.Notifier.Operations.ShouldBeEmpty();
+
+        (await tools.AddToBriefAsync(["More."], Cancel)).ShouldBe("You have already added to the brief in this turn.");
+    }
+
+    [Fact]
+    public async Task Brief_never_grows_past_its_limit()
+    {
+        var full = new string('x', MapSettings.MaxBriefLength - 5);
+        await _fixture.Store.UpdateAsync(
+            AgentFixture.Tenant, AgentFixture.MapId, new MapUpdate(Brief: full), DateTimeOffset.UtcNow, Cancel);
+        var (tools, _) = await CreateAsync(AgentFixture.Facilitator);
+
+        (await tools.AddToBriefAsync(["About 40 guests."], Cancel)).ShouldContain("Nothing was added");
+
+        (await _fixture.Store.GetAsync(AgentFixture.Tenant, AgentFixture.MapId, Cancel))!.Settings.Brief.ShouldBe(full);
+        _fixture.Notifier.Messages.ShouldBeEmpty();
+    }
+
     private async Task<(AgentToolbox Tools, Round Round)> CreateAsync(AgentDefinition? agent = null)
     {
         _fixture.Store.Save(new AgentRun(

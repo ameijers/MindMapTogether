@@ -189,6 +189,10 @@ internal sealed class AgentFixture : IDisposable
         Documents.AddReady(tenantId, MapId, title, text, title.ToLowerInvariant());
 
     /// <summary>What the owner does with "Use the internet".</summary>
+    /// <summary>What the owner chooses in the Agents dialog.</summary>
+    public async Task ChooseModelsAsync(params AgentModelChoice[] choices) => (await Store.UpdateAsync(
+        Tenant, MapId, new MapUpdate(AgentModels: choices), Time.GetUtcNow(), Cancel)).ShouldNotBeNull();
+
     public async Task SwitchInternetAsync(bool isOn) => (await Store.UpdateAsync(
         Tenant, MapId, new MapUpdate(WebResearchEnabled: isOn), Time.GetUtcNow(), Cancel)).ShouldNotBeNull();
 

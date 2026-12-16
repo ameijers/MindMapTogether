@@ -40,11 +40,15 @@ public sealed record DeletedMap(Map Map, DateTimeOffset DeletedAt);
 /// <param name="Layout">The same for the layout. Editors may change only this one.</param>
 /// <param name="SuggestRelations">The same for suggesting the relation of a new link.</param>
 /// <param name="Reach">The same for how far the agents go.</param>
+/// <param name="Brief">The same for the brief. Editors may change it too.</param>
+/// <param name="AgentModels">The same for the models of the agents; an empty list goes back to the configuration.</param>
 public sealed record MapUpdate(
     string? Title = null, string? Goal = null, OutcomeType? OutcomeType = null, MapSettings? Settings = null,
     bool? WebResearchEnabled = null, decimal? RunBudget = null, decimal? MapBudget = null, MapLayout? Layout = null,
-    bool? SuggestRelations = null, AgentReach? Reach = null)
+    bool? SuggestRelations = null, AgentReach? Reach = null, string? Brief = null,
+    IReadOnlyList<AgentModelChoice>? AgentModels = null)
 {
-    /// <summary>True when the update changes the layout and nothing else.</summary>
-    public bool IsLayoutOnly => Layout is not null && this == new MapUpdate(Layout: Layout);
+    /// <summary>True when the update only changes what Editors may change: the layout and the brief.</summary>
+    public bool IsForEditors => (Layout is not null || Brief is not null)
+        && this == new MapUpdate(Layout: Layout, Brief: Brief);
 }

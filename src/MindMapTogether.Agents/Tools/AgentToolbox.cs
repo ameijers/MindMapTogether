@@ -39,6 +39,7 @@ internal sealed partial class AgentToolbox(
 {
     public const string ProposeNodes = "propose_nodes";
     public const string AskPeople = "ask_humans";
+    public const string AddToBrief = "add_to_brief";
     public const string RaiseHand = "raise_hand";
     public const string SearchDocuments = "search_documents";
     public const string SearchWeb = "search_web";
@@ -46,7 +47,7 @@ internal sealed partial class AgentToolbox(
     public const string UpdateOutcome = "update_outcome";
 
     /// <summary>Tools that only make sense when somebody is there to react.</summary>
-    public static IReadOnlyCollection<string> ForPeople { get; } = [AskPeople, RaiseHand, SetPhase];
+    public static IReadOnlyCollection<string> ForPeople { get; } = [AskPeople, RaiseHand, SetPhase, AddToBrief];
 
     private const string MapIsGone = "The map does not exist any more. Stop.";
 
@@ -65,6 +66,7 @@ internal sealed partial class AgentToolbox(
         [SearchWeb] = toolbox => toolbox.SearchWebAsync,
         [RaiseHand] = toolbox => toolbox.RaiseHandAsync,
         [AskPeople] = toolbox => toolbox.AskHumans,
+        [AddToBrief] = toolbox => toolbox.AddToBriefAsync,
         [SetPhase] = toolbox => toolbox.SetPhaseAsync,
         [UpdateOutcome] = toolbox => toolbox.UpdateOutcomeAsync,
     };

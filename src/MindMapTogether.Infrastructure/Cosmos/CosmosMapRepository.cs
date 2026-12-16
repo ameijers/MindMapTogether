@@ -154,6 +154,16 @@ internal sealed class CosmosMapRepository(CosmosContainers containers) : IMapRep
             changes.Add(PatchOperation.Set("/map/settings/reach", reach));
         }
 
+        if (update.Brief is { } brief)
+        {
+            changes.Add(PatchOperation.Set("/map/settings/brief", brief));
+        }
+
+        if (update.AgentModels is { } models)
+        {
+            changes.Add(PatchOperation.Set("/map/settings/agentModels", models));
+        }
+
         return PatchAsync(tenantId, mapId, changes, cancellationToken);
     }
 

@@ -290,9 +290,9 @@ internal sealed record NewNode(
 /// <summary>A new node as the model writes it.</summary>
 internal sealed record NodeInput(
     [property: Description("Node to put it under, such as n12.")] string ParentId,
-    [property: Description("Two to six words.")] string Label,
+    [property: Description("Two to eight specific words.")] string Label,
     [property: Description("The kind of node.")] NodeType Type,
-    [property: Description("One or two sentences of explanation, when the label needs it.")] string? Body = null,
+    [property: Description("One or two concrete sentences: what it means for this group, with who, where, how much or when.")] string? Body = null,
     [property: Description("Ids of passages from the documents that it is based on, such as s1. Required for evidence, and otherwise left out.")]
     IReadOnlyList<string>? Sources = null,
     [property: Description("New nodes that go below this one, when it should be worked out further.")]
@@ -303,9 +303,9 @@ internal sealed record NodeInput(
 
 /// <summary>A new node below a new node.</summary>
 internal sealed record NodeBelowInput(
-    [property: Description("Two to six words.")] string Label,
+    [property: Description("Two to eight specific words.")] string Label,
     [property: Description("The kind of node.")] NodeType Type,
-    [property: Description("One or two sentences of explanation, when the label needs it.")] string? Body = null,
+    [property: Description("One or two concrete sentences: what it means for this group, with who, where, how much or when.")] string? Body = null,
     [property: Description("Ids of passages that it is based on, such as s1.")] IReadOnlyList<string>? Sources = null,
     [property: Description("New nodes that go below this one, when it should be worked out further.")]
     IReadOnlyList<NodeFurtherBelowInput>? Below = null)
@@ -315,9 +315,9 @@ internal sealed record NodeBelowInput(
 
 /// <summary>The deepest level that can be suggested in one go.</summary>
 internal sealed record NodeFurtherBelowInput(
-    [property: Description("Two to six words.")] string Label,
+    [property: Description("Two to eight specific words.")] string Label,
     [property: Description("The kind of node.")] NodeType Type,
-    [property: Description("One or two sentences of explanation, when the label needs it.")] string? Body = null,
+    [property: Description("One or two concrete sentences: what it means for this group, with who, where, how much or when.")] string? Body = null,
     [property: Description("Ids of passages that it is based on, such as s1.")] IReadOnlyList<string>? Sources = null)
 {
     public NewNode ToNewNode() => new(Label, Type, Body, Sources, []);

@@ -21,7 +21,8 @@ internal sealed class MapAnnouncer(
         var isOn = now.WebResearchEnabled;
         var isInternetChanged = old.WebResearchEnabled != isOn;
         if (!isInternetChanged && old.MapBudget == now.MapBudget && old.RunBudget == now.RunBudget
-            && old.Layout == now.Layout && old.SuggestRelations == now.SuggestRelations && old.Reach == now.Reach)
+            && old.Layout == now.Layout && old.SuggestRelations == now.SuggestRelations && old.Reach == now.Reach
+            && old.Brief == now.Brief && (old.AgentModels ?? []).SequenceEqual(now.AgentModels ?? []))
         {
             return;
         }
@@ -41,6 +42,11 @@ internal sealed class MapAnnouncer(
         if (old.Reach != now.Reach)
         {
             await PostAsync(after, $"{user.DisplayName} changed how far the agents go to {ReachText(now.Reach)}.");
+        }
+
+        if (!(old.AgentModels ?? []).SequenceEqual(now.AgentModels ?? []))
+        {
+            await PostAsync(after, $"{user.DisplayName} changed which models the agents use.");
         }
 
         if (!isInternetChanged)

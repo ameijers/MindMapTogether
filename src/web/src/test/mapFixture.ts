@@ -19,9 +19,33 @@ export const critic: Actor = { kind: 'Agent', id: 'critic', displayName: 'Critic
 
 /** The agents that the tests know. */
 export const team: readonly AgentInfo[] = [
-  { id: 'facilitator', name: 'Facilitator', role: 'Leads', color: 'blue' },
-  { id: 'explorer', name: 'Explorer', role: 'Finds ideas', color: 'teal' },
-  { id: 'critic', name: 'Critic', role: 'Finds gaps', color: 'cranberry' },
+  {
+    id: 'facilitator',
+    name: 'Facilitator',
+    role: 'Leads',
+    color: 'blue',
+    model: 'reasoning-model',
+    thinking: 'Medium',
+    models: ['fast-model', 'reasoning-model'],
+  },
+  {
+    id: 'explorer',
+    name: 'Explorer',
+    role: 'Finds ideas',
+    color: 'teal',
+    model: 'reasoning-model',
+    thinking: 'Medium',
+    models: ['fast-model', 'reasoning-model'],
+  },
+  {
+    id: 'critic',
+    name: 'Critic',
+    role: 'Finds gaps',
+    color: 'cranberry',
+    model: 'reasoning-model',
+    thinking: 'Low',
+    models: ['fast-model', 'reasoning-model'],
+  },
 ];
 
 const timestamp = '2026-01-01T10:00:00Z';

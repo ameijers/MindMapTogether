@@ -36,10 +36,17 @@ public sealed class AgentRegistry
     /// <summary>The agent that leads the conversation and starts new maps.</summary>
     public const string FacilitatorId = "facilitator";
 
-    private AgentRegistry(IReadOnlyList<AgentDefinition> agents) => All = agents;
+    private AgentRegistry(IReadOnlyList<AgentDefinition> agents)
+    {
+        All = agents;
+        Models = [.. agents.Select(agent => agent.Deployment).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+    }
 
-    /// <summary>The Facilitator first, then by name.</summary>
+    /// <summary>The Facilitator first, then by name, as the configuration has them.</summary>
     public IReadOnlyList<AgentDefinition> All { get; }
+
+    /// <summary>The models that the agents use, and that an owner can choose from for an agent on a map.</summary>
+    public IReadOnlyList<string> Models { get; }
 
     public static AgentRegistry Load(IConfiguration configuration)
     {
@@ -52,9 +59,54 @@ public sealed class AgentRegistry
             : throw new InvalidOperationException($"{Section}:Facilitator is required.");
     }
 
-    /// <summary>The agents that are switched on for a map.</summary>
+    /// <summary>The agents that are switched on for a map, with the models and thinking that its owner chose.</summary>
     public IReadOnlyList<AgentDefinition> EnabledOn(Map map) =>
-        [.. All.Where(agent => map.Settings.EnabledAgents.Contains(agent.Id, StringComparer.OrdinalIgnoreCase))];
+        [.. All.Where(agent => map.Settings.EnabledAgents.Contains(agent.Id, StringComparer.OrdinalIgnoreCase))
+            .Select(agent => WithChoice(agent, map.Settings.AgentModels))];
+
+    /// <summary>Why these choices can't be used, or null when they can.</summary>
+    public string? Check(IReadOnlyList<AgentModelChoice> choices) =>
+        choices.FirstOrDefault(choice => !All.Any(agent => agent.Id.Equals(choice.AgentId, StringComparison.OrdinalIgnoreCase)))
+            is { } agent ? $"There is no agent '{agent.AgentId}'."
+        : choices.FirstOrDefault(choice => !Models.Contains(choice.Deployment)) is { } model
+            ? $"There is no model '{model.Deployment}'." : null;
+
+    /// <summary>
+    /// The agent with the model and thinking chosen for the map. More thinking gets more room for output,
+    /// because the model's thoughts count as output too.
+    /// </summary>
+    public static AgentDefinition WithChoice(AgentDefinition agent, IReadOnlyList<AgentModelChoice>? choices)
+    {
+        if (choices?.FirstOrDefault(choice => choice.AgentId.Equals(agent.Id, StringComparison.OrdinalIgnoreCase))
+            is not { } choice)
+        {
+            return agent;
+        }
+
+        var effort = EffortOf(choice.Thinking);
+        return agent with
+        {
+            Deployment = choice.Deployment,
+            ReasoningEffort = effort,
+            MaxOutputTokens = agent.MaxOutputTokens * RoomFor(effort) / RoomFor(agent.ReasoningEffort ?? ReasoningEffort.Low),
+        };
+    }
+
+    /// <summary>The thinking level of an agent as people choose it.</summary>
+    public static ThinkingLevel LevelOf(ReasoningEffort? effort) =>
+        effort == ReasoningEffort.High ? ThinkingLevel.High
+        : effort == ReasoningEffort.Medium ? ThinkingLevel.Medium
+        : ThinkingLevel.Low;
+
+    private static ReasoningEffort EffortOf(ThinkingLevel level) => level switch
+    {
+        ThinkingLevel.High => ReasoningEffort.High,
+        ThinkingLevel.Medium => ReasoningEffort.Medium,
+        _ => ReasoningEffort.Low,
+    };
+
+    private static int RoomFor(ReasoningEffort effort) =>
+        effort == ReasoningEffort.High ? 4 : effort == ReasoningEffort.Medium ? 2 : 1;
 
     private static AgentDefinition Read(IConfigurationSection section)
     {

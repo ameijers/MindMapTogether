@@ -143,7 +143,7 @@ public sealed class MapServiceTests
     }
 
     [Fact]
-    public async Task Editors_change_the_layout_but_no_other_setting()
+    public async Task Editors_change_the_layout_and_the_brief_but_no_other_setting()
     {
         var map = await CreateAsync(new NewMap("Map"));
         var withBob = map with
@@ -161,6 +161,39 @@ public sealed class MapServiceTests
             .Status.ShouldBe(ServiceStatus.Forbidden);
         (await _service.UpdateAsync(new TestUser("carol"), "shared", new MapUpdate(Layout: MapLayout.Right), Cancel))
             .Status.ShouldBe(ServiceStatus.Forbidden);
+
+        var briefed = (await _service.UpdateAsync(Bob, "shared", new MapUpdate(Brief: "  40 guests, in June.  "), Cancel))
+            .Value.ShouldNotBeNull();
+        briefed.Settings.Brief.ShouldBe("40 guests, in June.");
+        (await _service.UpdateAsync(Bob, "shared", new MapUpdate(Brief: "x", Reach: AgentReach.Deep), Cancel))
+            .Status.ShouldBe(ServiceStatus.Forbidden);
+        (await _service.UpdateAsync(new TestUser("carol"), "shared", new MapUpdate(Brief: "x"), Cancel))
+            .Status.ShouldBe(ServiceStatus.Forbidden);
+        IReadOnlyList<AgentModelChoice> choices = [new("explorer", "fast-model", ThinkingLevel.High)];
+        (await _service.UpdateAsync(Bob, "shared", new MapUpdate(AgentModels: choices), Cancel))
+            .Status.ShouldBe(ServiceStatus.Forbidden);
+    }
+
+    [Fact]
+    public async Task Brief_and_choices_of_models_are_checked_and_kept()
+    {
+        var map = await CreateAsync(new NewMap("Map"));
+        map.Settings.Brief.ShouldBeEmpty();
+
+        (await _service.UpdateAsync(Alice, map.Id, new MapUpdate(Brief: new string('x', MapSettings.MaxBriefLength + 1)), Cancel))
+            .Status.ShouldBe(ServiceStatus.Invalid);
+        (await _service.UpdateAsync(Alice, map.Id, new MapUpdate(AgentModels: [new("explorer", "fast-model", (ThinkingLevel)9)]), Cancel))
+            .Status.ShouldBe(ServiceStatus.Invalid);
+        (await _service.UpdateAsync(Alice, map.Id, new MapUpdate(AgentModels:
+            [new("explorer", "fast-model", ThinkingLevel.Low), new("Explorer", "fast-model", ThinkingLevel.High)]), Cancel))
+            .Status.ShouldBe(ServiceStatus.Invalid);
+
+        IReadOnlyList<AgentModelChoice> choices = [new("critic", "fast-model", ThinkingLevel.High)];
+        var updated = (await _service.UpdateAsync(Alice, map.Id, new MapUpdate(AgentModels: choices), Cancel))
+            .Value.ShouldNotBeNull();
+        updated.Settings.AgentModels.ShouldBe(choices);
+        (await _service.UpdateAsync(Alice, map.Id, new MapUpdate(AgentModels: []), Cancel))
+            .Value.ShouldNotBeNull().Settings.AgentModels.ShouldBeEmpty();
     }
 
     [Fact]

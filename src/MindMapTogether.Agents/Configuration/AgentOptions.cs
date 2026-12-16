@@ -86,7 +86,7 @@ public sealed class AgentRuntimeOptions
 
     public ReachOptions Thorough { get; set; } = new()
     {
-        ProposalsPerTurn = 25,
+        ProposalsPerTurn = 15,
         SuggestionsPerRun = 60,
         ParallelBranches = 6,
         Levels = 2,
@@ -95,7 +95,7 @@ public sealed class AgentRuntimeOptions
 
     public ReachOptions Deep { get; set; } = new()
     {
-        ProposalsPerTurn = 40,
+        ProposalsPerTurn = 25,
         SuggestionsPerRun = 100,
         ParallelBranches = 8,
         Levels = 3,

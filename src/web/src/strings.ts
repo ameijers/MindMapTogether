@@ -271,6 +271,24 @@ export const strings = {
         },
       },
     },
+    models: {
+      open: 'Models of the agents',
+      title: 'Models of the agents',
+      intro:
+        'Choose per agent which model it uses and how much it thinks before it answers. This applies to this map only.',
+      agent: 'Agent',
+      model: 'Model',
+      thinking: 'Thinking',
+      modelOf: (agent: string) => `Model of the ${agent}`,
+      thinkingOf: (agent: string) => `Thinking of the ${agent}`,
+      levels: { Low: 'Low', Medium: 'Medium', High: 'High' },
+      changed: 'changed',
+      hint: 'The reasoning model costs about twenty times as much as the fast model, and gives more concrete and careful answers. More thinking is slower and uses more output, so it costs more too.',
+      save: 'Save',
+      reset: 'Back to the defaults',
+      cancel: 'Cancel',
+      onlyOwner: 'The owner of this map chooses the models.',
+    },
     budgets: 'Budgets',
     mapBudget: 'This map',
     runBudget: 'One run, at most',
@@ -282,6 +300,7 @@ export const strings = {
   },
 
   left: {
+    brief: 'Brief',
     documents: 'Documents',
     outline: 'Outline',
     outlineHint:
@@ -292,6 +311,19 @@ export const strings = {
     agents: 'Agents',
     resetFilters: 'Show everything',
     filtersHint: 'What does not match fades into the background.',
+  },
+
+  brief: {
+    label: 'Brief',
+    intro:
+      'The facts about your situation that every agent reads: who it is for, where, how many, budget, timing and limits. The more concrete, the more concrete their suggestions.',
+    placeholder:
+      'For example: about 40 guests, mostly families; in the community hall; budget €500; on Saturday 14 June.',
+    empty: 'Nobody has written a brief yet.',
+    save: 'Save',
+    undo: 'Undo changes',
+    saved: 'Saved.',
+    length: (used: number, max: number) => `${String(used)} of ${String(max)} characters`,
   },
 
   documents: {

@@ -13,15 +13,16 @@ import {
   Text,
   tokens,
 } from '@fluentui/react-components';
-import { MoneyRegular } from '@fluentui/react-icons';
+import { BrainCircuitRegular, MoneyRegular } from '@fluentui/react-icons';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useAgents } from '../agents/agents';
+import { useAgents, useChoosableAgents } from '../agents/agents';
 import { useBackend } from '../api/backend';
 import { money } from '../common/money';
 import { explain } from '../documents/documents';
 import { useLive, useRoom } from '../room/RoomContext';
 import { strings } from '../strings';
+import { AgentModelsDialog } from './AgentModelsDialog';
 import { BudgetForm } from './BudgetForm';
 import { ReachChoice } from './ReachChoice';
 import { budgetState, sumBy, type CostRow } from './overview';
@@ -71,6 +72,7 @@ export function CostMeter() {
   const usage = useLive((live) => live.usage);
   const budget = useLive((live) => live.settings.mapBudget);
   const [isOpen, setIsOpen] = useState(false);
+  const [isModelsOpen, setIsModelsOpen] = useState(false);
   if (!usage) {
     return null;
   }
@@ -78,33 +80,45 @@ export function CostMeter() {
   const state = budgetState(usage.mapCost, budget);
   const amount = money(usage.mapCost, usage.currency);
   return (
-    <Popover
-      open={isOpen}
-      trapFocus
-      onOpenChange={(_, { open }) => {
-        setIsOpen(open);
-      }}
-    >
-      <PopoverTrigger disableButtonEnhancement>
-        <Button
-          appearance="subtle"
-          icon={{ children: <MoneyRegular />, className: styles.icon }}
-          className={mergeClasses(state !== 'fine' && styles[state])}
-          aria-label={strings.cost.button(amount, strings.cost.states[state])}
-        >
-          {amount}
-        </Button>
-      </PopoverTrigger>
-      <PopoverSurface className={styles.surface} aria-label={strings.cost.title}>
-        <Overview
-          cost={usage.mapCost}
-          currency={usage.currency}
-          onClose={() => {
-            setIsOpen(false);
-          }}
-        />
-      </PopoverSurface>
-    </Popover>
+    <>
+      <Popover
+        open={isOpen}
+        trapFocus
+        onOpenChange={(_, { open }) => {
+          setIsOpen(open);
+        }}
+      >
+        <PopoverTrigger disableButtonEnhancement>
+          <Button
+            appearance="subtle"
+            icon={{ children: <MoneyRegular />, className: styles.icon }}
+            className={mergeClasses(state !== 'fine' && styles[state])}
+            aria-label={strings.cost.button(amount, strings.cost.states[state])}
+          >
+            {amount}
+          </Button>
+        </PopoverTrigger>
+        <PopoverSurface className={styles.surface} aria-label={strings.cost.title}>
+          <Overview
+            cost={usage.mapCost}
+            currency={usage.currency}
+            onClose={() => {
+              setIsOpen(false);
+            }}
+            onOpenModels={() => {
+              setIsOpen(false);
+              setIsModelsOpen(true);
+            }}
+          />
+        </PopoverSurface>
+      </Popover>
+      <AgentModelsDialog
+        open={isModelsOpen}
+        onClose={() => {
+          setIsModelsOpen(false);
+        }}
+      />
+    </>
   );
 }
 
@@ -112,13 +126,15 @@ interface OverviewProps {
   readonly cost: number;
   readonly currency: string;
   readonly onClose: () => void;
+  readonly onOpenModels: () => void;
 }
 
-function Overview({ cost, currency, onClose }: OverviewProps) {
+function Overview({ cost, currency, onClose, onOpenModels }: OverviewProps) {
   const styles = useStyles();
   const { info, actions } = useRoom();
   const { api } = useBackend();
   const agents = useAgents();
+  const canChooseModels = useChoosableAgents().length > 0;
   const isOwner = useLive((live) => live.role === 'Owner');
   const budget = useLive((live) => live.settings.mapBudget);
   const state = budgetState(cost, budget);
@@ -179,6 +195,14 @@ function Overview({ cost, currency, onClose }: OverviewProps) {
         </Link>
       </Caption1>
       <ReachChoice />
+      {canChooseModels &&
+        (isOwner ? (
+          <Button size="small" icon={<BrainCircuitRegular />} onClick={onOpenModels}>
+            {strings.cost.models.open}
+          </Button>
+        ) : (
+          <Caption1 className={styles.muted}>{strings.cost.models.onlyOwner}</Caption1>
+        ))}
       {isOwner ? (
         <BudgetForm currency={currency} />
       ) : (

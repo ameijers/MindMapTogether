@@ -88,7 +88,7 @@ public sealed class MapService(
         ICurrentUser user, string mapId, MapUpdate update, CancellationToken cancellationToken)
     {
         // Everybody who edits the map uses its layout; the other settings are the owner's.
-        var access = update.IsLayoutOnly ? MapAccess.Edit : MapAccess.Manage;
+        var access = update.IsForEditors ? MapAccess.Edit : MapAccess.Manage;
         if (await RefuseAsync<Map>(user, mapId, access, cancellationToken) is { } refusal)
         {
             return refusal;
@@ -104,7 +104,12 @@ public sealed class MapService(
             return ServiceResult.Invalid<Map>(error);
         }
 
-        var trimmed = update with { Title = update.Title?.Trim(), Goal = update.Goal?.Trim() };
+        var trimmed = update with
+        {
+            Title = update.Title?.Trim(),
+            Goal = update.Goal?.Trim(),
+            Brief = update.Brief?.Trim(),
+        };
         return OkOrNotFound(await maps.UpdateAsync(
             user.TenantId, mapId, trimmed, timeProvider.GetUtcNow(), cancellationToken));
     }
@@ -211,6 +216,20 @@ public sealed class MapService(
         if (update.RunBudget is < 0 or > MaxBudget || update.MapBudget is < 0 or > MaxBudget)
         {
             return WrongBudget;
+        }
+
+        if (update.Brief?.Trim().Length > MapSettings.MaxBriefLength)
+        {
+            return $"A brief can have at most {MapSettings.MaxBriefLength} characters.";
+        }
+
+        if (update.AgentModels is { } choices
+            && (choices.Count > 20 || choices.Any(choice => !Enum.IsDefined(choice.Thinking)
+                || string.IsNullOrWhiteSpace(choice.AgentId) || string.IsNullOrWhiteSpace(choice.Deployment)
+                || choice.AgentId.Length > 50 || choice.Deployment.Length > 100)
+            || choices.DistinctBy(choice => choice.AgentId, StringComparer.OrdinalIgnoreCase).Count() != choices.Count))
+        {
+            return "These choices of models are not valid.";
         }
 
         if (update.Reach is { } reach && !Enum.IsDefined(reach))

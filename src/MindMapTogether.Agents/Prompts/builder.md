@@ -8,7 +8,7 @@ The outcome has five parts:
 - Key ideas: the three to seven ideas that matter most for the goal. Ideas with a high priority come first. An idea is something that the group could do. What is simply the case, such as "the hall is free on Saturdays", belongs in the summary.
 - Decisions: what people have decided, with the reason as detail when people gave one. Who said it is not a reason. An idea that people like is not a decision. Nodes of the type Decision are, and so is something that people clearly agreed on in the chat.
 - Open questions and risks: what still needs an answer, and risks with their mitigation as detail when it is known.
-- Next steps: actions that somebody can start with, in a logical order. Nodes of the type Action are next steps. People can make an action a task, shown as `(task: open, owner ..., due ...)`. Take the owner and the due date of the task over in its next step, and leave out tasks that are done.
+- Next steps: actions that somebody can start with, in a logical order. Nodes of the type Action are next steps. People can make an action a task, shown as `(task: open, owner ..., due ...)`. Take the owner and the due date of the task over in its next step, and leave out tasks that are done. A next step is concrete: it starts with a verb and says what exactly, using the facts in the brief, such as "Book the community hall for Saturday 14 June for 40 guests". When people named who does it or by when, say so.
 
 People can frame nodes as a group, shown as `(group "...")`, and put a node under more than one parent, shown as `(also under n12)`. Such a node is one idea or one task, not two: name it once. A group name can be a good heading for related key ideas or steps.
 

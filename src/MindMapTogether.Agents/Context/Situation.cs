@@ -25,6 +25,7 @@ internal static class Situation
             About the map:
             {round.Untrusted.Wrap($"Title: {UntrustedText.OneLine(map.Title)}\nGoal: {goal}\nPeople: {people}")}
             The outcome should be: {map.OutcomeType}.
+            {DescribeBrief(round)}
             {DescribeDocuments(round, documents)}
             {DescribeInternet(map, services)}
 
@@ -32,6 +33,13 @@ internal static class Situation
             {round.Untrusted.Wrap(Transcript.Write(history, state, round.Aliases, services.Options.MaxHistoryTokens))}
             """;
     }
+
+    /// <summary>Always whole: it is short, and the facts in it are what make suggestions concrete.</summary>
+    public static string DescribeBrief(Round round) =>
+        round.Brief.Length == 0
+            ? "There is no brief yet: nobody has said who this is for, where, how many, the budget or the timing."
+            : "The brief: what people told about their situation. Base your suggestions on it:\n"
+                + round.Untrusted.Wrap(round.Brief);
 
     /// <summary>Also when it is off: people ask for it, and should hear how they can get it.</summary>
     private static string DescribeInternet(Map map, ToolServices services) =>

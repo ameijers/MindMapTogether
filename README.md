@@ -85,7 +85,8 @@ Language: **English** (UI and agents). Internationalisation is a later option; k
 │ Left panel    │                                       │ Right panel       │
 │ (collapsible) │          Mind-map canvas              │ (tabs)            │
 │               │                                       │                   │
-│ • Documents   │   central topic, branches, ghosts,    │ • Group chat      │
+│ • Brief       │   central topic, branches, ghosts,    │ • Group chat      │
+│ • Documents   │                                       │                   │
 │ • Outline     │   cross-links, risk/evidence badges   │ • Outcome         │
 │   (tree view) │                                       │ • Suggestions     │
 │ • Filters     │   minimap · zoom                      │   (review queue)  │
@@ -184,17 +185,19 @@ All agents are built with **Microsoft Agent Framework (.NET)** and run on **Foun
 | Agent | Purpose | When active | Model tier |
 |---|---|---|---|
 | **Facilitator** | Leads the session. Decides which agent acts next, asks humans clarifying questions, keeps the session goal-oriented, writes periodic summaries, suggests phase changes, enforces turn-taking rules and budgets. | Always (orchestrator) | Reasoning |
-| **Explorer** | Expands branches with new ideas, angles, analogies and alternatives. Avoids duplicates by checking the map first. | Diverge, on request | Fast |
+| **Explorer** | Expands branches with new ideas, angles, analogies and alternatives. Avoids duplicates by checking the map first. | Diverge, on request | Reasoning |
 | **Researcher** | Searches the map's knowledge base, and the internet when the owner allows it, to add evidence, cite sources and flag claims that conflict with the documents. | Ground, whenever facts are relevant | Fast or reasoning |
 | **Critic** | Devil's advocate. Adds risks, open questions, missing perspectives and contradictions. Constructive: every risk comes with a possible mitigation question. | Challenge, after large changes | Reasoning |
 | **Structurer** | Keeps the map tidy: proposes merges, re-parenting, clustering in new groups, renaming and priorities. Never deletes; only proposes. | Converge, when the map grows large | Fast |
 | **Builder** | Maintains the Outcome (summary, key ideas, decisions, open questions, next steps) and prepares exports. | Shape, and continuously in the background in light mode | Reasoning; fast in the background |
 
+The owner of a map can choose another model and more or less thinking per agent, for that map only (§10.1).
+
 Later: optional **domain specialists** (e.g. Tech Architect, Market Analyst, UX Designer, Finance) that users can switch on per map. The agent registry must therefore be data-driven (agent definitions in configuration, not hard-coded classes per agent where avoidable).
 
 ### 5.2 Agent tools
 
-Agents interact with the map only through tools. All write tools create **proposed** operations (ghosts), with two exceptions: the Builder's `update_outcome` takes effect directly, so that the Outcome stays live, and in autopilot runs the run's acceptance policy applies (see §7).
+Agents interact with the map only through tools. All write tools create **proposed** operations (ghosts), with three exceptions: the Builder's `update_outcome` takes effect directly, so that the Outcome stays live; the Facilitator's `add_to_brief` adds facts that people gave to the brief (§5.6); and in autopilot runs the run's acceptance policy applies (see §7).
 
 | Tool | Description | Used by |
 |---|---|---|
@@ -215,6 +218,7 @@ Every turn also starts with the whole map in this compact form, up to 6,000 toke
 | `ask_humans(questions[])` | Ask the group one to three questions in one message, each optionally with quick-reply options | Facilitator |
 | `update_outcome(summary, keyIdeas[], …)` | Update one or more sections of the Outcome. What people wrote stays (§9) | Builder |
 | `set_phase(phase)` | Propose a phase change (humans confirm) | Facilitator |
+| `add_to_brief(facts[])` | Add facts that people gave about their situation to the brief, once per turn. Only adds, never changes or removes; the chat says what was added (§5.6) | Facilitator |
 
 There is no tool for posting in the chat: what an agent writes as its answer is its message. That makes it possible to show the text while it is being written. Nodes proposed in the same turn are linked to the message.
 
@@ -239,6 +243,8 @@ Agents always see the titles of the documents on the map, and whether they can u
 - Never pretend to be human; always identify as the agent role.
 - Respect the current phase and the map's goal.
 - When unsure about the user's intent, the Facilitator asks instead of guessing.
+- Be concrete: use the brief, name who, what, where, how many, how much and when. A specific proposal with a number or a name is good; an invented fact is not. When a fact is missing, state the assumption ("Assuming about 40 guests: …"). Fewer and sharper beats many and vague.
+- A node has a label of two to eight words and always a body of one or two concrete sentences.
 
 ### 5.5 How far the agents go
 
@@ -247,13 +253,21 @@ The owner of a map chooses how far the agents go, in the cost popover in the top
 | Choice | Covers | Levels of new nodes in one go | Suggestions per turn / per run | Branches at once | Room for an answer |
 |---|---|---|---|---|---|
 | Focused | what is asked | 1 | 10 / 30 | 3 | as configured |
-| **Thorough** (default) | every main branch, nodes people added first | 2 | 25 / 60 | 6 | 2× |
-| Deep | every branch at every level | 3 | 40 / 100 | 8 | 3× |
+| **Thorough** (default) | every main branch, nodes people added first | 2 | 15 / 60 | 6 | 2× |
+| Deep | every branch at every level | 3 | 25 / 100 | 8 | 3× |
 
 - Each turn tells the agent the choice, from `Prompts/reach-*.md`, and how many suggestions it can still make.
 - The map the agents see marks nodes that people added ("added by Alice"), and the shared instructions put those first.
 - A suggested node that is already on the map gets nothing new, but the nodes suggested below it go below the one that is there.
 - The cost estimate of a run counts the longer answers, and at the high end a copy of the lead for every main branch. As an indication, with our list prices: a Diverge round on six branches costs a few cents (fast model), a Challenge round about €0.50 to €1 (reasoning model).
+
+### 5.6 The brief
+
+Each map has a **brief** of at most 2,000 characters: the facts about the situation that every agent reads with every turn, whole and never cut, as untrusted content. Who it is for, where, how many, the budget, the timing and the limits. The brief is what makes suggestions concrete instead of generic ([ADR 0014](docs/adr/0014-the-brief.md)).
+
+- It is at the top of the left panel. Owners and Editors write it; Viewers read it.
+- The Facilitator asks for what is missing, and adds the facts people give with `add_to_brief`: only adds, at most once per turn, and never more than the limit. The chat says what it added, and people can change or remove it.
+- The Builder bases the next steps on it.
 
 ---
 
@@ -387,17 +401,17 @@ Each agent is mapped to a Foundry model **deployment** in configuration, so mode
     "Color": "blue",                                   // a colour name of the web app
     "PromptFile": "facilitator.md",                    // in src/MindMapTogether.Agents/Prompts
     "Deployment": "reasoning-model",
-    "MaxOutputTokens": 1500,                           // per model call, including its thinking
-    "ReasoningEffort": "Low",
+    "MaxOutputTokens": 3000,                           // per model call, including its thinking
+    "ReasoningEffort": "Medium",                       // Low, Medium or High
     "LeadsPhase": "Seed",
-    "Tools": ["get_map_summary", "propose_nodes", "ask_humans"]
+    "Tools": ["get_map_summary", "propose_nodes", "ask_humans", "add_to_brief"]
   },
   // The others have the same settings.
-  "Explorer":    { "Deployment": "fast-model",      "MaxOutputTokens": 1200 },
-  "Researcher":  { "Deployment": "fast-model",      "MaxOutputTokens": 1500 },
-  "Critic":      { "Deployment": "reasoning-model", "MaxOutputTokens": 2000 },
-  "Structurer":  { "Deployment": "fast-model",      "MaxOutputTokens": 2000 },
-  "Builder":     { "Deployment": "reasoning-model", "MaxOutputTokens": 3000 }
+  "Explorer":    { "Deployment": "reasoning-model", "MaxOutputTokens": 2400, "ReasoningEffort": "Medium" },
+  "Researcher":  { "Deployment": "fast-model",      "MaxOutputTokens": 1500, "ReasoningEffort": "Low" },
+  "Critic":      { "Deployment": "reasoning-model", "MaxOutputTokens": 2000, "ReasoningEffort": "Low" },
+  "Structurer":  { "Deployment": "fast-model",      "MaxOutputTokens": 2000, "ReasoningEffort": "Low" },
+  "Builder":     { "Deployment": "reasoning-model", "MaxOutputTokens": 6000, "ReasoningEffort": "Medium" }
 },
 "AgentRuntime": {
   // For small jobs that happen often: picking a speaker, recaps, the Outcome in the background, and
@@ -407,6 +421,8 @@ Each agent is mapped to a Foundry model **deployment** in configuration, so mode
 ```
 
 The key is the id of the agent. The app doesn't start with an unknown tool, a missing prompt or a missing setting. `AgentRuntime` has the limits for all agents together, such as the number of model calls per turn and how much of the chat and the map an agent gets, and the limits of each choice of how far the agents go (`Focused`, `Thorough`, `Deep`, §5.5).
+
+**Per map.** The owner can choose, in "Models of the agents" in the cost popover, another model and another level of thinking (Low, Medium, High) for each agent, for that map only ([ADR 0015](docs/adr/0015-models-per-map.md)). The choice is stored in the map's settings (`agentModels`; only what differs from the configuration), the chat says that it changed, and the cost estimate of a run uses it. Only the models that the agents use in the configuration can be chosen; the server refuses anything else. More thinking gets more room for output (×2 for Medium and ×4 for High, against Low), because the thinking counts as output. The small jobs on `LightDeployment` stay as they are.
 
 Only **Foundry models** are used for now. `GET /api/agents` tells the web app which agents there are; without a Foundry address there are none, and the rest of the app works.
 
@@ -599,7 +615,10 @@ record MapSettings(
   decimal RunBudget, decimal MapBudget, bool WebResearchEnabled,
   AcceptancePolicy DefaultAcceptancePolicy, IReadOnlyList<string> EnabledAgents,
   MapLayout Layout,         // Balanced, Right, Down, Radial; the same for everybody
-  bool SuggestRelations);   // the Facilitator suggests the relation of a new link
+  bool SuggestRelations,    // the Facilitator suggests the relation of a new link
+  AgentReach Reach,         // Focused, Thorough, Deep (§5.5)
+  string Brief,             // at most 2,000 characters, read by every agent (§5.6)
+  IReadOnlyList<AgentModelChoice>? AgentModels); // (AgentId, Deployment, Low/Medium/High) (§10.1)
 
 record Node(
   string Id, string MapId, string? ParentId, string Label, string? Body,
@@ -765,7 +784,7 @@ Server → client: `OperationApplied`, `OperationRejected`, `ChatMessagePosted`,
 
 `GET /api/config`, `GET /api/agents`, `GET/POST /api/maps`, `GET/PATCH/DELETE /api/maps/{id}`, `GET /api/maps/deleted`, `POST /api/maps/{id}/restore` (owner, within 30 days), `POST /api/maps/{id}/agents/start` (Owner and Editor; the agents start on a new map), `POST /api/maps/{id}/relation-suggestion` (Owner and Editor; `{ fromId, toId }`, 204 when there is no suggestion), `GET /api/maps/{id}/snapshot`, `GET /api/maps/{id}/operations?since=`, `GET /api/maps/{id}/messages?before=&count=`, `GET/POST /api/maps/{id}/documents`, `POST /api/maps/{id}/documents/links`, `DELETE /api/maps/{id}/documents/{docId}`, `GET …/{docId}/text`, `GET …/{docId}/file`, `POST …/{docId}/read-again`, `POST …/{docId}/draft`, `GET /api/maps/{id}/runs`, `GET /api/maps/{id}/runs/estimate?rounds=`, `GET /api/maps/{id}/usage`, `GET /api/maps/{id}/export/{format}` (`markdown`, `word`, `json`, `opml`), `POST /api/maps/{id}/export/word` (with a PNG of the map as the body), `POST /api/maps/import` (an exported JSON file as the body), `GET /api/me/usage`.
 
-Errors are [problem details](https://www.rfc-editor.org/rfc/rfc9457). Operations come in pages of 200, with `hasMore`; in the log each operation also has `before`, what the items it changed were before it, for history playback. `PATCH /api/maps/{id}` with only `layout` is open to Editors; every other setting is for the owner. A file is uploaded as the body of the request, with its name in `?fileName=`.
+Errors are [problem details](https://www.rfc-editor.org/rfc/rfc9457). Operations come in pages of 200, with `hasMore`; in the log each operation also has `before`, what the items it changed were before it, for history playback. `PATCH /api/maps/{id}` with only `layout` and `brief` is open to Editors; every other setting is for the owner. A file is uploaded as the body of the request, with its name in `?fileName=`.
 
 ---
 

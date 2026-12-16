@@ -143,6 +143,7 @@ public sealed class AutopilotTests : IDisposable
     public async Task Budget_of_the_run_stops_the_team_between_two_calls()
     {
         // There is money for two calls.
+        await _fixture.ChooseModelsAsync(new AgentModelChoice("explorer", "fast-model", ThinkingLevel.Low));
         Model.Script(Planner, Plan(("explorer", "Ideas"), ("critic", "Doubts")));
         Model.Script("explorer", Propose("Soup day"));
 

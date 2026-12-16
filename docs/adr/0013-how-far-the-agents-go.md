@@ -30,3 +30,7 @@ The cost of doing more is small next to its value: a Diverge round on every main
 - **More for every map, no choice:** simple, but a map about one small question gets more than anybody wants to review.
 - **An admin page for all limits:** needs an admin role, stored settings and the app picking up changes while it runs, and lets one person raise the cost for everybody. The choice per map covers what people need now.
 - **More model calls per turn instead of nested nodes:** slower and more expensive, and small models rarely call a tool more than once.
+
+## Later change
+
+With the brief (ADR 0014) and the rule to be concrete, the suggestions per turn went down: Thorough from 25 to 15, Deep from 40 to 25. Fewer, sharper suggestions turned out to help people more than many general ones. The other limits stay.

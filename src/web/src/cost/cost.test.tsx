@@ -120,6 +120,65 @@ describe('the cost of a map', () => {
     expect(dialog.getByText(/^Thorough:/)).toBeInTheDocument();
   });
 
+  it('lets the owner choose the model and thinking of each agent', async () => {
+    const updateSettings = vi.fn(() => Promise.resolve());
+    const { room } = await renderInRoom(<CostMeter />, { api: { updateSettings } });
+    const popover = await open();
+    await userEvent.click(popover.getByRole('button', { name: strings.cost.models.open }));
+    const dialog = within(await screen.findByRole('dialog', { name: strings.cost.models.title }));
+
+    const model = dialog.getByRole('combobox', { name: strings.cost.models.modelOf('Critic') });
+    expect(model).toHaveTextContent(strings.cost.services['reasoning-model']);
+    await userEvent.click(model);
+    await userEvent.click(
+      screen.getByRole('option', { name: strings.cost.services['fast-model'] }),
+    );
+    await userEvent.click(
+      dialog.getByRole('combobox', { name: strings.cost.models.thinkingOf('Critic') }),
+    );
+    await userEvent.click(screen.getByRole('option', { name: 'High' }));
+    expect(dialog.getByText(strings.cost.models.changed)).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole('button', { name: strings.cost.models.save }));
+
+    const chosen = [{ agentId: 'critic', deployment: 'fast-model', thinking: 'High' }];
+    expect(updateSettings).toHaveBeenCalledWith('map', { agentModels: chosen });
+    expect(room.live.getState().settings.agentModels).toEqual(chosen);
+    await vi.waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: strings.cost.models.title })).toBeNull();
+    });
+  });
+
+  it('starts the choice of models from what the map has, and can go back to the defaults', async () => {
+    const updateSettings = vi.fn(() => Promise.resolve());
+    const { room } = await renderInRoom(<CostMeter />, { api: { updateSettings } });
+    act(() => {
+      room.live.setState(({ settings }) => ({
+        settings: {
+          ...settings,
+          agentModels: [{ agentId: 'explorer', deployment: 'fast-model', thinking: 'Low' }],
+        },
+      }));
+    });
+    const popover = await open();
+    await userEvent.click(popover.getByRole('button', { name: strings.cost.models.open }));
+    const dialog = within(await screen.findByRole('dialog', { name: strings.cost.models.title }));
+    expect(
+      dialog.getByRole('combobox', { name: strings.cost.models.modelOf('Explorer') }),
+    ).toHaveTextContent(strings.cost.services['fast-model']);
+
+    await userEvent.click(dialog.getByRole('button', { name: strings.cost.models.reset }));
+    await userEvent.click(dialog.getByRole('button', { name: strings.cost.models.save }));
+
+    expect(updateSettings).toHaveBeenCalledWith('map', { agentModels: [] });
+  });
+
+  it('shows the others that only the owner chooses the models', async () => {
+    await renderInRoom(<CostMeter />, { role: 'Editor' });
+    const popover = await open();
+    expect(popover.queryByRole('button', { name: strings.cost.models.open })).toBeNull();
+    expect(popover.getByText(strings.cost.models.onlyOwner)).toBeInTheDocument();
+  });
+
   it('shows the others the budget, but not the form', async () => {
     await renderInRoom(<CostMeter />, { role: 'Editor' });
     const dialog = await open();

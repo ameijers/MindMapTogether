@@ -3,12 +3,60 @@ import type { Actor, ChatMessage, HumanQuestion, MessageDelta, TeamStatus } from
 
 /** The team of README section 5.1, also those that the app does not have yet. */
 export const team: readonly AgentInfo[] = [
-  { id: 'facilitator', name: 'Facilitator', role: 'Guides the conversation', color: 'blue' },
-  { id: 'explorer', name: 'Explorer', role: 'Brings ideas', color: 'teal' },
-  { id: 'researcher', name: 'Researcher', role: 'Looks for evidence', color: 'purple' },
-  { id: 'critic', name: 'Critic', role: 'Finds gaps and risks', color: 'cranberry' },
-  { id: 'structurer', name: 'Structurer', role: 'Keeps the map tidy', color: 'brass' },
-  { id: 'builder', name: 'Builder', role: 'Writes the outcome', color: 'forest' },
+  {
+    id: 'facilitator',
+    name: 'Facilitator',
+    role: 'Guides the conversation',
+    color: 'blue',
+    model: 'reasoning-model',
+    thinking: 'Medium',
+    models: ['fast-model', 'reasoning-model'],
+  },
+  {
+    id: 'explorer',
+    name: 'Explorer',
+    role: 'Brings ideas',
+    color: 'teal',
+    model: 'reasoning-model',
+    thinking: 'Medium',
+    models: ['fast-model', 'reasoning-model'],
+  },
+  {
+    id: 'researcher',
+    name: 'Researcher',
+    role: 'Looks for evidence',
+    color: 'purple',
+    model: 'fast-model',
+    thinking: 'Low',
+    models: ['fast-model', 'reasoning-model'],
+  },
+  {
+    id: 'critic',
+    name: 'Critic',
+    role: 'Finds gaps and risks',
+    color: 'cranberry',
+    model: 'reasoning-model',
+    thinking: 'Low',
+    models: ['fast-model', 'reasoning-model'],
+  },
+  {
+    id: 'structurer',
+    name: 'Structurer',
+    role: 'Keeps the map tidy',
+    color: 'brass',
+    model: 'fast-model',
+    thinking: 'Low',
+    models: ['fast-model', 'reasoning-model'],
+  },
+  {
+    id: 'builder',
+    name: 'Builder',
+    role: 'Writes the outcome',
+    color: 'forest',
+    model: 'reasoning-model',
+    thinking: 'Medium',
+    models: ['fast-model', 'reasoning-model'],
+  },
 ];
 
 interface Answer {

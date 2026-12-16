@@ -34,7 +34,22 @@ public sealed record MapSettings(
     IReadOnlyList<string> EnabledAgents,
     MapLayout Layout = MapLayout.Balanced,
     bool SuggestRelations = true,
-    AgentReach Reach = AgentReach.Thorough);
+    AgentReach Reach = AgentReach.Thorough,
+    string Brief = "",
+    IReadOnlyList<AgentModelChoice>? AgentModels = null)
+{
+    /// <summary>The most a brief can have. Every agent reads all of it with every turn.</summary>
+    public const int MaxBriefLength = 2_000;
+}
+
+/// <summary>
+/// Another model or more thinking for one agent on one map, instead of what the configuration says.
+/// The deployment must be one of the models that the agents use.
+/// </summary>
+public sealed record AgentModelChoice(string AgentId, string Deployment, ThinkingLevel Thinking);
+
+/// <summary>How much a model thinks before it answers: more is better and slower, and costs more.</summary>
+public enum ThinkingLevel { Low, Medium, High }
 
 /// <summary>
 /// How far the agents go on a map. Focused: a few suggestions on what is asked, one level deep.

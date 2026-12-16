@@ -153,6 +153,36 @@ public sealed class RunAndCostTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Editors_write_the_brief_and_only_the_owner_chooses_models_that_exist()
+    {
+        var mapId = _factory.AddMap(members: [("alice", MapRole.Owner), ("bob", MapRole.Editor)]);
+        await using var alice = await HubClient.ConnectAsync(_factory.HubOf("alice"));
+        await alice.JoinAsync(mapId);
+        using var owner = _factory.ClientOf("alice");
+        using var editor = _factory.ClientOf("bob");
+
+        (await ChangeAsync(editor, new { brief = "About 40 guests." })).ShouldBe(HttpStatusCode.OK);
+        (await alice.NextAsync<MapSettingsResponse>()).Brief.ShouldBe("About 40 guests.");
+
+        var choice = new[] { new { agentId = "critic", deployment = "fast-model", thinking = "High" } };
+        (await ChangeAsync(editor, new { agentModels = choice })).ShouldBe(HttpStatusCode.Forbidden);
+        (await ChangeAsync(owner, new { agentModels = new[] { new { agentId = "critic", deployment = "gpt-other", thinking = "High" } } }))
+            .ShouldBe(HttpStatusCode.BadRequest);
+        (await ChangeAsync(owner, new { agentModels = choice })).ShouldBe(HttpStatusCode.OK);
+
+        (await alice.NextAsync<MapSettingsResponse>()).AgentModels
+            .ShouldBe([new AgentModelChoice("critic", "fast-model", ThinkingLevel.High)]);
+        (await alice.NextAsync<ChatMessageResponse>()).Content.ShouldContain("changed which models the agents use");
+        await alice.ShouldHaveNoEventsAsync();
+
+        async Task<HttpStatusCode> ChangeAsync(HttpClient client, object change)
+        {
+            using var response = await client.PatchAsJsonAsync($"/api/maps/{mapId}", change, Cancel);
+            return response.StatusCode;
+        }
+    }
+
+    [Fact]
     public async Task Everybody_hears_when_the_owner_changes_a_budget()
     {
         var mapId = _factory.AddMap(members: [("alice", MapRole.Owner), ("bob", MapRole.Editor)]);
@@ -164,7 +194,11 @@ public sealed class RunAndCostTests : IAsyncDisposable
         (await ChangeAsync(editor)).ShouldBe(HttpStatusCode.Forbidden);
         (await ChangeAsync(owner)).ShouldBe(HttpStatusCode.OK);
 
-        (await bob.NextAsync<MapSettingsResponse>()).ShouldBe(new MapSettingsResponse(mapId, false, 1m, 25m, MapLayout.Balanced, SuggestRelations: true, AgentReach.Thorough));
+        var settings = await bob.NextAsync<MapSettingsResponse>();
+        settings.AgentModels.ShouldBeEmpty();
+        IReadOnlyList<AgentModelChoice> none = [];
+        (settings with { AgentModels = none }).ShouldBe(new MapSettingsResponse(
+            mapId, false, 1m, 25m, MapLayout.Balanced, SuggestRelations: true, AgentReach.Thorough, Brief: "", none));
         (await bob.NextAsync<ChatMessageResponse>()).Content
             .ShouldContain("changed the budget of this map from €10.00 to €25.00.");
         await bob.ShouldHaveNoEventsAsync();

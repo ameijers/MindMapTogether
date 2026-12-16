@@ -8,11 +8,13 @@ import {
 } from '@fluentui/react-components';
 import {
   DocumentTextRegular,
+  NotepadRegular,
   FilterRegular,
   TextBulletListTreeRegular,
 } from '@fluentui/react-icons';
 import { DocumentsPanel } from '../documents/DocumentsPanel';
 import { strings } from '../strings';
+import { BriefPanel } from './BriefPanel';
 import { FilterPanel } from './FilterPanel';
 import { Outline } from './Outline';
 
@@ -36,9 +38,15 @@ export function LeftPanel() {
     <Accordion
       multiple
       collapsible
-      defaultOpenItems={['documents', 'outline']}
+      defaultOpenItems={['brief', 'documents', 'outline']}
       className={styles.panel}
     >
+      <AccordionItem value="brief">
+        <AccordionHeader icon={<NotepadRegular />}>{strings.left.brief}</AccordionHeader>
+        <AccordionPanel>
+          <BriefPanel />
+        </AccordionPanel>
+      </AccordionItem>
       <AccordionItem value="documents">
         <AccordionHeader icon={<DocumentTextRegular />}>{strings.left.documents}</AccordionHeader>
         <AccordionPanel>

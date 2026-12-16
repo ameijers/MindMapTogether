@@ -1,3 +1,4 @@
+using MindMapTogether.Agents.Configuration;
 using MindMapTogether.Agents.Orchestration;
 using MindMapTogether.Api.Contracts;
 using MindMapTogether.Api.RateLimiting;
@@ -72,8 +73,13 @@ internal static class MapEndpoints
 
         maps.MapPatch("/{id}", async (
             string id, MapUpdate request, ICurrentUser user, MapService service, MapAnnouncer announcer,
-            CancellationToken cancellationToken) =>
+            AgentRegistry registry, CancellationToken cancellationToken) =>
         {
+            if (request.AgentModels is { } choices && registry.Check(choices) is { } problem)
+            {
+                return Results.Problem(problem, statusCode: StatusCodes.Status400BadRequest);
+            }
+
             var before = await service.GetAsync(user, id, cancellationToken);
             var updated = await service.UpdateAsync(user, id, request, cancellationToken);
             if (before.Value is { } old && updated.Value is { } map)

@@ -10,7 +10,7 @@ import {
   type FluentIcon,
 } from '@fluentui/react-icons';
 import { createContext, use } from 'react';
-import type { Actor, MapInfo } from '../map/types';
+import type { Actor, MapInfo, ThinkingLevel } from '../map/types';
 
 /** An agent that can be used now. Which ones there are is configured on the server. */
 export interface AgentInfo {
@@ -19,6 +19,11 @@ export interface AgentInfo {
   readonly role: string;
   /** One of the names in "colors" below. */
   readonly color: string;
+  /** The model it uses unless the owner of a map chooses another. Older servers do not send it. */
+  readonly model?: string;
+  readonly thinking?: ThinkingLevel;
+  /** The models that can be chosen for it. */
+  readonly models?: readonly string[];
 }
 
 interface AgentColors {
@@ -112,6 +117,13 @@ export const AgentsContext = createContext<readonly AgentInfo[]>([]);
 
 export function useAgents(): readonly AgentInfo[] {
   return use(AgentsContext);
+}
+
+/** The agents whose model can be chosen: servers before this feature do not say which models there are. */
+export function useChoosableAgents(): readonly AgentInfo[] {
+  return useAgents().filter(
+    (agent) => agent.model !== undefined && (agent.models?.length ?? 0) > 0,
+  );
 }
 
 /** Also works for an agent that does not exist any more, but has left something on the map. */

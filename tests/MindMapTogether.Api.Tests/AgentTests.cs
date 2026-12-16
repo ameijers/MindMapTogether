@@ -5,6 +5,7 @@ using MindMapTogether.Agents.Tests;
 using MindMapTogether.Api.Agents;
 using MindMapTogether.Api.Contracts;
 using MindMapTogether.Api.Hubs;
+using MindMapTogether.Application;
 using MindMapTogether.Application.Live;
 using MindMapTogether.Domain.Chat;
 using MindMapTogether.Domain.Maps;
@@ -261,8 +262,11 @@ public sealed class AgentTests : IAsyncDisposable
     public async Task Web_app_gets_the_agents_that_can_be_used()
     {
         using var client = _factory.ClientOf("alice");
-        var agents = await client.GetFromJsonAsync<List<AgentResponse>>("/api/agents", Cancel);
-        agents.ShouldNotBeNull().Select(agent => (agent.Id, agent.Name, agent.Color))
+        var agents = await client.GetFromJsonAsync<List<AgentResponse>>("/api/agents", MapJson.CreateOptions(), Cancel);
+        var explorer = agents.ShouldNotBeNull().Single(agent => agent.Id == "explorer");
+        (explorer.Model, explorer.Thinking).ShouldBe(("reasoning-model", ThinkingLevel.Medium));
+        explorer.Models.ShouldBe(["fast-model", "reasoning-model"]);
+        agents.Select(agent => (agent.Id, agent.Name, agent.Color))
             .ShouldBe(
             [
                 ("facilitator", "Facilitator", "blue"), ("builder", "Builder", "forest"),

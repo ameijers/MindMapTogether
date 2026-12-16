@@ -587,10 +587,24 @@ export interface TeamStatus {
 export const agentReaches = ['Focused', 'Thorough', 'Deep'] as const;
 export type AgentReach = (typeof agentReaches)[number];
 
+/** How much a model thinks before it answers. */
+export const thinkingLevels = ['Low', 'Medium', 'High'] as const;
+export type ThinkingLevel = (typeof thinkingLevels)[number];
+
+/** The model and thinking that the owner chose for one agent on a map. */
+export interface AgentModelChoice {
+  readonly agentId: string;
+  readonly deployment: string;
+  readonly thinking: ThinkingLevel;
+}
+
+/** The most a brief can have. */
+export const maxBriefLength = 2000;
+
 export const mapLayouts = ['Balanced', 'Right', 'Down', 'Radial'] as const;
 export type MapLayout = (typeof mapLayouts)[number];
 
-/** What the owner of a map can change. Editors can change the layout too. */
+/** What the owner of a map can change. Editors can change the layout and the brief too. */
 export interface MapSettings {
   /** Whether the agents may search the internet for this map. */
   readonly webResearchEnabled: boolean;
@@ -603,6 +617,10 @@ export interface MapSettings {
   readonly suggestRelations?: boolean;
   /** How far the agents go. Older servers do not send it; for them it is Thorough. */
   readonly reach?: AgentReach;
+  /** The facts about the situation that every agent reads. Older servers do not send it. */
+  readonly brief?: string;
+  /** Models and thinking chosen instead of the defaults. Older servers do not send it. */
+  readonly agentModels?: readonly AgentModelChoice[];
 }
 
 export interface MapSettingsChange extends MapSettings {

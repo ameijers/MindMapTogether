@@ -26,6 +26,9 @@ internal sealed class Round(string runId, string userId, Map map, TeamWork? work
 
     public Map Map { get; } = map;
 
+    /// <summary>The brief of the map, also after the Facilitator added to it during this round.</summary>
+    public string Brief { get; set; } = map.Settings.Brief;
+
     public TeamWork? Work { get; } = work;
 
     /// <summary>Set when an agent wanted to go on, but a budget did not allow it.</summary>
@@ -138,6 +141,9 @@ internal sealed class TurnResult
     public IReadOnlyList<HumanQuestion> Questions { get; set; } = [];
 
     public bool HasRaisedHand { get; set; }
+
+    /// <summary>The Facilitator adds to the brief at most once per turn.</summary>
+    public bool HasAddedToBrief { get; set; }
 
     public bool HasUpdatedOutcome { get; set; }
 
